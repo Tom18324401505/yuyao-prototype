@@ -1,0 +1,133 @@
+/* 历史洪水：水位 / 流量响应、可选降雨资料与可复用工程参数；列表与详情基础样式沿用 historical-events.css */
+
+/* 响应与降雨资料的来源信息行 */
+.hf-response-meta,
+.hf-rain-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+  margin-bottom: 12px;
+  font-size: 13px;
+  line-height: 22px;
+  color: var(--color-text-2);
+}
+
+.hf-response-meta strong,
+.hf-rain-meta strong {
+  color: var(--color-text-1);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 高程基准未注明：显式提示，不阻止保存 */
+.hf-missing {
+  color: rgb(var(--warning-6));
+}
+
+/* 水位 / 流量过程线与最高值标注 */
+.hf-line {
+  fill: none;
+  stroke: rgb(var(--primary-6));
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.hf-peak {
+  fill: rgb(var(--orange-6));
+}
+
+/* 编辑抽屉内的行内录入表 */
+.hf-edit-table .arco-input {
+  min-width: 150px;
+}
+
+.hf-edit-table .hf-col-wide {
+  min-width: 300px;
+}
+
+/* 行内操作列：链接等距排列 */
+.hf-ops {
+  white-space: nowrap;
+}
+
+.hf-ops .arco-link {
+  margin-right: 12px;
+}
+
+.hf-ops .arco-link:last-child {
+  margin-right: 0;
+}
+
+/* 响应表与参数表：列宽按内容收紧、长文本换行，保证右侧操作列在默认宽度下直接可见（更窄时在容器内横向滚动） */
+.hf-fit-table th,
+.hf-fit-table td {
+  min-width: 0;
+  white-space: normal;
+  vertical-align: top;
+}
+
+.hf-fit-table .hf-nowrap {
+  white-space: nowrap;
+}
+
+.hf-fit-table .hf-time {
+  white-space: nowrap;
+  line-height: 20px;
+}
+
+/* 响应弹窗内的时段设置 */
+.hf-axis .arco-form-item {
+  margin-bottom: 12px;
+}
+
+/* 工程参数逐项核对清单 */
+.hf-checks {
+  margin-bottom: 16px;
+  border: 1px solid var(--color-border-2);
+  border-radius: 4px;
+}
+
+.hf-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  font-size: 13px;
+  line-height: 22px;
+  border-bottom: 1px solid var(--color-border-2);
+}
+
+.hf-check:last-child {
+  border-bottom: 0;
+}
+
+.hf-check-icon.is-ok {
+  color: rgb(var(--success-6));
+}
+
+.hf-check-icon.is-bad {
+  color: rgb(var(--warning-6));
+}
+
+.hf-check-label {
+  flex-shrink: 0;
+  width: 88px;
+  color: var(--color-text-2);
+}
+
+.hf-check-text {
+  color: var(--color-text-1);
+}
+
+@media (max-width: 768px) {
+  .hf-edit-table .arco-input {
+    min-width: 130px;
+  }
+
+  .hf-response-meta,
+  .hf-rain-meta {
+    gap: 6px 16px;
+  }
+}

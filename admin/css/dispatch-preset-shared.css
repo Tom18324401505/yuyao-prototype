@@ -1,0 +1,451 @@
+/* 调度预案：单工程调度方案、联合调度方案共用。左列表右详情 + 调度参数表单 */
+
+/*
+ * 窄屏下 layout 会给 .pro-content-wrapper 加 overflow-x:auto，
+ * 浏览器会连带把 overflow-y 算成 auto，导致左侧 sticky 吸顶失效。
+ * 本页列表宽度已在内部约束，无需外层横向滚动。
+ */
+.pro-content-wrapper:has(.dps-page) {
+  overflow: visible;
+}
+
+.dps-page {
+  --dps-sticky-top: calc(var(--shell-navbar-height, 60px) + 16px);
+  /* 面包屑约占 38px；底边贴窗口，不再额外留 gap */
+  --dps-panel-max-height: calc(100dvh - var(--dps-sticky-top) - 38px);
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+.dps-page .dps-layout {
+  display: flex;
+  gap: 16px;
+  align-items: flex-start;
+  min-width: 0;
+}
+
+.dps-page .dps-master {
+  flex: 0 0 320px;
+  width: 320px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  position: sticky;
+  top: var(--dps-sticky-top);
+  z-index: 10;
+  align-self: flex-start;
+  height: var(--dps-panel-max-height);
+  max-height: var(--dps-panel-max-height);
+}
+
+.dps-page .dps-detail {
+  /* 不锁定高度：仅短于左侧时用 min-height 对齐，内容更长则可自然撑开 */
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-self: flex-start;
+  min-height: var(--dps-panel-max-height);
+}
+
+.dps-page .dps-master > .arco-card,
+.dps-page .dps-detail > .arco-card {
+  margin-bottom: 0;
+}
+
+.dps-page .dps-master > .arco-card {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  height: 100%;
+  max-height: 100%;
+}
+
+.dps-page .dps-detail > .arco-card {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  min-height: 100%;
+}
+
+.dps-page .dps-master > .arco-card > .arco-card-body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  max-height: 100%;
+  overflow: hidden;
+  padding: 0;
+}
+
+.dps-page .dps-detail > .arco-card > .arco-card-body {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+  padding: 0;
+}
+
+.dps-page .dps-master-header {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px 16px 12px;
+  border-bottom: 1px solid var(--color-border-1);
+  flex-shrink: 0;
+}
+
+.dps-page .dps-master-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 24px;
+}
+
+.dps-page .dps-master-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 24px;
+  color: var(--color-text-1);
+}
+
+.dps-page .dps-master-title::before {
+  content: '';
+  flex-shrink: 0;
+  width: 3px;
+  height: 16px;
+  border-radius: 2px;
+  background: rgb(var(--primary-6));
+}
+
+.dps-page .dps-master-count {
+  color: var(--color-text-3);
+  font-size: 12px;
+  line-height: 24px;
+}
+
+.dps-page .dps-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  position: relative;
+  padding: 0 16px;
+  box-sizing: border-box;
+  -webkit-overflow-scrolling: touch;
+}
+
+.dps-page .dps-group-label {
+  padding: 12px 8px 4px 11px;
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--color-text-3);
+}
+
+.dps-page .dps-item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 8px 10px 11px;
+  border-bottom: 1px solid var(--color-border-1);
+  cursor: pointer;
+  position: relative;
+  transition: color 0.15s ease, background-color 0.15s ease;
+}
+
+.dps-page .dps-item:last-child {
+  border-bottom: none;
+}
+
+.dps-page .dps-item:hover .dps-item-title {
+  color: rgb(var(--primary-6));
+}
+
+.dps-page .dps-item.is-active {
+  background: rgba(var(--primary-6), 0.06);
+  border-bottom-color: transparent;
+}
+
+/* 选中条与背景同高，宽 2px */
+.dps-page .dps-item.is-active::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: rgb(var(--primary-6));
+}
+
+.dps-page .dps-item-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.dps-page .dps-item-title {
+  flex: 1;
+  min-width: 0;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 22px;
+  color: var(--color-text-1);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dps-page .dps-item.is-active .dps-item-title {
+  color: rgb(var(--primary-6));
+  font-weight: 600;
+}
+
+.dps-page .dps-item-meta {
+  font-size: 12px;
+  color: var(--color-text-3);
+  line-height: 20px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dps-page .dps-list-empty {
+  padding: 24px 16px;
+}
+
+.dps-page .dps-detail-body {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.dps-page .dps-detail-empty {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 280px;
+  padding: 24px;
+}
+
+.dps-page .dps-detail-header {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 24px 32px 20px;
+  position: relative;
+}
+
+.dps-page .dps-detail-header::after {
+  content: '';
+  position: absolute;
+  left: 32px;
+  right: 32px;
+  bottom: 0;
+  height: 1px;
+  background: var(--color-border-2);
+}
+
+.dps-page .dps-detail-header-main {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px 24px;
+}
+
+.dps-page .dps-detail-heading {
+  min-width: 0;
+  flex: 1;
+}
+
+.dps-page .dps-detail-title {
+  margin: 0 0 8px;
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--color-text-1);
+}
+
+.dps-page .dps-detail-tags {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  min-height: 22px;
+}
+
+.dps-page .dps-detail-actions {
+  flex-shrink: 0;
+}
+
+.dps-page .dps-detail-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  padding: 8px 32px 32px;
+}
+
+.dps-page .dps-detail-section {
+  padding: 24px 0;
+  border-bottom: 1px solid var(--color-border-2);
+}
+
+.dps-page .dps-detail-section:last-child {
+  border-bottom: none;
+  padding-bottom: 12px;
+}
+
+.dps-page .dps-detail-section-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 16px;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 22px;
+  color: var(--color-text-1);
+}
+
+.dps-page .dps-detail-section-title::before {
+  content: '';
+  flex-shrink: 0;
+  width: 3px;
+  height: 14px;
+  border-radius: 2px;
+  background: rgb(var(--primary-6));
+}
+
+.dps-page .dps-section-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.dps-page .dps-section-bar .dps-detail-section-title {
+  margin-bottom: 0;
+}
+
+.dps-page .dps-section-note {
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--color-text-3);
+}
+
+/* 参数摘要允许换行，避免单位等长串被裁切 */
+.dps-page .dps-summary {
+  display: block;
+  white-space: normal;
+  word-break: break-word;
+  line-height: 20px;
+}
+
+.dps-page .dps-detail .pro-detail-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+/* 调度参数表单 */
+.dpf-block {
+  padding: 12px;
+  margin-bottom: 16px;
+  border: 1px solid var(--color-border-2);
+  border-radius: 6px;
+  background: var(--color-fill-1);
+}
+
+.dpf-block:last-child {
+  margin-bottom: 0;
+}
+
+.dpf-block-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+
+.dpf-block-title {
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 22px;
+  color: var(--color-text-1);
+}
+
+.dpf-tip {
+  margin-top: 8px;
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--color-text-3);
+}
+
+@media (max-width: 1200px) {
+  .dps-page .dps-detail .pro-detail-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 992px) {
+  .dps-page .dps-layout {
+    flex-direction: column;
+  }
+
+  .dps-page .dps-master {
+    position: static;
+    flex: none;
+    width: 100%;
+    max-width: 100%;
+    height: auto;
+    max-height: none;
+    z-index: auto;
+  }
+
+  .dps-page .dps-detail {
+    width: 100%;
+    flex: none;
+    min-height: 0;
+  }
+
+  .dps-page .dps-master > .arco-card,
+  .dps-page .dps-master > .arco-card > .arco-card-body {
+    height: auto;
+    max-height: none;
+  }
+
+  .dps-page .dps-list {
+    max-height: 320px;
+    overflow: auto;
+  }
+
+  .dps-page .dps-detail-header {
+    padding: 20px;
+  }
+
+  .dps-page .dps-detail-header::after {
+    left: 20px;
+    right: 20px;
+  }
+
+  .dps-page .dps-detail-header-main {
+    flex-direction: column;
+  }
+
+  .dps-page .dps-detail-stack {
+    padding: 4px 20px 20px;
+  }
+
+  .dps-page .dps-detail .pro-detail-grid {
+    grid-template-columns: 1fr;
+  }
+}

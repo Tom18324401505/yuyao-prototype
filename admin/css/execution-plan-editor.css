@@ -1,0 +1,263 @@
+/* 执行方案编制与审核：版本状态条 / 来源 / 成员 / 计划过程线 / 变更记录 */
+
+.epe-page {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.epe-page > .arco-card {
+  max-width: 100%;
+  margin-bottom: 16px;
+}
+
+.epe-page > .arco-card:last-child {
+  margin-bottom: 0;
+}
+
+.epe-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+
+.epe-state-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+
+.epe-state-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.epe-plan-name {
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 24px;
+  color: var(--color-text-1);
+}
+
+.epe-state-bar {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 1px;
+  overflow: hidden;
+  border: 1px solid var(--color-border-2);
+  border-radius: 6px;
+  background: var(--color-border-2);
+}
+
+.epe-state-item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 16px;
+  background: var(--color-bg-2);
+  min-width: 0;
+}
+
+.epe-state-label {
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--color-text-3);
+}
+
+.epe-state-value {
+  font-size: 14px;
+  line-height: 22px;
+  color: var(--color-text-1);
+  font-variant-numeric: tabular-nums;
+  word-break: break-all;
+}
+
+.epe-alert {
+  margin-top: 16px;
+}
+
+.epe-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+
+.epe-card-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 24px;
+  color: var(--color-text-1);
+}
+
+.epe-card-title::before {
+  content: '';
+  flex-shrink: 0;
+  width: 3px;
+  height: 16px;
+  border-radius: 2px;
+  background: rgb(var(--primary-6));
+}
+
+.epe-card-meta {
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--color-text-3);
+}
+
+.epe-card-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.epe-time-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+
+.epe-time-label {
+  font-size: 13px;
+  line-height: 22px;
+  color: var(--color-text-2);
+}
+
+.epe-time-input {
+  width: 200px;
+}
+
+.epe-time-sep {
+  font-size: 13px;
+  color: var(--color-text-3);
+}
+
+.epe-time-hint {
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--color-text-3);
+}
+
+.epe-chart-wrap {
+  padding: 4px 0;
+  overflow-x: auto;
+}
+
+.epe-chart-svg {
+  display: block;
+  width: 100%;
+  min-width: 560px;
+  height: auto;
+}
+
+.epe-axis {
+  stroke: var(--color-neutral-6);
+  stroke-width: 1;
+}
+
+.epe-grid {
+  stroke: var(--color-border-1);
+  stroke-width: 1;
+  stroke-dasharray: 3 3;
+}
+
+.epe-line {
+  fill: none;
+  stroke: rgb(var(--primary-6));
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.epe-point {
+  fill: var(--color-bg-2);
+  stroke: rgb(var(--primary-6));
+  stroke-width: 1.5;
+}
+
+.epe-axis-text {
+  font-size: 12px;
+  fill: var(--color-text-3);
+}
+
+.epe-tick-text {
+  font-size: 11px;
+  fill: var(--color-text-3);
+}
+
+.epe-add-member {
+  margin-top: 16px;
+  padding: 14px 16px;
+  border: 1px dashed var(--color-border-2);
+  border-radius: 6px;
+  background: var(--color-fill-1);
+}
+
+.epe-add-member-title {
+  margin-bottom: 10px;
+  font-size: 13px;
+  line-height: 22px;
+  font-weight: 500;
+  color: var(--color-text-1);
+}
+
+.epe-add-member-action {
+  margin-top: 10px;
+}
+
+.epe-modal-desc {
+  margin-bottom: 14px;
+}
+
+.epe-modal-check {
+  display: block;
+  margin-top: 14px;
+  font-size: 13px;
+  line-height: 22px;
+}
+
+.epe-modal-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 12px;
+  margin-top: 20px;
+}
+
+.epe-note {
+  margin: 12px 0 0;
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--color-text-3);
+}
+
+@media (max-width: 992px) {
+  .epe-state-bar {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 768px) {
+  .epe-time-row {
+    align-items: flex-start;
+  }
+
+  .epe-time-input {
+    width: 100%;
+  }
+}

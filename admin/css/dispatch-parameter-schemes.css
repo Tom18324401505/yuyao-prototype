@@ -1,0 +1,30 @@
+/* 联合调度方案：场景列表 + 成员工程默认调度参数；分栏与参数表单基础样式见 dispatch-preset-shared.css */
+
+.js-page .dps-item {
+  cursor: pointer;
+}
+
+.js-page .dps-detail .arco-table-tr {
+  cursor: pointer;
+}
+
+/* 成员工程类型切换 */
+.js-type-switch .arco-radio-button {
+  padding: 0 12px;
+}
+
+.js-remark {
+  margin: 0;
+  font-size: 14px;
+  line-height: 22px;
+  color: var(--color-text-2);
+  white-space: pre-wrap;
+}
+
+.js-form-title {
+  margin: 0 0 12px;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 22px;
+  color: var(--color-text-1);
+}

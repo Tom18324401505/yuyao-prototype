@@ -1,0 +1,168 @@
+/* 平原预报任务：工具栏 / 来源水库关联 / 任务父行 + 本任务调度展开 */
+
+.pft-page {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.pft-task-name { font-weight: 500; line-height: 22px; }
+.pft-snapshot-title { margin: 24px 0 12px; font-size: 14px; color: var(--color-text-1); }
+/* 出库过程采用值弹窗：限高内滚，长文件名与时段不断版 */
+.pft-process-modal .arco-modal-body { max-height: calc(100vh - 150px); overflow: auto; }
+.pft-process-modal .arco-descriptions-value { overflow-wrap: anywhere; }
+.pft-process-modal .arco-table { margin: 12px 0; }
+.pft-task-code { margin-top: 4px; color: var(--color-text-3); font-size: 12px; }
+.pft-keyword { width: 260px; max-width: 100%; }
+.pft-page .pro-table-footer { justify-content: flex-end; }
+.pft-page .pro-search-form .arco-form-item-label-col { display: block !important; flex: 0 0 5em !important; width: 5em !important; max-width: 5em !important; }
+.pft-page .pro-search-form .arco-form-item-wrapper-col { flex: 1 1 0 !important; width: auto !important; max-width: none !important; min-width: 0; }
+@media (max-width: 768px) {
+  .pft-page .arco-table-col-fixed-left, .pft-page .arco-table-col-fixed-right { position: static !important; left: auto !important; right: auto !important; box-shadow: none !important; }
+  .pft-page .pro-toolbar { flex-wrap: wrap; gap: 12px; }
+  .pft-page .pro-toolbar-right { width: 100%; }
+  .pft-keyword { flex: 1; min-width: 0; width: auto; }
+  .pft-page .pro-search-form .arco-form-item { flex-direction: column; gap: 6px; }
+  .pft-page .pro-search-form .arco-form-item-label-col { flex: none !important; width: 100% !important; max-width: none !important; }
+  .pft-page .pro-search-form .arco-form-item-label { text-align: left !important; }
+}
+
+.pft-page > .arco-card {
+  max-width: 100%;
+  margin-bottom: 16px;
+}
+
+.pft-page > .arco-card:last-child {
+  margin-bottom: 0;
+}
+
+.pft-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.pft-toolbar-hint {
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--color-text-3);
+}
+
+.pft-alert {
+  margin-top: 16px;
+}
+
+.pft-search-card > .arco-card-body {
+  padding: 16px;
+}
+
+.pft-search-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 12px;
+  margin-top: 4px;
+}
+
+.pft-card-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 24px;
+  color: var(--color-text-1);
+}
+
+.pft-card-title::before {
+  content: '';
+  flex-shrink: 0;
+  width: 3px;
+  height: 16px;
+  border-radius: 2px;
+  background: rgb(var(--primary-6));
+}
+
+.pft-section-meta {
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--color-text-3);
+}
+
+.pft-note {
+  margin: 8px 0 0;
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--color-text-3);
+}
+
+.pft-source {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.pft-source-task {
+  overflow: hidden;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--color-text-1);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pft-source-batch {
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--color-text-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.pft-batch-panel {
+  padding: 12px 16px 4px;
+  background: var(--color-fill-1);
+  border-radius: 4px;
+}
+
+.pft-batch-head {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+
+.pft-batch-title {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 22px;
+  color: var(--color-text-1);
+}
+
+.pft-batch-sub {
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--color-text-3);
+}
+
+.pft-batch-note {
+  margin: 0 0 8px;
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--color-text-3);
+}
+
+@media (max-width: 768px) {
+  .pft-toolbar {
+    align-items: flex-start;
+  }
+
+  .pft-search-actions {
+    justify-content: flex-start;
+  }
+
+  .pft-batch-panel {
+    padding: 8px 8px 4px;
+  }
+}

@@ -1,0 +1,179 @@
+/* 调度模拟任务：任务筛选 / 列表 / 纳入调度 / 新建模拟弹窗 */
+
+.sm-page {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.sm-page > .arco-card {
+  max-width: 100%;
+  margin-bottom: 16px;
+}
+
+.sm-page > .arco-card:last-child {
+  margin-bottom: 0;
+}
+
+.sm-search-card > .arco-card-body {
+  padding: 16px;
+}
+
+.sm-search-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 12px;
+  margin-top: 4px;
+}
+
+.sm-toolbar-hint {
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--color-text-3);
+}
+
+/* 来源任务单元格 */
+.sm-source-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.sm-source-name {
+  color: var(--color-text-1);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sm-source-tags {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.sm-source-stage {
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--color-text-3);
+}
+
+.sm-count-tag {
+  margin-left: 6px;
+}
+
+.sm-ops {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+/* 新建模拟弹窗 */
+.sm-source-summary {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 24px;
+  margin-bottom: 18px;
+  padding: 14px 16px;
+  border: 1px solid var(--color-border-2);
+  border-radius: 6px;
+  background: var(--color-fill-1);
+}
+
+.sm-source-summary-item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.sm-source-summary-item.is-full {
+  grid-column: 1 / -1;
+}
+
+.sm-source-summary-label {
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--color-text-3);
+}
+
+.sm-source-summary-value {
+  font-size: 13px;
+  line-height: 22px;
+  color: var(--color-text-1);
+}
+
+.sm-modal-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 12px;
+  margin-top: 24px;
+}
+
+.sm-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+
+.sm-card-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 24px;
+  color: var(--color-text-1);
+}
+
+.sm-card-title::before {
+  content: '';
+  flex-shrink: 0;
+  width: 3px;
+  height: 16px;
+  border-radius: 2px;
+  background: rgb(var(--primary-6));
+}
+
+.sm-alert {
+  margin: 16px 0 0;
+}
+
+.sm-sub-head {
+  margin: 20px 0 12px;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 22px;
+  color: var(--color-text-1);
+}
+
+.sm-note {
+  margin: 12px 0 0;
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--color-text-3);
+}
+
+.sm-drawer-hint {
+  margin-top: 8px;
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--color-text-3);
+}
+
+@media (max-width: 768px) {
+  .sm-search-actions {
+    justify-content: flex-start;
+  }
+
+  .pro-toolbar {
+    align-items: flex-start;
+  }
+
+  .sm-source-summary {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

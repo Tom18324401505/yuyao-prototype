@@ -1,0 +1,408 @@
+/* 发起水库预报：五步步骤条 / 阶段时间 / 分区与逐库设置 */
+
+.fc-page {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.fc-source-actions { margin-top: 12px; }
+.fc-source-summary { margin-top: 16px; overflow-wrap: anywhere; }
+.fc-period-toolbar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin-bottom: 16px; }
+.fc-source-modal .arco-modal-body { max-height: calc(100vh - 190px); overflow: auto; }
+.fc-page .arco-descriptions-value { overflow-wrap: anywhere; }
+
+/* 降雨资料采用前的区域覆盖预览 */
+.fc-coverage { display: flex; flex-wrap: wrap; gap: 8px 16px; margin-bottom: 12px; font-size: 13px; line-height: 22px; color: var(--color-text-2); }
+.fc-coverage-item { display: inline-flex; align-items: center; gap: 6px; }
+
+/* 洪水场次参数带入前的逐项核对 */
+.fc-flood-checks { margin: 12px 0 16px; border: 1px solid var(--color-border-2); border-radius: 4px; }
+.fc-flood-check { display: flex; align-items: center; gap: 8px; padding: 8px 12px; font-size: 13px; line-height: 22px; border-bottom: 1px solid var(--color-border-2); }
+.fc-flood-check:last-child { border-bottom: 0; }
+.fc-flood-check-label { flex-shrink: 0; width: 88px; color: var(--color-text-2); }
+.fc-flood-check .is-ok { color: rgb(var(--success-6)); }
+.fc-flood-check .is-bad { color: rgb(var(--warning-6)); }
+
+.fc-page > .arco-card {
+  max-width: 100%;
+  margin-bottom: 16px;
+}
+
+.fc-page > .arco-card:last-child {
+  margin-bottom: 0;
+}
+
+.fc-topbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+
+.fc-topbar-title {
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 24px;
+  color: var(--color-text-1);
+}
+
+.fc-topbar-hint {
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--color-text-3);
+}
+
+.fc-steps-card > .arco-card-body {
+  padding: 20px 24px 12px;
+  overflow-x: auto;
+}
+
+.fc-steps {
+  min-width: 760px;
+}
+
+.fc-body-card > .arco-card-body {
+  padding: 8px 24px 20px;
+}
+
+.fc-step-body {
+  padding-top: 8px;
+}
+
+.fc-section-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 16px;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 24px;
+  color: var(--color-text-1);
+}
+
+.fc-section-title::before {
+  content: '';
+  flex-shrink: 0;
+  width: 3px;
+  height: 14px;
+  border-radius: 2px;
+  background: rgb(var(--primary-6));
+}
+
+.fc-section-gap {
+  margin-top: 24px;
+}
+
+.fc-form {
+  max-width: 640px;
+}
+
+.fc-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 20px;
+  max-width: 860px;
+}
+
+.fc-form-block {
+  max-width: 720px;
+}
+
+.fc-form-block-wide {
+  max-width: 100%;
+}
+
+.fc-mode-switch {
+  margin-bottom: 12px;
+}
+
+.fc-note {
+  margin: 12px 0 0;
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--color-text-3);
+}
+
+.fc-hint {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin-top: 10px;
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--color-text-3);
+}
+
+.fc-hint .arco-icon {
+  margin-top: 4px;
+  color: var(--color-text-4);
+}
+
+.fc-alert {
+  margin-top: 12px;
+}
+
+/* 阶段时间轴 */
+.fc-timeline {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 4px;
+}
+
+.fc-time-box {
+  padding: 12px 14px;
+  border: 1px solid var(--color-border-2);
+  border-left-width: 3px;
+  border-radius: 6px;
+  background: var(--color-fill-1);
+}
+
+.fc-time-box.is-pre {
+  border-left-color: rgb(var(--orange-6));
+}
+
+.fc-time-box.is-flood {
+  border-left-color: rgb(var(--primary-6));
+}
+
+.fc-time-box.is-total {
+  border-left-color: rgb(var(--green-6));
+}
+
+.fc-time-box-head {
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 20px;
+  color: var(--color-text-1);
+}
+
+.fc-time-box-range {
+  margin-top: 6px;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--color-text-1);
+  word-break: break-all;
+}
+
+.fc-time-box-meta {
+  margin-top: 4px;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--color-text-3);
+}
+
+/* 表格内两行信息 */
+.fc-cell-main {
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--color-text-1);
+}
+
+.fc-cell-tag {
+  margin-left: 6px;
+}
+
+/* 统一应用区 */
+.fc-unified {
+  display: flex;
+  align-items: flex-end;
+  gap: 16px;
+  flex-wrap: wrap;
+  padding: 16px;
+  border: 1px solid var(--color-border-2);
+  border-radius: 6px;
+  background: var(--color-fill-1);
+}
+
+.fc-unified-form {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(160px, 1fr));
+  gap: 0 16px;
+  flex: 1 1 640px;
+}
+
+.fc-unified-form .arco-form-item {
+  margin-bottom: 0;
+}
+
+/* 抽屉 / 弹窗 */
+.fc-drawer-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.fc-drawer-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+  line-height: 22px;
+  color: var(--color-text-2);
+}
+
+.fc-drawer-label {
+  flex: 0 0 76px;
+  color: var(--color-text-3);
+}
+
+.fc-drawer-tip {
+  margin-top: 4px;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--color-text-3);
+}
+
+.fc-modal-desc {
+  margin: 0 0 12px;
+  font-size: 13px;
+  line-height: 22px;
+  color: var(--color-text-2);
+}
+
+/* 逐库五种调度模式：模式切换 / 复用单工程方案 / 过程与规则编辑 */
+.fc-mode-radios {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.fc-scheme-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.fc-process-block {
+  padding: 12px;
+  border: 1px solid var(--color-border-2);
+  border-radius: 6px;
+  background: var(--color-fill-1);
+}
+
+.fc-process-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+
+.fc-process-title {
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 20px;
+  color: var(--color-text-1);
+}
+
+.fc-process-add {
+  margin-top: 10px;
+}
+
+.fc-process-head .arco-space { flex-wrap: wrap; max-width: 100%; }
+.fc-process-context { margin-bottom: 16px; color: var(--color-text-2); line-height: 22px; overflow-wrap: anywhere; }
+.fc-process-basis { margin: 12px 0; color: var(--color-text-3); line-height: 22px; overflow-wrap: anywhere; }
+.fc-process-notice { margin-bottom: 16px; }
+.fc-process-modal .arco-modal-body { max-height: calc(100vh - 190px); overflow: auto; }
+.fc-process-modal .arco-form-item-content { display: block; }
+.fc-process-modal .arco-alert { margin: 12px 0; }
+.fc-process-errors { margin: 0; padding-left: 18px; }
+.fc-process-chart { overflow-x: auto; margin: 16px 0; background: var(--color-fill-1); border: 1px solid var(--color-border-2); border-radius: 4px; }
+.fc-process-chart svg { display: block; width: 100%; }
+.fc-process-chart text { fill: var(--color-text-2); font-size: 12px; }
+.fc-process-axis { stroke: var(--color-border-3); }
+.fc-process-grid { stroke: var(--color-border-2); stroke-dasharray: 4 4; }
+.fc-process-line { fill: none; stroke: rgb(var(--primary-6)); stroke-width: 2; }
+.fc-process-dot { fill: rgb(var(--primary-6)); }
+@media (max-width:768px) {
+  .fc-process-head .arco-btn { min-height: 36px; }
+  .fc-process-modal .arco-modal-body { max-height: calc(100vh - 170px); }
+}
+
+/* 摘要 */
+.fc-summary {
+  margin-bottom: 8px;
+}
+
+.fc-summary .arco-descriptions-item-label {
+  color: var(--color-text-3);
+}
+
+.fc-submit-alert {
+  margin-top: 16px;
+}
+
+.fc-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin: 24px auto 0;
+  padding-top: 20px;
+  border-top: 1px solid var(--color-border-2);
+}
+
+/* 下垫面初值：人工填报 + 土壤状态默认值 */
+.fc-drawer-form .arco-form-item-content { display: block; }
+.fc-capacity-source { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; width: 100%; margin-top: 8px; color: var(--color-text-3); font-size: 12px; }
+.fc-control-principle { margin: 0 0 20px; padding: 12px 14px; border-left: 3px solid rgb(var(--primary-6)); background: var(--color-fill-1); color: var(--color-text-2); font-size: 13px; line-height: 22px; }
+.fc-initial-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+  padding: 12px 16px;
+  border: 1px solid var(--color-border-2);
+  border-radius: 6px;
+  background: var(--color-fill-1);
+}
+
+.fc-initial-label {
+  font-size: 13px;
+  line-height: 22px;
+  color: var(--color-text-2);
+}
+
+.fc-initial-soil-select {
+  width: 180px;
+}
+
+@media (max-width: 1024px) {
+  .fc-unified-form {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 768px) {
+  .fc-form-grid,
+  .fc-timeline,
+  .fc-unified-form {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .fc-body-card > .arco-card-body {
+    padding: 8px 16px 16px;
+  }
+}
+.fc-rain-chart { width: 100%; max-width: 100%; min-width: 0; height: 260px; overflow: hidden; }
+.fc-rain-chart canvas { display: block; }
+.fc-rain-section { max-width:100%; }
+.fc-rain-region .arco-form-item-content { display:flex; flex-wrap:wrap; align-items:center; gap:20px; }
+.fc-rain-region .arco-select { flex:1; min-width:220px; }
+.fc-rain-total { white-space:nowrap; color:var(--color-text-2); }
+.fc-rain-total strong { color:rgb(var(--primary-6)); font-size:20px; margin:0 5px; }
+.fc-rain-layout { display:grid; grid-template-columns:minmax(0,1.15fr) minmax(340px,1fr); gap:24px; margin:20px 0; align-items:start; }
+.fc-rain-plot,.fc-rain-table { min-width:0; }
+.fc-rain-plot .arco-alert { margin-top:12px; }
+@media(max-width:1000px){.fc-rain-layout{grid-template-columns:minmax(0,1fr)}.fc-rain-region .arco-select{min-width:0;flex-basis:100%}}
+.fc-rain-table .arco-table-td { padding-top:6px; padding-bottom:6px; }
+
+.forecast-input-series{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:20px;margin:16px 0}.forecast-input-series>.arco-table{min-width:0}@media(max-width:1000px){.forecast-input-series{grid-template-columns:minmax(0,1fr)}}
+
+.fc-weather-settings{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px}@media(max-width:700px){.fc-weather-settings{grid-template-columns:minmax(0,1fr);gap:0}}

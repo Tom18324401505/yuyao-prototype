@@ -1,0 +1,131 @@
+/* 调度执行方案：筛选 / 方案列表 / 提交审核、交付确认、新建版本 */
+
+.ep-page {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.ep-page > .arco-card {
+  max-width: 100%;
+  margin-bottom: 16px;
+}
+
+.ep-page > .arco-card:last-child {
+  margin-bottom: 0;
+}
+
+.ep-search-card > .arco-card-body {
+  padding: 16px;
+}
+
+.ep-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--color-border-2);
+}
+
+.ep-head-main {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.ep-title {
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 24px;
+  color: var(--color-text-1);
+}
+
+.ep-subtitle {
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--color-text-3);
+}
+
+.ep-search-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 12px;
+  margin-top: 4px;
+}
+
+.ep-count {
+  font-size: 13px;
+  line-height: 22px;
+  color: var(--color-text-2);
+}
+
+.ep-toolbar-hint {
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--color-text-3);
+}
+
+.ep-source-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.ep-source-task {
+  color: var(--color-text-1);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ep-source-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.ep-source-batch {
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--color-text-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.ep-ops {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.ep-modal-form {
+  margin-top: 16px;
+}
+
+.ep-modal-check {
+  display: block;
+  margin-top: 14px;
+  font-size: 13px;
+  line-height: 22px;
+}
+
+.ep-modal-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 12px;
+  margin-top: 20px;
+}
+
+@media (max-width: 768px) {
+  .ep-search-actions {
+    justify-content: flex-start;
+  }
+
+  .pro-toolbar {
+    align-items: flex-start;
+  }
+}

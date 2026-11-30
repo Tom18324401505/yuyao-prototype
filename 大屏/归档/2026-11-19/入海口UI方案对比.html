@@ -1,0 +1,705 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>调度运行 · 入海口 UI 方案对比</title>
+<style>
+  :root {
+    --bg: #041820;
+    --panel: #063040;
+    --line: rgba(109, 217, 226, .38);
+    --cyan: #12f1e8;
+    --gold: #f8c247;
+    --text: #eafcff;
+    --muted: #78a9bb;
+    --ok: #13f6bb;
+    --warn: #ff9d38;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: "Microsoft YaHei", "PingFang SC", sans-serif;
+    background: radial-gradient(ellipse at 50% 0%, #0a3a4c, #031018 70%);
+    color: var(--text);
+    min-height: 100vh;
+  }
+  .page {
+    max-width: 1480px;
+    margin: 0 auto;
+    padding: 28px 24px 48px;
+  }
+  h1 { margin: 0 0 8px; font-size: 24px; letter-spacing: 1px; }
+  .lead { margin: 0 0 22px; color: var(--muted); font-size: 14px; line-height: 1.6; }
+  .lead b { color: #dff8ff; }
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 18px;
+    align-items: start;
+  }
+  @media (max-width: 1200px) { .grid { grid-template-columns: 1fr; } }
+  .opt {
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    background: linear-gradient(180deg, rgba(8, 56, 72, .88), rgba(3, 28, 38, .94));
+    overflow: hidden;
+  }
+  .opt-head {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 14px 14px 12px;
+    border-bottom: 1px solid rgba(109, 217, 226, .18);
+  }
+  .opt-tag {
+    flex: none;
+    height: 24px;
+    padding: 0 10px;
+    border-radius: 12px;
+    background: rgba(248, 194, 71, .16);
+    border: 1px solid rgba(248, 194, 71, .55);
+    color: var(--gold);
+    font-size: 12px;
+    font-weight: 700;
+    line-height: 22px;
+  }
+  .opt-head h2 { margin: 0; font-size: 16px; }
+  .opt-head p { margin: 4px 0 0; font-size: 12px; color: var(--muted); line-height: 1.5; }
+  .frame {
+    width: 100%;
+    max-width: 420px;
+    margin: 0 auto;
+    padding: 12px;
+  }
+  .panel {
+    height: 560px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 10px;
+    border: 1px solid rgba(109, 217, 226, .35);
+    border-radius: 4px;
+    background: linear-gradient(180deg, rgba(6, 48, 62, .95), rgba(3, 26, 36, .98));
+  }
+  /* 方案 A：可视区固定展示 2 个口门，其余纵向滚动 */
+  .opt[data-opt="A"] .panel { height: 560px; }
+  .opt[data-opt="A"] .cards {
+    overflow-y: auto;
+    overflow-x: hidden;
+    gap: 8px;
+    padding-right: 2px;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(18, 241, 232, .45) rgba(4, 28, 38, .6);
+  }
+  .opt[data-opt="A"] .cards::-webkit-scrollbar { width: 5px; }
+  .opt[data-opt="A"] .cards::-webkit-scrollbar-thumb {
+    border-radius: 3px;
+    background: rgba(18, 241, 232, .45);
+  }
+  .opt[data-opt="A"] .cards::-webkit-scrollbar-track {
+    background: rgba(4, 28, 38, .6);
+  }
+  .opt[data-opt="A"] .card {
+    flex: none;
+    height: calc((100% - 8px) / 2);
+    min-height: 168px;
+  }
+  .p-title {
+    height: 34px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0 10px;
+    border-radius: 2px;
+    background: linear-gradient(90deg, #0d8aa0, #0a6d82);
+    font-size: 15px;
+    font-weight: 700;
+  }
+  .p-title i {
+    width: 14px; height: 14px; border-radius: 2px;
+    background: rgba(255,255,255,.85);
+  }
+  .tabs {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 4px;
+  }
+  .tab {
+    position: relative;
+    height: 30px;
+    border: 1px solid rgba(109, 217, 226, .28);
+    border-radius: 2px;
+    background: rgba(4, 34, 46, .7);
+    color: var(--muted);
+    font-size: 12px;
+    display: grid;
+    place-items: center;
+  }
+  .tab.on {
+    color: #fff;
+    border-color: rgba(74, 144, 226, .8);
+    background: linear-gradient(180deg, #2f6fb8, #1d4f8c);
+  }
+  .tab .bolt {
+    position: absolute; top: 2px; right: 3px;
+    width: 0; height: 0;
+    border-left: 4px solid transparent;
+    border-right: 4px solid transparent;
+    border-bottom: 7px solid var(--gold);
+  }
+  .kpis {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 6px;
+  }
+  .kpi {
+    border: 1px solid rgba(109, 217, 226, .3);
+    border-radius: 2px;
+    padding: 7px 6px;
+    background: rgba(4, 36, 48, .7);
+    text-align: center;
+  }
+  .kpi .k { font-size: 11px; color: var(--muted); }
+  .kpi .v {
+    margin-top: 3px;
+    font-family: Bahnschrift, "Microsoft YaHei", sans-serif;
+    font-size: 18px;
+    font-weight: 700;
+    color: var(--cyan);
+  }
+  .cards { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
+  .card {
+    flex: 1;
+    min-height: 0;
+    border: 1px solid rgba(109, 217, 226, .28);
+    border-radius: 3px;
+    background: rgba(4, 38, 52, .62);
+    padding: 8px 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .row1 {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 14px;
+    font-weight: 700;
+  }
+  .row1 .st { color: var(--ok); font-size: 12px; font-weight: 600; }
+  .row1 .win { margin-left: auto; font-size: 11px; color: var(--muted); font-weight: 400; }
+  .gate {
+    flex: 1;
+    min-height: 96px;
+    display: grid;
+    grid-template-columns: 1fr 72px 1fr;
+    align-items: center;
+    gap: 8px;
+  }
+  .side { text-align: center; }
+  .side .lab { font-size: 11px; color: var(--muted); }
+  .side .num {
+    margin-top: 2px;
+    font-family: Bahnschrift, "Microsoft YaHei", sans-serif;
+    font-size: 16px;
+    font-weight: 700;
+    color: #dff8ff;
+  }
+  .water {
+    margin: 8px auto 0;
+    width: 84%;
+    height: 2px;
+    background: linear-gradient(90deg, transparent, #4b9dff, transparent);
+    position: relative;
+  }
+  .water::before, .water::after {
+    content: "";
+    position: absolute;
+    top: -3px;
+    width: 8px; height: 8px;
+    border-radius: 50%;
+    background: #4b9dff;
+  }
+  .water::before { left: 0; }
+  .water::after { right: 0; }
+
+  /* 方案 A：扁平几何示意（非拟物） */
+  .row1 .type {
+    height: 18px;
+    padding: 0 6px;
+    border: 1px solid rgba(109, 217, 226, .35);
+    border-radius: 2px;
+    color: var(--muted);
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 16px;
+  }
+  .row1 .type.is-pump {
+    border-color: rgba(248, 194, 71, .45);
+    color: var(--gold);
+  }
+  .dev {
+    --open: .5;
+    width: 78px;
+    height: 88px;
+    margin: 0 auto;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+  }
+  .dev-box {
+    position: relative;
+    width: 56px;
+    height: 64px;
+    border: 1px solid rgba(109, 217, 226, .4);
+    border-radius: 2px;
+    background: rgba(4, 28, 38, .55);
+  }
+  .dev-box::before,
+  .dev-box::after {
+    content: "";
+    position: absolute;
+    top: 4px; bottom: 4px;
+    width: 3px;
+    background: rgba(109, 217, 226, .55);
+  }
+  .dev-box::before { left: 6px; }
+  .dev-box::after { right: 6px; }
+  .dev-bar {
+    position: absolute;
+    left: 12px; right: 12px;
+    height: 8px;
+    top: calc(52% - var(--open) * 36%);
+    background: rgba(223, 248, 255, .72);
+    border-radius: 1px;
+  }
+  .dev.is-shut .dev-bar { top: 68%; background: rgba(120, 169, 187, .55); }
+  .dev-gap {
+    position: absolute;
+    left: 12px; right: 12px;
+    bottom: 8px;
+    height: calc(4px + var(--open) * 18px);
+    border: 1px dashed rgba(18, 241, 232, .45);
+    border-top: 0;
+    opacity: calc(.2 + var(--open));
+  }
+  .dev.is-shut .dev-gap { opacity: 0; }
+  .dev-pump {
+    position: absolute;
+    left: 50%;
+    bottom: 10px;
+    width: 18px; height: 18px;
+    margin-left: -9px;
+    border: 1.5px solid rgba(248, 194, 71, .85);
+    border-radius: 50%;
+    background: rgba(248, 194, 71, .12);
+  }
+  .dev-pump::before {
+    content: "";
+    position: absolute;
+    left: 5px; top: 5px;
+    width: 6px; height: 6px;
+    border-right: 1.5px solid var(--gold);
+    border-bottom: 1.5px solid var(--gold);
+    transform: rotate(-45deg);
+  }
+  .dev.is-pump .dev-bar {
+    left: 12px; right: 28px;
+    width: auto;
+  }
+  .dev.is-pump .dev-gap {
+    right: 28px;
+  }
+  .dev.is-pump .dev-box::after { display: none; }
+  .dev-tag {
+    font-size: 10px;
+    color: var(--cyan);
+    font-family: Bahnschrift, "Microsoft YaHei", sans-serif;
+    letter-spacing: .4px;
+    line-height: 1;
+  }
+  .dev.is-shut .dev-tag { color: var(--muted); }
+  .dev.is-pump .dev-tag { color: var(--gold); }
+  .run {
+    font-size: 11px;
+    color: var(--muted);
+    line-height: 1.45;
+    border-top: 1px solid rgba(109, 217, 226, .14);
+    padding-top: 6px;
+  }
+  .run b { color: #dff8ff; font-family: Bahnschrift, "Microsoft YaHei", sans-serif; }
+
+  /* B */
+  .b-gate {
+    flex: 1;
+    min-height: 92px;
+    border-radius: 3px;
+    border: 1px solid rgba(109, 217, 226, .2);
+    background:
+      linear-gradient(180deg, rgba(10, 70, 88, .35) 0 48%, rgba(18, 90, 140, .45) 48% 62%, rgba(6, 40, 54, .2) 62% 100%);
+    position: relative;
+    overflow: hidden;
+  }
+  .b-gate .wall {
+    position: absolute;
+    left: 50%; top: 10px; bottom: 10px;
+    width: 28px; margin-left: -14px;
+    background: linear-gradient(180deg, #9aa6b0, #66727c);
+    border: 1px solid rgba(255,255,255,.2);
+  }
+  .b-gate .lv-l, .b-gate .lv-r {
+    position: absolute; top: 14px; width: 42%;
+    text-align: center; font-size: 11px; color: var(--muted);
+  }
+  .b-gate .lv-l { left: 4%; }
+  .b-gate .lv-r { right: 4%; }
+  .b-gate .lv-l b, .b-gate .lv-r b {
+    display: block; margin-top: 2px; color: #dff8ff;
+    font-family: Bahnschrift, "Microsoft YaHei", sans-serif; font-size: 15px;
+  }
+  .b-gate .wl {
+    position: absolute; left: 6%; right: 58%; top: 48%;
+    height: 2px; background: #12f1e8; box-shadow: 0 0 8px rgba(18,241,232,.55);
+  }
+  .b-gate .wr {
+    position: absolute; left: 58%; right: 6%; top: 62%;
+    height: 2px; background: #4b9dff; box-shadow: 0 0 8px rgba(75,157,255,.45);
+  }
+  .b-chips {
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px;
+  }
+  .b-chip {
+    border: 1px solid rgba(109, 217, 226, .2);
+    border-radius: 2px;
+    padding: 5px 4px;
+    background: rgba(3, 28, 38, .55);
+    text-align: center;
+  }
+  .b-chip .k { font-size: 10px; color: var(--muted); }
+  .b-chip .v { margin-top: 2px; font-size: 13px; font-weight: 700; color: var(--cyan);
+    font-family: Bahnschrift, "Microsoft YaHei", sans-serif; }
+
+  /* C */
+  .c-kpis {
+    display: flex; gap: 0;
+    border: 1px solid rgba(109, 217, 226, .28);
+    border-radius: 2px;
+    overflow: hidden;
+  }
+  .c-kpis .kpi {
+    flex: 1; border: 0; border-radius: 0;
+    border-right: 1px solid rgba(109, 217, 226, .2);
+    padding: 6px 4px;
+  }
+  .c-kpis .kpi:last-child { border-right: 0; }
+  .c-kpis .kpi .v { font-size: 16px; }
+  .c-card {
+    flex: 1; min-height: 0;
+    display: grid;
+    grid-template-columns: 118px 1fr;
+    gap: 8px;
+    padding: 8px;
+    border: 1px solid rgba(109, 217, 226, .28);
+    border-radius: 3px;
+    background: rgba(4, 38, 52, .62);
+  }
+  .c-mini {
+    border-radius: 2px;
+    border: 1px solid rgba(109, 217, 226, .2);
+    background: linear-gradient(180deg, rgba(10,70,88,.4), rgba(4,34,46,.6));
+    display: grid;
+    place-items: center;
+    position: relative;
+  }
+  .c-mini .door {
+    width: 22px; height: 48px;
+  }
+  .c-mini .wl, .c-mini .wr {
+    position: absolute; height: 2px; width: 34%;
+  }
+  .c-mini .wl { left: 8%; top: 42%; background: #12f1e8; }
+  .c-mini .wr { right: 8%; top: 58%; background: #4b9dff; }
+  .c-body { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+  .c-meta {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 4px 8px;
+    font-size: 11px; color: var(--muted);
+  }
+  .c-meta b {
+    display: block; margin-top: 1px; color: #dff8ff;
+    font-family: Bahnschrift, "Microsoft YaHei", sans-serif; font-size: 14px;
+  }
+  .pick {
+    display: flex; gap: 8px; padding: 12px 14px 14px;
+    border-top: 1px solid rgba(109, 217, 226, .18);
+  }
+  .pick button {
+    flex: 1; height: 34px; border-radius: 3px;
+    border: 1px solid rgba(109, 217, 226, .4);
+    background: rgba(8, 56, 72, .7);
+    color: #dff8ff; font-size: 13px; font-weight: 600; cursor: pointer;
+  }
+  .pick button:hover { border-color: var(--gold); color: var(--gold); }
+  .pick button.is-on {
+    border-color: rgba(248, 194, 71, .85);
+    background: linear-gradient(180deg, rgba(248, 194, 71, .28), rgba(64, 42, 8, .75));
+    color: var(--gold);
+  }
+  .note {
+    margin-top: 18px;
+    padding: 12px 14px;
+    border: 1px dashed rgba(109, 217, 226, .28);
+    border-radius: 4px;
+    color: var(--muted);
+    font-size: 13px;
+    line-height: 1.6;
+  }
+</style>
+</head>
+<body>
+  <div class="page">
+    <h1>调度运行 · 入海口 Tab · 三套 UI 方案</h1>
+    <p class="lead">
+      依据附件信息结构：顶部三项 KPI（可自排口门 / 实时外排总量 / 最大内外水位差）+ 口门卡片（站名、可自排、自排窗口、闸上/闸下水位对照、当前运行）。
+      视觉对齐本项目青蓝金属科技风。请点选一套后告诉我方案编号，再落页到态势总览「调度运行」。
+    </p>
+
+    <div class="grid">
+      <!-- A -->
+      <section class="opt" data-opt="A">
+        <div class="opt-head">
+          <span class="opt-tag">方案 A · 优化</span>
+          <div>
+            <h2>附件还原 · 扁平启闭示意</h2>
+            <p>可视区固定两个口门：陶家路为水闸、临海浦为闸泵站；中间用扁平几何符号表达开合，不走拟物。更多口门纵向滑动。</p>
+          </div>
+        </div>
+        <div class="frame">
+          <div class="panel">
+            <div class="p-title"><i></i>调度运行</div>
+            <div class="tabs">
+              <div class="tab">总览<span class="bolt"></span></div>
+              <div class="tab">上游水库<span class="bolt"></span></div>
+              <div class="tab">平原<span class="bolt"></span></div>
+              <div class="tab on">入海口<span class="bolt"></span></div>
+            </div>
+            <div class="kpis">
+              <div class="kpi"><div class="k">可自排口门</div><div class="v">2/4</div></div>
+              <div class="kpi"><div class="k">实时外排总量</div><div class="v">24m³/s</div></div>
+              <div class="kpi"><div class="k">最大内外水位差</div><div class="v">0.44m</div></div>
+            </div>
+            <div class="cards">
+              <article class="card">
+                <div class="row1">陶家路 <span class="type">水闸</span> <span class="st">可自排</span><span class="win">自排窗口：16:20—20:40</span></div>
+                <div class="gate">
+                  <div class="side"><div class="lab">闸上水位</div><div class="num">2.86</div><div class="water"></div></div>
+                  <div class="dev" style="--open: .5" title="闸门开启 2/4">
+                    <div class="dev-box"><span class="dev-bar"></span><span class="dev-gap"></span></div>
+                    <div class="dev-tag">开 2/4</div>
+                  </div>
+                  <div class="side"><div class="lab">闸下水位</div><div class="num">2.42</div><div class="water"></div></div>
+                </div>
+                <div class="run">当前运行：闸门开启 <b>2/4</b>；外排流量：<b>86 m³/s</b></div>
+              </article>
+              <article class="card">
+                <div class="row1">临海浦 <span class="type is-pump">闸泵站</span> <span class="st">可自排</span><span class="win">自排窗口：17:00—20:10</span></div>
+                <div class="gate">
+                  <div class="side"><div class="lab">闸上水位</div><div class="num">2.94</div><div class="water"></div></div>
+                  <div class="dev is-pump" style="--open: .5" title="闸泵联合运行">
+                    <div class="dev-box">
+                      <span class="dev-bar"></span>
+                      <span class="dev-gap"></span>
+                      <span class="dev-pump"></span>
+                    </div>
+                    <div class="dev-tag">泵 2/3 · 闸 1/2</div>
+                  </div>
+                  <div class="side"><div class="lab">闸下水位</div><div class="num">2.68</div><div class="water"></div></div>
+                </div>
+                <div class="run">当前运行：泵组运行 <b>2/3</b>；闸门开启 <b>1/2</b>；外排流量：<b>42 m³/s</b></div>
+              </article>
+              <article class="card">
+                <div class="row1">姚江大闸 <span class="type">水闸</span> <span class="st" style="color:var(--warn)">暂无窗口</span><span class="win">自排窗口：—</span></div>
+                <div class="gate">
+                  <div class="side"><div class="lab">闸上水位</div><div class="num">3.28</div><div class="water"></div></div>
+                  <div class="dev is-shut" style="--open: 0" title="闸门关闭">
+                    <div class="dev-box"><span class="dev-bar"></span><span class="dev-gap"></span></div>
+                    <div class="dev-tag">关 0/6</div>
+                  </div>
+                  <div class="side"><div class="lab">闸下水位</div><div class="num">2.75</div><div class="water"></div></div>
+                </div>
+                <div class="run">当前运行：闸门开启 <b>0/6</b>；外排流量：<b>0 m³/s</b></div>
+              </article>
+              <article class="card">
+                <div class="row1">泗门闸 <span class="type is-pump">闸泵站</span> <span class="st">可自排</span><span class="win">自排窗口：15:40—19:50</span></div>
+                <div class="gate">
+                  <div class="side"><div class="lab">闸上水位</div><div class="num">2.71</div><div class="water"></div></div>
+                  <div class="dev is-pump" style="--open: .33" title="闸泵联合运行">
+                    <div class="dev-box">
+                      <span class="dev-bar"></span>
+                      <span class="dev-gap"></span>
+                      <span class="dev-pump"></span>
+                    </div>
+                    <div class="dev-tag">泵 1/2 · 闸 1/3</div>
+                  </div>
+                  <div class="side"><div class="lab">闸下水位</div><div class="num">2.48</div><div class="water"></div></div>
+                </div>
+                <div class="run">当前运行：泵组运行 <b>1/2</b>；闸门开启 <b>1/3</b>；外排流量：<b>28 m³/s</b></div>
+              </article>
+            </div>
+          </div>
+        </div>
+        <div class="pick"><button type="button" data-pick="A">选择方案 A（优化）</button></div>
+      </section>
+
+      <!-- B -->
+      <section class="opt" data-opt="B">
+        <div class="opt-head">
+          <span class="opt-tag">方案 B</span>
+          <div>
+            <h2>剖面强调 · 水位落差可视化</h2>
+            <p>保留 KPI 与站头信息，中间改为剖面式水位面：闸上偏高、闸下偏低，落差一眼可读；运行态改成三枚指标芯片。</p>
+          </div>
+        </div>
+        <div class="frame">
+          <div class="panel">
+            <div class="p-title"><i></i>调度运行</div>
+            <div class="tabs">
+              <div class="tab">总览<span class="bolt"></span></div>
+              <div class="tab">上游水库<span class="bolt"></span></div>
+              <div class="tab">平原<span class="bolt"></span></div>
+              <div class="tab on">入海口<span class="bolt"></span></div>
+            </div>
+            <div class="kpis">
+              <div class="kpi"><div class="k">可自排口门</div><div class="v">2/4</div></div>
+              <div class="kpi"><div class="k">实时外排总量</div><div class="v">24m³/s</div></div>
+              <div class="kpi"><div class="k">最大内外水位差</div><div class="v">0.44m</div></div>
+            </div>
+            <div class="cards">
+              <article class="card">
+                <div class="row1">陶家路 <span class="st">可自排</span><span class="win">自排窗口：16:20—20:40</span></div>
+                <div class="b-gate">
+                  <div class="lv-l">闸上水位<b>2.86 m</b></div>
+                  <div class="lv-r">闸下水位<b>2.42 m</b></div>
+                  <div class="wall"></div>
+                  <div class="wl"></div>
+                  <div class="wr"></div>
+                </div>
+                <div class="b-chips">
+                  <div class="b-chip"><div class="k">泵组运行</div><div class="v">6/6</div></div>
+                  <div class="b-chip"><div class="k">闸门开启</div><div class="v">2/4</div></div>
+                  <div class="b-chip"><div class="k">外排流量</div><div class="v">86</div></div>
+                </div>
+              </article>
+              <article class="card">
+                <div class="row1">临海浦 <span class="st">可自排</span><span class="win">自排窗口：17:00—20:10</span></div>
+                <div class="b-gate">
+                  <div class="lv-l">闸上水位<b>2.94 m</b></div>
+                  <div class="lv-r">闸下水位<b>2.68 m</b></div>
+                  <div class="wall"></div>
+                  <div class="wl"></div>
+                  <div class="wr"></div>
+                </div>
+                <div class="b-chips">
+                  <div class="b-chip"><div class="k">泵组运行</div><div class="v">2/3</div></div>
+                  <div class="b-chip"><div class="k">闸门开启</div><div class="v">1/2</div></div>
+                  <div class="b-chip"><div class="k">外排流量</div><div class="v">42</div></div>
+                </div>
+              </article>
+            </div>
+          </div>
+        </div>
+        <div class="pick"><button type="button" data-pick="B">选择方案 B</button></div>
+      </section>
+
+      <!-- C -->
+      <section class="opt" data-opt="C">
+        <div class="opt-head">
+          <span class="opt-tag">方案 C</span>
+          <div>
+            <h2>左右分栏 · 高密度口门卡</h2>
+            <p>KPI 收成一条；卡片左侧迷你闸门示意，右侧放闸上/闸下与运行指标。适合口门较多时仍保持扫读效率。</p>
+          </div>
+        </div>
+        <div class="frame">
+          <div class="panel">
+            <div class="p-title"><i></i>调度运行</div>
+            <div class="tabs">
+              <div class="tab">总览<span class="bolt"></span></div>
+              <div class="tab">上游水库<span class="bolt"></span></div>
+              <div class="tab">平原<span class="bolt"></span></div>
+              <div class="tab on">入海口<span class="bolt"></span></div>
+            </div>
+            <div class="c-kpis">
+              <div class="kpi"><div class="k">可自排口门</div><div class="v">2/4</div></div>
+              <div class="kpi"><div class="k">实时外排总量</div><div class="v">24m³/s</div></div>
+              <div class="kpi"><div class="k">最大内外水位差</div><div class="v">0.44m</div></div>
+            </div>
+            <div class="cards">
+              <article class="c-card">
+                <div class="c-mini"><div class="wl"></div><div class="door"></div><div class="wr"></div></div>
+                <div class="c-body">
+                  <div class="row1">陶家路 <span class="st">可自排</span></div>
+                  <div class="win" style="margin:0;font-size:11px;color:var(--muted)">自排窗口：16:20—20:40</div>
+                  <div class="c-meta">
+                    <div>闸上水位<b>2.86 m</b></div>
+                    <div>闸下水位<b>2.42 m</b></div>
+                    <div>泵组运行<b>6/6</b></div>
+                    <div>闸门开启<b>2/4</b></div>
+                  </div>
+                  <div class="run" style="border:0;padding:0">外排流量 <b>86 m³/s</b></div>
+                </div>
+              </article>
+              <article class="c-card">
+                <div class="c-mini"><div class="wl"></div><div class="door"></div><div class="wr"></div></div>
+                <div class="c-body">
+                  <div class="row1">临海浦 <span class="st">可自排</span></div>
+                  <div class="win" style="margin:0;font-size:11px;color:var(--muted)">自排窗口：17:00—20:10</div>
+                  <div class="c-meta">
+                    <div>闸上水位<b>2.94 m</b></div>
+                    <div>闸下水位<b>2.68 m</b></div>
+                    <div>泵组运行<b>2/3</b></div>
+                    <div>闸门开启<b>1/2</b></div>
+                  </div>
+                  <div class="run" style="border:0;padding:0">外排流量 <b>42 m³/s</b></div>
+                </div>
+              </article>
+              <article class="c-card" style="opacity:.72">
+                <div class="c-mini"><div class="wl"></div><div class="door"></div><div class="wr"></div></div>
+                <div class="c-body">
+                  <div class="row1">姚江大闸 <span class="st" style="color:var(--warn)">暂无窗口</span></div>
+                  <div class="win" style="margin:0;font-size:11px;color:var(--muted)">自排窗口：16:20 前无窗口</div>
+                  <div class="c-meta">
+                    <div>闸上水位<b>3.28 m</b></div>
+                    <div>闸下水位<b>2.75 m</b></div>
+                    <div>泵组运行<b>0/4</b></div>
+                    <div>闸门开启<b>0/6</b></div>
+                  </div>
+                  <div class="run" style="border:0;padding:0">外排流量 <b>0 m³/s</b></div>
+                </div>
+              </article>
+            </div>
+          </div>
+        </div>
+        <div class="pick"><button type="button" data-pick="C">选择方案 C</button></div>
+      </section>
+    </div>
+
+    <div class="note" id="choiceNote">
+      方案 A：陶家路=水闸、临海浦=闸泵站；中间为扁平几何启闭示意（非拟物）；可视区两卡，其余滚动。认可后回复「确认方案 A」落页。
+    </div>
+  </div>
+  <script>
+    document.querySelectorAll('[data-pick]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('[data-pick]').forEach(b => b.classList.remove('is-on'));
+        btn.classList.add('is-on');
+        const id = btn.dataset.pick;
+        const names = { A: '附件还原 · 闸门对照卡', B: '剖面强调 · 水位落差可视化', C: '左右分栏 · 高密度口门卡' };
+        document.getElementById('choiceNote').innerHTML =
+          `当前点选：<b style="color:#f8c247">方案 ${id}</b> — ${names[id]}。在对话里回复「方案 ${id}」后开始落页。`;
+      });
+    });
+  </script>
+</body>
+</html>

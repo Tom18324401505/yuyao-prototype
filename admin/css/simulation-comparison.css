@@ -1,0 +1,333 @@
+/* 多调度对比分析：调度选择 / 指标对比 / 过程线叠加 / 结论与推荐确认 */
+
+.sc-page {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.sc-page > .arco-card {
+  max-width: 100%;
+  margin-bottom: 16px;
+}
+
+.sc-page > .arco-card:last-child {
+  margin-bottom: 0;
+}
+
+.sc-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+
+.sc-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+
+.sc-card-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 24px;
+  color: var(--color-text-1);
+}
+
+.sc-card-title::before {
+  content: '';
+  flex-shrink: 0;
+  width: 3px;
+  height: 16px;
+  border-radius: 2px;
+  background: rgb(var(--primary-6));
+}
+
+.sc-card-meta {
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--color-text-3);
+}
+
+.sc-alert {
+  margin-top: 16px;
+}
+
+.sc-period-tag {
+  margin-left: 6px;
+}
+
+/* 比较前校验 */
+.sc-check-strip {
+  display: flex;
+  align-items: center;
+  gap: 10px 18px;
+  flex-wrap: wrap;
+  margin-top: 16px;
+  padding: 10px 14px;
+  border: 1px solid var(--color-border-2);
+  border-radius: 6px;
+  background: var(--color-fill-1);
+}
+
+.sc-check-strip-label {
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--color-text-2);
+  font-weight: 500;
+}
+
+.sc-check-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  line-height: 20px;
+}
+
+.sc-check-item.is-pass {
+  color: rgb(var(--green-6));
+}
+
+.sc-check-item.is-warn {
+  color: rgb(var(--orange-6));
+}
+
+.sc-check-note {
+  color: var(--color-text-3);
+}
+
+.sc-toolbar-line {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-top: 12px;
+}
+
+.sc-toolbar-hint {
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--color-text-3);
+}
+
+/* 指标对比 */
+.sc-metric-value {
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-1);
+}
+
+.sc-metric-value.is-uncomparable {
+  color: rgb(var(--orange-6));
+}
+
+.sc-metric-value.is-best {
+  font-weight: 600;
+  color: rgb(var(--green-6));
+}
+
+.sc-best-tag {
+  margin-left: 4px;
+}
+
+.sc-result-text {
+  font-size: 12px;
+  line-height: 20px;
+}
+
+.sc-result-text.is-green {
+  color: rgb(var(--green-6));
+}
+
+.sc-result-text.is-gray {
+  color: var(--color-text-3);
+}
+
+/* 过程线叠加 */
+.sc-chart-wrap {
+  padding: 8px 0;
+  overflow-x: auto;
+}
+
+.sc-chart-svg {
+  display: block;
+  width: 100%;
+  min-width: 620px;
+  height: auto;
+}
+
+.sc-axis {
+  stroke: var(--color-neutral-6);
+  stroke-width: 1;
+}
+
+.sc-grid {
+  stroke: var(--color-border-1);
+  stroke-width: 1;
+  stroke-dasharray: 3 3;
+}
+
+.sc-axis-text {
+  font-size: 12px;
+  fill: var(--color-text-3);
+}
+
+.sc-tick-text {
+  font-size: 11px;
+  fill: var(--color-text-3);
+}
+
+.sc-line {
+  fill: none;
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.sc-line--0 {
+  stroke: rgb(var(--primary-6));
+}
+
+.sc-line--1 {
+  stroke: rgb(var(--green-6));
+}
+
+.sc-line--2 {
+  stroke: rgb(var(--orange-6));
+}
+
+.sc-line--3 {
+  stroke: rgb(var(--purple-6));
+}
+
+.sc-legend {
+  display: flex;
+  align-items: center;
+  gap: 8px 20px;
+  flex-wrap: wrap;
+  margin-top: 8px;
+}
+
+.sc-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--color-text-2);
+}
+
+.sc-legend-dot {
+  width: 16px;
+  height: 3px;
+  border-radius: 2px;
+  background: rgb(var(--primary-6));
+}
+
+.sc-legend-dot.sc-line--0 {
+  background: rgb(var(--primary-6));
+}
+
+.sc-legend-dot.sc-line--1 {
+  background: rgb(var(--green-6));
+}
+
+.sc-legend-dot.sc-line--2 {
+  background: rgb(var(--orange-6));
+}
+
+.sc-legend-dot.sc-line--3 {
+  background: rgb(var(--purple-6));
+}
+
+/* 结论与推荐确认 */
+.sc-conclusion-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px 24px;
+}
+
+.sc-suggestion {
+  margin-top: 8px;
+  padding: 14px 16px;
+  border: 1px dashed rgba(var(--primary-6), 0.35);
+  border-radius: 6px;
+  background: rgba(var(--primary-6), 0.04);
+}
+
+.sc-suggestion-label {
+  font-size: 12px;
+  line-height: 20px;
+  font-weight: 600;
+  color: rgb(var(--primary-6));
+}
+
+.sc-suggestion-text {
+  margin: 4px 0 0;
+  font-size: 13px;
+  line-height: 22px;
+  color: var(--color-text-1);
+}
+
+.sc-user-choice {
+  margin-top: 16px;
+  padding-top: 16px;
+  border-top: 1px solid var(--color-border-2);
+}
+
+.sc-user-choice-main {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.sc-user-choice-label {
+  font-size: 13px;
+  line-height: 22px;
+  color: var(--color-text-1);
+  font-weight: 500;
+}
+
+.sc-confirm-record {
+  margin-top: 12px;
+}
+
+.sc-modal-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 12px;
+  margin-top: 20px;
+}
+
+.sc-confirm-desc {
+  margin-bottom: 12px;
+}
+
+.sc-confirm-check {
+  display: block;
+  margin-top: 14px;
+  font-size: 13px;
+  line-height: 22px;
+}
+
+.sc-note {
+  margin: 12px 0 0;
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--color-text-3);
+}
+
+@media (max-width: 768px) {
+  .sc-conclusion-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

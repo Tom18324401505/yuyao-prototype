@@ -1,0 +1,634 @@
+/* 雨情列表：左侧区域代表站，右侧日/月/年雨量统计宽表 */
+
+.rf-page {
+  min-width: 0;
+}
+
+.rf-layout {
+  display: grid;
+  grid-template-columns: 300px minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.rf-stations .arco-card-body {
+  padding: 16px 14px 14px;
+}
+
+.rf-main {
+  min-width: 0;
+}
+
+.rf-main .arco-card-body {
+  padding: 18px 20px 18px;
+}
+
+/* ---------- 左侧测站列表 ---------- */
+
+.rf-panel-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.rf-panel-title {
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 24px;
+  color: var(--color-text-1);
+}
+
+.rf-panel-meta {
+  margin-top: 2px;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--color-text-3);
+}
+
+.rf-select-all {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  padding-top: 2px;
+  font-size: 13px;
+  color: var(--color-text-2);
+  cursor: pointer;
+  user-select: none;
+}
+
+.rf-select-all input,
+.rf-region-head input,
+.rf-station input {
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  flex-shrink: 0;
+  accent-color: rgb(var(--primary-6));
+  cursor: pointer;
+}
+
+.rf-tree {
+  max-height: calc(100vh - 330px);
+  min-height: 200px;
+  margin-top: 10px;
+  padding-right: 4px;
+  overflow: auto;
+}
+
+.rf-type + .rf-type {
+  border-top: 1px solid var(--color-border-2);
+}
+
+.rf-type-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 9px 2px;
+  border: 0;
+  background: transparent;
+  color: var(--color-text-1);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.rf-type-head:hover {
+  color: rgb(var(--primary-6));
+}
+
+.rf-type-head:focus-visible {
+  outline: 2px solid rgb(var(--primary-6));
+  outline-offset: -2px;
+}
+
+.rf-type-caret {
+  font-size: 12px;
+  color: var(--color-text-3);
+}
+
+.rf-type-count {
+  margin-left: auto;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--color-text-3);
+}
+
+.rf-type-body {
+  padding-bottom: 4px;
+}
+
+.rf-region {
+  margin-bottom: 2px;
+}
+
+.rf-region-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 4px 5px 8px;
+  border-radius: 3px;
+  cursor: pointer;
+  user-select: none;
+}
+
+.rf-region-head:hover {
+  background: var(--color-fill-1);
+}
+
+.rf-region-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 20px;
+  color: var(--color-text-1);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rf-region-meta {
+  flex-shrink: 0;
+  font-size: 11px;
+  line-height: 18px;
+  color: var(--color-text-3);
+  white-space: nowrap;
+}
+
+.rf-region-meta.is-warn {
+  color: rgb(var(--orange-6));
+}
+
+.rf-station {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 4px 4px 30px;
+  border-radius: 3px;
+  color: var(--color-text-3);
+  cursor: pointer;
+  user-select: none;
+}
+
+.rf-station:hover {
+  background: var(--color-fill-1);
+}
+
+.rf-station.is-selected {
+  color: var(--color-text-2);
+}
+
+.rf-station-main {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  flex: 1;
+  min-width: 0;
+}
+
+.rf-station-name {
+  overflow: hidden;
+  font-size: 13px;
+  line-height: 20px;
+  color: inherit;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rf-station-code {
+  flex-shrink: 0;
+  font-size: 11px;
+  line-height: 18px;
+  color: var(--color-text-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.rf-station-weight {
+  flex-shrink: 0;
+  min-width: 38px;
+  font-size: 11px;
+  line-height: 18px;
+  color: var(--color-text-3);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- 右侧雨量统计 ---------- */
+
+.rf-main-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.rf-tabs .arco-tabs-nav {
+  margin-bottom: 0;
+}
+
+.rf-tabs .arco-tabs-content {
+  display: none;
+}
+
+.rf-period-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 6px 0 12px;
+  border-bottom: 1px solid var(--color-border-2);
+}
+
+.rf-period-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 24px;
+  color: var(--color-text-1);
+}
+
+.rf-period-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.rf-dirty {
+  font-size: 12px;
+  line-height: 20px;
+  color: rgb(var(--orange-6));
+}
+
+.rf-period-picker.is-day {
+  width: 150px;
+}
+
+.rf-period-picker.is-month {
+  width: 124px;
+}
+
+.rf-period-picker.is-year {
+  width: 110px;
+}
+
+.rf-summary {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 12px 0;
+  padding: 9px 12px;
+  border-radius: 4px;
+  background: rgba(var(--primary-6), 0.06);
+  font-size: 13px;
+  line-height: 22px;
+  color: var(--color-text-2);
+}
+
+.rf-summary-icon {
+  flex-shrink: 0;
+  margin-top: 5px;
+  color: rgb(var(--primary-6));
+}
+
+.rf-summary-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+/* ---------- 宽表 ---------- */
+
+.rf-table-wrap {
+  --rf-period-w: 64px;
+  max-height: calc(100vh - 400px);
+  min-height: 220px;
+  overflow: auto;
+  border: 1px solid var(--color-border-2);
+  border-radius: 4px;
+}
+
+.rf-table-wrap.is-month {
+  --rf-period-w: 60px;
+}
+
+.rf-table-wrap.is-year {
+  --rf-period-w: 88px;
+}
+
+.rf-table {
+  width: max-content;
+  min-width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 13px;
+}
+
+.rf-table th,
+.rf-table td {
+  padding: 7px 9px;
+  border-right: 1px solid var(--color-border-2);
+  border-bottom: 1px solid var(--color-border-2);
+  white-space: nowrap;
+}
+
+.rf-table th:last-child,
+.rf-table td:last-child {
+  border-right: 0;
+}
+
+.rf-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--color-fill-2);
+  color: var(--color-text-2);
+  font-weight: 500;
+  text-align: left;
+}
+
+.rf-table thead th.rf-num {
+  text-align: right;
+}
+
+.rf-col-region {
+  width: 140px;
+  left: 0;
+}
+
+.rf-col-station {
+  width: 150px;
+  left: 140px;
+}
+
+.rf-col-weight {
+  width: 80px;
+  left: 290px;
+}
+
+.rf-col-prev {
+  width: 96px;
+}
+
+.rf-col-period {
+  width: var(--rf-period-w);
+}
+
+.rf-col-total {
+  width: 90px;
+}
+
+.rf-col-max {
+  width: 116px;
+}
+
+.rf-col-days {
+  width: 88px;
+}
+
+.rf-col-date {
+  width: 108px;
+}
+
+.rf-table .rf-sticky {
+  position: sticky;
+  z-index: 1;
+  background: var(--color-bg-2);
+}
+
+.rf-table thead .rf-sticky {
+  z-index: 3;
+  background: var(--color-fill-2);
+}
+
+.rf-table tbody tr:hover td {
+  background: var(--color-fill-1);
+}
+
+.rf-table tbody tr:hover .rf-sticky {
+  background: var(--color-fill-1);
+}
+
+.rf-table tbody tr.is-region-row td {
+  background: var(--color-primary-light-1);
+  font-weight: 600;
+}
+
+.rf-table tbody tr.is-region-row .rf-sticky {
+  background: var(--color-primary-light-1);
+}
+
+.rf-num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.rf-total {
+  font-weight: 600;
+}
+
+.rf-table .is-empty {
+  color: var(--color-text-3);
+}
+
+.rf-region-cell {
+  display: inline-block;
+  max-width: 122px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: bottom;
+}
+
+.rf-station-cell {
+  display: inline-block;
+  max-width: 132px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: bottom;
+}
+
+.rf-areal-label {
+  font-weight: 600;
+}
+
+.rf-empty {
+  padding: 52px 16px;
+  border: 1px dashed var(--color-border-2);
+  border-radius: 4px;
+}
+
+.rf-note {
+  margin: 10px 0 0;
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--color-text-3);
+}
+
+/* ---------- 打印版（紧凑表，避免 24 小时列在 A4 上不可读） ---------- */
+
+.rf-print {
+  display: none;
+}
+
+@media (max-width: 1280px) {
+  .rf-layout {
+    grid-template-columns: 260px minmax(0, 1fr);
+  }
+
+  /* 窄栏优先显示站名，站码在悬停标题与导出文件中仍可查。 */
+  .rf-station-code {
+    display: none;
+  }
+}
+
+@media (max-width: 980px) {
+  .rf-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .rf-tree {
+    max-height: 260px;
+    min-height: 0;
+  }
+
+  .rf-table-wrap {
+    max-height: 65vh;
+  }
+}
+
+@media (max-width: 768px) {
+  .rf-main .arco-card-body,
+  .rf-stations .arco-card-body {
+    padding: 14px;
+  }
+
+  .rf-period-actions {
+    width: 100%;
+  }
+
+  .rf-period-actions .arco-picker {
+    flex: 1;
+    min-width: 140px;
+    width: auto;
+  }
+
+  .rf-table .rf-sticky,
+  .rf-table thead .rf-sticky {
+    position: static;
+  }
+
+  .rf-table .rf-sticky {
+    background: inherit;
+  }
+
+  .rf-table tbody tr.is-region-row .rf-sticky {
+    background: inherit;
+  }
+}
+
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 12mm;
+  }
+
+  .pro-navbar,
+  .pro-sider,
+  .pro-breadcrumb,
+  .tab-bar-container,
+  .pro-footer,
+  .rf-stations,
+  .rf-screen {
+    display: none !important;
+  }
+
+  .pro-layout,
+  .pro-body,
+  .pro-main,
+  .pro-stage,
+  .pro-content,
+  .pro-content-wrapper,
+  .pro-layout-root {
+    display: block !important;
+    height: auto !important;
+    overflow: visible !important;
+  }
+
+  .rf-layout {
+    display: block;
+  }
+
+  .rf-main .arco-card-body {
+    padding: 0;
+  }
+
+  .rf-print {
+    display: block;
+    color: #000;
+  }
+
+  .rf-print-title {
+    margin: 0 0 4px;
+    font-size: 16px;
+    font-weight: 600;
+    text-align: center;
+  }
+
+  .rf-print-meta {
+    margin-bottom: 8px;
+    font-size: 11px;
+    color: #333;
+    text-align: center;
+  }
+
+  .rf-print-summary {
+    display: flex;
+    flex-direction: column;
+    margin-bottom: 8px;
+    font-size: 10px;
+    line-height: 16px;
+  }
+
+  .rf-print-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 10px;
+  }
+
+  .rf-print-table th,
+  .rf-print-table td {
+    padding: 4px 5px;
+    border: 1px solid #999;
+    text-align: left;
+  }
+
+  .rf-print-table th {
+    background: #f2f2f2;
+    font-weight: 600;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  .rf-print-table .rf-num {
+    text-align: right;
+  }
+
+  .rf-print-table tr.is-region-row td {
+    background: #eef3fb;
+    font-weight: 600;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  .rf-print-foot {
+    margin-top: 6px;
+    font-size: 9px;
+    color: #555;
+  }
+}

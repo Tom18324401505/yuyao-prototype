@@ -1,0 +1,50 @@
+.eo-page .eo-tabs-card > .arco-card-body {
+  padding: 0 16px;
+}
+
+.eo-page .eo-main-tabs .arco-tabs-nav {
+  margin-bottom: 0;
+}
+
+.eo-page .eo-main-tabs .arco-tabs-content {
+  display: none;
+}
+
+.eo-tab-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.eo-type-icon,
+.wm-type-icon {
+  display: inline-flex;
+  width: 14px;
+  height: 14px;
+  color: var(--color-text-2);
+}
+
+.eo-type-icon svg,
+.wm-type-icon svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.eo-page .arco-tabs-tab-active .eo-type-icon {
+  color: rgb(var(--primary-6));
+}
+
+.eo-type-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.eo-page .eo-tabs-card {
+  margin-bottom: 16px;
+}

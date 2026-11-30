@@ -1,0 +1,306 @@
+/* 入库流量方案：方案列表 + 版本信息 + 过程线 + 数据点 */
+
+.list-search-table-page {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.list-search-table-page > .arco-card {
+  max-width: 100%;
+}
+
+.list-search-table-page > .arco-card.general-card > .arco-card-body {
+  padding: 16px;
+}
+
+.list-search-table-page > .arco-card:not(.pro-page-card) {
+  overflow: hidden;
+}
+
+.list-search-table-page > .arco-card:not(.pro-page-card) > .arco-card-body {
+  max-width: 100%;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.list-search-table-page .arco-table-container,
+.list-search-table-page .arco-table-content,
+.list-search-table-page .arco-table-body {
+  overflow-y: hidden !important;
+}
+
+.list-search-table-page .arco-scrollbar-track-direction-vertical {
+  display: none !important;
+}
+
+.list-search-table-page .pro-table-note {
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--color-text-3);
+}
+
+.ifs-page .arco-table-tr {
+  cursor: pointer;
+}
+
+.ifs-page .ifs-detail-card > .arco-card-body {
+  padding: 0;
+}
+
+.ifs-page .ifs-detail-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 220px;
+  padding: 24px;
+}
+
+.ifs-page .ifs-detail-header {
+  padding: 24px 32px 20px;
+  border-bottom: 1px solid var(--color-border-2);
+}
+
+.ifs-page .ifs-detail-title {
+  margin: 0 0 8px;
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--color-text-1);
+}
+
+.ifs-page .ifs-detail-tags {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.ifs-page .ifs-detail-version {
+  font-size: 13px;
+  line-height: 22px;
+  color: var(--color-text-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.ifs-page .ifs-detail-alert {
+  margin: 16px 32px 0;
+}
+
+.ifs-page .ifs-section {
+  margin: 0 32px;
+  padding: 22px 0;
+  border-bottom: 1px solid var(--color-border-2);
+}
+
+.ifs-page .ifs-section:last-child {
+  border-bottom: none;
+  padding-bottom: 28px;
+}
+
+.ifs-page .ifs-section-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 14px;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 22px;
+  color: var(--color-text-1);
+}
+
+.ifs-page .ifs-section-title::before {
+  content: '';
+  flex-shrink: 0;
+  width: 3px;
+  height: 14px;
+  border-radius: 2px;
+  background: rgb(var(--primary-6));
+}
+
+.ifs-page .ifs-field-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px 32px;
+}
+
+.ifs-page .ifs-field--full {
+  grid-column: 1 / -1;
+}
+
+.ifs-page .ifs-field-label {
+  margin-bottom: 2px;
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--color-text-3);
+}
+
+.ifs-page .ifs-field-value {
+  font-size: 14px;
+  line-height: 22px;
+  color: var(--color-text-1);
+  word-break: break-word;
+  font-variant-numeric: tabular-nums;
+}
+
+.ifs-page .ifs-chart {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 300px;
+}
+
+.ifs-page .ifs-chart-grid line {
+  stroke: var(--color-border-2);
+  stroke-width: 1;
+  stroke-dasharray: 3 4;
+}
+
+.ifs-page .ifs-chart-axis text {
+  fill: var(--color-text-3);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.ifs-page .ifs-stop-start {
+  stop-color: rgb(var(--primary-6));
+  stop-opacity: 0.22;
+}
+
+.ifs-page .ifs-stop-end {
+  stop-color: rgb(var(--primary-6));
+  stop-opacity: 0.02;
+}
+
+.ifs-page .ifs-chart-area {
+  fill: url(#ifsAreaFill);
+  stroke: none;
+}
+
+.ifs-page .ifs-chart-line {
+  fill: none;
+  stroke: rgb(var(--primary-6));
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.ifs-page .ifs-chart-line.is-scaled {
+  stroke: rgb(var(--warning-6));
+  stroke-dasharray: 5 4;
+}
+
+.ifs-page .ifs-chart-legend-dot.is-scaled {
+  background: rgb(var(--warning-6));
+}
+
+.ifs-page .ifs-period {
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-2);
+}
+
+.ifs-page .ifs-num {
+  font-variant-numeric: tabular-nums;
+}
+
+.ifs-page .ifs-editor-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin: 4px 0 12px;
+}
+
+.ifs-page .ifs-editor-file {
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--color-text-3);
+}
+
+.ifs-page .ifs-point-input {
+  width: 100%;
+}
+
+.ifs-page .ifs-editor-totals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+  margin-top: 12px;
+  font-size: 13px;
+  line-height: 22px;
+  color: var(--color-text-2);
+}
+
+.ifs-page .ifs-editor-totals strong {
+  color: rgb(var(--primary-6));
+  font-weight: 600;
+}
+
+.ifs-page .ifs-chart-dot {
+  fill: rgb(var(--primary-6));
+  stroke: var(--color-bg-2);
+  stroke-width: 1.5;
+}
+
+.ifs-page .ifs-chart-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin-top: 8px;
+}
+
+.ifs-page .ifs-chart-legend {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--color-text-2);
+}
+
+.ifs-page .ifs-chart-legend-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: rgb(var(--primary-6));
+}
+
+.ifs-page .ifs-chart-hint {
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--color-text-3);
+}
+
+.ifs-page .ifs-table-note {
+  margin: 12px 0 0;
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--color-text-3);
+}
+
+@media (max-width: 1200px) {
+  .ifs-page .ifs-field-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 768px) {
+  .ifs-page .ifs-detail-header {
+    padding: 20px;
+  }
+
+  .ifs-page .ifs-detail-alert {
+    margin: 12px 20px 0;
+  }
+
+  .ifs-page .ifs-section {
+    margin: 0 20px;
+    padding: 18px 0;
+  }
+
+  .ifs-page .ifs-field-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

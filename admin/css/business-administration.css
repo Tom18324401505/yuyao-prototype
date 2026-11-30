@@ -1,0 +1,109 @@
+/* 数据列表：横向滚动时操作列固定 */
+
+.list-search-table-page {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.list-search-table-page > .arco-card {
+  max-width: 100%;
+}
+
+/*
+ * 对齐母版：Arco medium 卡片 body 为 padding: 16px。
+ * （若工程另有 general-card「顶 0 / 底 20」规则，无 header 的筛选/表格卡在此覆盖。）
+ */
+.list-search-table-page > .arco-card.general-card > .arco-card-body {
+  padding: 16px;
+}
+
+.list-search-table-page > .arco-card:not(.pro-page-card) {
+  overflow: hidden;
+}
+
+.list-search-table-page > .arco-card:not(.pro-page-card) > .arco-card-body {
+  max-width: 100%;
+  min-width: 0;
+  overflow: hidden;
+}
+
+/* 仅需要横向滚动时，隐藏 Arco 自定义纵向滚动条（scroll.x + fixed 列会触发 both） */
+.list-search-table-page .arco-table-container,
+.list-search-table-page .arco-table-content,
+.list-search-table-page .arco-table-body {
+  overflow-y: hidden !important;
+}
+
+.list-search-table-page .arco-scrollbar-track-direction-vertical {
+  display: none !important;
+}
+
+/* 基础配置：页级增补（在 list-search-table.css 基础上追加） */
+
+.bizadmin-head {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.bizadmin-head-title {
+  margin: 0;
+  font-size: 18px;
+  line-height: 26px;
+  font-weight: 600;
+  color: var(--color-text-1);
+}
+
+.bizadmin-section-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.bizadmin-section-title {
+  margin: 0;
+  font-size: 14px;
+  line-height: 22px;
+  font-weight: 600;
+  color: var(--color-text-1);
+}
+
+.bizadmin-section-desc {
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--color-text-3);
+}
+
+.bizadmin-api-panel {
+  margin-top: 20px;
+  padding: 16px;
+  border: 1px solid var(--color-border-2);
+  border-radius: 8px;
+  background: var(--color-fill-1);
+}
+
+.bizadmin-api-panel .pro-search-panel {
+  margin-bottom: 0;
+}
+
+.bizadmin-drawer {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.bizadmin-note {
+  margin: 8px 0 0;
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--color-text-3);
+}
+
+.bizadmin-footnote {
+  margin-top: 16px;
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--color-text-3);
+}

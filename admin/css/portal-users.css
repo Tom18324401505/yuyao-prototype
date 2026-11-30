@@ -1,0 +1,147 @@
+/* 数据列表：横向滚动时操作列固定 */
+
+.list-search-table-page {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.list-search-table-page > .arco-card {
+  max-width: 100%;
+}
+
+/*
+ * 对齐母版：Arco medium 卡片 body 为 padding: 16px。
+ * （若工程另有 general-card「顶 0 / 底 20」规则，无 header 的筛选/表格卡在此覆盖。）
+ */
+.list-search-table-page > .arco-card.general-card > .arco-card-body {
+  padding: 16px;
+}
+
+.list-search-table-page > .arco-card:not(.pro-page-card) {
+  overflow: hidden;
+}
+
+.list-search-table-page > .arco-card:not(.pro-page-card) > .arco-card-body {
+  max-width: 100%;
+  min-width: 0;
+  overflow: hidden;
+}
+
+/* 仅需要横向滚动时，隐藏 Arco 自定义纵向滚动条（scroll.x + fixed 列会触发 both） */
+.list-search-table-page .arco-table-container,
+.list-search-table-page .arco-table-content,
+.list-search-table-page .arco-table-body {
+  overflow-y: hidden !important;
+}
+
+.list-search-table-page .arco-scrollbar-track-direction-vertical {
+  display: none !important;
+}
+
+/* ---- 统一用户管理（portal/users） ---- */
+
+.portal-users-page .portal-user-toolbar-hint {
+  font-size: 12px;
+  color: var(--color-text-3);
+}
+
+.portal-users-page .portal-user-org {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.portal-users-page .portal-user-org::before {
+  content: '';
+  flex-shrink: 0;
+  width: 4px;
+  height: 12px;
+  border-radius: 2px;
+  background: rgba(var(--primary-6), 0.65);
+}
+
+.portal-users-page .portal-user-roles {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.portal-users-page .portal-user-role-more {
+  font-size: 12px;
+  color: var(--color-text-3);
+}
+
+.portal-users-page .portal-user-detail-roles {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.portal-users-page .portal-user-detail-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.portal-users-page .portal-user-record-empty {
+  padding: 8px 0;
+  font-size: 12px;
+  color: var(--color-text-3);
+}
+
+/* 抽屉挂载在 body 下，以下选择器不加页面根类前缀 */
+.portal-user-detail-empty {
+  font-size: 14px;
+  line-height: 22px;
+  color: var(--color-text-3);
+}
+
+/* 授权子应用：应用名 + 来源标签 */
+.portal-user-app-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.portal-user-app-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 8px 0;
+}
+
+.portal-user-app-item + .portal-user-app-item {
+  border-top: 1px solid var(--color-border-1);
+}
+
+.portal-user-app-name {
+  flex: 0 0 120px;
+  font-size: 14px;
+  line-height: 22px;
+  color: var(--color-text-1);
+}
+
+.portal-user-app-tags {
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+  min-width: 0;
+}
+
+.portal-users-page .pro-table-note {
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--color-text-3);
+}
+
+@media (max-width: 768px) {
+  .portal-users-page .portal-user-detail-actions {
+    justify-content: flex-start;
+  }
+}

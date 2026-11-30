@@ -1,0 +1,39 @@
+/* 角色分组与角色（system/roles）
+ * 分栏详情布局、角色组列表、规则列表沿用 portal-role-groups.css 的类名，
+ * 这里只写本页私有差异：应用标签、组内角色标题行、数据范围树。
+ * 菜单授权 / 成员管理弹窗与授权树节点样式在 portal-role-groups.css（门户与子应用角色页共用）。
+ */
+
+/* 组列表标题：角色组 + 所属应用 */
+.list-master-detail-page .sr-master-heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.list-master-detail-page .sr-app-tag {
+  flex-shrink: 0;
+  max-width: 136px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 400;
+}
+
+/* 组内角色标题行：标题与「新增角色」同行 */
+.list-master-detail-page .sr-roles-toolbar {
+  margin-bottom: 16px;
+}
+
+.list-master-detail-page .sr-roles-toolbar .list-md-detail-section-title {
+  margin-bottom: 0;
+}
+
+/* 抽屉内的数据范围树（抽屉挂在 body 下，不加页面作用域） */
+.sr-scope-tree {
+  width: 100%;
+  padding: 8px 12px;
+  border: 1px solid var(--color-border-2);
+  background: var(--color-fill-1);
+}

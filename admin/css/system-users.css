@@ -1,0 +1,14 @@
+/* 用户管理（system/users）：筛选 + 表格 + 分页的布局复用 portal-users.css 的 list-search-table-page */
+
+.system-users-page .system-user-roles,
+.system-users-page .system-user-sources {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.system-users-page .system-user-role-more {
+  font-size: 12px;
+  color: var(--color-text-3);
+}

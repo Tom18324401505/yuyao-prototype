@@ -1,0 +1,314 @@
+/* 实时监测数据：最新值 + SVG 时序曲线 + 明细表 */
+
+.list-search-table-page {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.list-search-table-page > .arco-card {
+  max-width: 100%;
+}
+
+.list-search-table-page > .arco-card.general-card > .arco-card-body {
+  padding: 16px;
+}
+
+.list-search-table-page > .arco-card:not(.pro-page-card) {
+  overflow: hidden;
+}
+
+.list-search-table-page > .arco-card:not(.pro-page-card) > .arco-card-body {
+  max-width: 100%;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.list-search-table-page .arco-table-container,
+.list-search-table-page .arco-table-content,
+.list-search-table-page .arco-table-body {
+  overflow-y: hidden !important;
+}
+
+.list-search-table-page .arco-scrollbar-track-direction-vertical {
+  display: none !important;
+}
+
+.list-search-table-page .pro-table-note {
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--color-text-3);
+}
+
+/* 页级增补 */
+.rtm-page .rtm-main-card > .arco-card-body {
+  padding: 20px 24px 24px;
+}
+
+.rtm-page .rtm-main-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 4px;
+}
+
+.rtm-page .rtm-main-title {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 26px;
+  color: var(--color-text-1);
+}
+
+.rtm-page .rtm-main-sub {
+  margin-top: 2px;
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--color-text-3);
+}
+
+.rtm-page .rtm-section {
+  padding: 20px 0;
+  border-bottom: 1px solid var(--color-border-2);
+}
+
+.rtm-page .rtm-section--last {
+  border-bottom: none;
+  padding-bottom: 4px;
+}
+
+.rtm-page .rtm-section-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 14px;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 22px;
+  color: var(--color-text-1);
+}
+
+.rtm-page .rtm-section-title::before {
+  content: '';
+  flex-shrink: 0;
+  width: 3px;
+  height: 14px;
+  border-radius: 2px;
+  background: rgb(var(--primary-6));
+}
+
+.rtm-page .rtm-metric-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.rtm-page .rtm-metric {
+  min-width: 0;
+  padding: 14px 16px;
+  border: 1px solid var(--color-border-2);
+  border-radius: 4px;
+  background: var(--color-bg-2);
+}
+
+.rtm-page .rtm-metric.is-missing {
+  border-color: rgba(var(--orange-6), 0.45);
+  background: rgba(var(--orange-6), 0.04);
+}
+
+.rtm-page .rtm-metric.is-error {
+  border-color: rgba(var(--danger-6), 0.45);
+  background: rgba(var(--danger-6), 0.04);
+}
+
+.rtm-page .rtm-metric-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.rtm-page .rtm-metric-label {
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--color-text-3);
+}
+
+.rtm-page .rtm-metric-value {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+  min-height: 40px;
+}
+
+.rtm-page .rtm-metric-number {
+  font-size: 28px;
+  font-weight: 600;
+  line-height: 38px;
+  color: var(--color-text-1);
+  font-variant-numeric: tabular-nums;
+}
+
+.rtm-page .rtm-metric.is-missing .rtm-metric-number {
+  color: rgb(var(--orange-6));
+}
+
+.rtm-page .rtm-metric.is-error .rtm-metric-number {
+  color: rgb(var(--danger-6));
+}
+
+.rtm-page .rtm-metric.is-empty .rtm-metric-number {
+  color: var(--color-text-3);
+}
+
+.rtm-page .rtm-metric-unit {
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--color-text-3);
+}
+
+.rtm-page .rtm-metric-desc {
+  margin-top: 4px;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--color-text-3);
+}
+
+.rtm-page .rtm-chart-wrap {
+  min-width: 0;
+}
+
+.rtm-page .rtm-chart {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 300px;
+}
+
+.rtm-page .rtm-chart-grid line {
+  stroke: var(--color-border-2);
+  stroke-width: 1;
+  stroke-dasharray: 3 4;
+}
+
+.rtm-page .rtm-chart-axis text {
+  fill: var(--color-text-3);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.rtm-page .rtm-chart-line {
+  fill: none;
+  stroke: rgb(var(--primary-6));
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.rtm-page .rtm-chart-dot {
+  fill: rgb(var(--primary-6));
+  stroke: var(--color-bg-2);
+  stroke-width: 1.5;
+}
+
+.rtm-page .rtm-chart-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin-top: 8px;
+}
+
+.rtm-page .rtm-chart-legend {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--color-text-2);
+}
+
+.rtm-page .rtm-chart-legend-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: rgb(var(--primary-6));
+}
+
+.rtm-page .rtm-chart-hint {
+  font-size: 12px;
+  line-height: 20px;
+  color: rgb(var(--orange-6));
+}
+
+.rtm-page .rtm-state-panel {
+  padding: 40px 24px;
+  border-radius: 4px;
+  background: var(--color-fill-1);
+  text-align: center;
+}
+
+.rtm-page .rtm-state-panel.is-error {
+  background: rgba(var(--danger-6), 0.04);
+}
+
+.rtm-page .rtm-state-title {
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 24px;
+  color: var(--color-text-1);
+}
+
+.rtm-page .rtm-state-panel.is-error .rtm-state-title {
+  color: rgb(var(--danger-6));
+}
+
+.rtm-page .rtm-state-desc {
+  max-width: 620px;
+  margin: 6px auto 12px;
+  font-size: 13px;
+  line-height: 22px;
+  color: var(--color-text-2);
+}
+
+.rtm-page .rtm-tip-list {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 13px;
+  line-height: 24px;
+  color: var(--color-text-2);
+}
+
+.rtm-page .rtm-tip-list strong {
+  color: var(--color-text-1);
+  font-weight: 600;
+}
+
+.rtm-page .rtm-foot-note {
+  margin: 10px 0 0;
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--color-text-3);
+}
+
+.rtm-page .rtm-table-note {
+  margin: 12px 0 0;
+}
+
+@media (max-width: 992px) {
+  .rtm-page .rtm-metric-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 768px) {
+  .rtm-page .rtm-main-card > .arco-card-body {
+    padding: 16px;
+  }
+
+  .rtm-page .rtm-metric-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

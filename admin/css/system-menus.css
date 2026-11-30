@@ -1,0 +1,53 @@
+/* 菜单管理（system/menus）
+ * 分栏详情布局与右侧信息区沿用 portal-role-groups.css 的类名，这里只写本页私有样式：
+ * 应用标签、新增工具条、菜单树节点。
+ */
+
+/* 标题：菜单 + 所属应用 */
+.list-master-detail-page .sm-master-heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.list-master-detail-page .sm-app-tag {
+  flex-shrink: 0;
+  max-width: 136px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 400;
+}
+
+/* 工具条：新增目录 / 新增页面 等宽并排 */
+.list-master-detail-page .sm-toolbar {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+/* 树节点：菜单名 + 停用标签 */
+.list-master-detail-page .sm-tree-node {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+}
+
+.list-master-detail-page .sm-tree-node-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.list-master-detail-page .sm-tree-node.is-disabled .sm-tree-node-name {
+  color: var(--color-text-4);
+}
+
+.list-master-detail-page .sm-tree-node .arco-tag {
+  flex-shrink: 0;
+  margin-right: 0;
+}

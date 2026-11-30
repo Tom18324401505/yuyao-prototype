@@ -1,0 +1,558 @@
+@import "./login-shared.css";
+
+/*
+ * 封面登录页：流域调度实景 + 深色指挥值守版式
+ * 左：平台品牌与标语；右：登录卡；背景为流域调度照片 + 深色压光与网格纹理
+ */
+
+body.login-dark {
+  --color-text-1: #e8f6ff;
+  --color-text-2: #b6d2e2;
+  --color-text-3: #7e9cb0;
+  --color-text-4: #6b8798;
+  --color-bg-1: #050a12;
+  --color-bg-2: #0a1724;
+  --color-fill-2: rgba(9, 24, 37, 0.78);
+  --color-fill-3: rgba(14, 35, 51, 0.9);
+  --color-border-2: rgba(96, 170, 205, 0.3);
+  --primary-6: 34, 211, 238;
+  background: #050a12;
+}
+
+.login-container--cover {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 460px;
+  height: 100vh;
+  overflow: hidden;
+  background: #050a12;
+  color: #e8f6ff;
+}
+
+/* 背景底色：深色水域氛围 */
+.login-container--cover::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  background:
+    radial-gradient(ellipse 72% 62% at 48% 46%, #083447 0%, #051d2b 46%, #020b13 100%);
+  pointer-events: none;
+}
+
+/* 姚江干流 / 北排二通道 水系底图（真实河道数据） */
+.login-water-map {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  opacity: 1;
+  -webkit-mask-image: linear-gradient(90deg, rgba(0, 0, 0, 0.45) 0%, #000 24%, #000 70%, rgba(0, 0, 0, 0.5) 100%);
+  mask-image: linear-gradient(90deg, rgba(0, 0, 0, 0.45) 0%, #000 24%, #000 70%, rgba(0, 0, 0, 0.5) 100%);
+}
+
+.login-water-map img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: fill;
+  transform-origin: 56% 52%;
+  animation: map-drift 56s ease-in-out infinite alternate;
+  will-change: transform;
+}
+
+@keyframes map-drift {
+  from { transform: scale(1.02); }
+  to { transform: scale(1.07); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .login-water-map img {
+    animation: none;
+  }
+}
+
+/* 压光层：左侧深、右侧透，保证文字与卡片可读 */
+.login-container--cover::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse 70% 90% at 78% 50%, rgba(4, 12, 22, 0.46), transparent 70%),
+    linear-gradient(90deg, rgba(4, 10, 18, 0.8) 0%, rgba(4, 11, 20, 0.5) 42%, rgba(3, 9, 16, 0.26) 100%),
+    linear-gradient(180deg, rgba(3, 9, 16, 0.84) 0%, transparent 26%, transparent 72%, rgba(3, 9, 16, 0.9) 100%);
+}
+
+/* 左侧品牌与标语 */
+.login-hero {
+  position: relative;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  padding: 42px 58px 32px;
+  min-width: 0;
+}
+
+/* 指挥中心网格纹理（仅在左侧叙事区） */
+.login-hero::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background-image:
+    linear-gradient(rgba(88, 190, 230, 0.05) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(88, 190, 230, 0.05) 1px, transparent 1px);
+  background-size: 88px 88px;
+  -webkit-mask-image: radial-gradient(ellipse 78% 70% at 44% 46%, #000 18%, transparent 78%);
+  mask-image: radial-gradient(ellipse 78% 70% at 44% 46%, #000 18%, transparent 78%);
+}
+
+.login-brand {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.login-container--cover .pro-logo-mark {
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  background: linear-gradient(150deg, rgba(34, 211, 238, 0.3), rgba(59, 130, 246, 0.12));
+  border: 1px solid rgba(94, 212, 245, 0.42);
+  box-shadow: 0 0 24px rgba(34, 211, 238, 0.22);
+}
+
+.login-container--cover .pro-logo-mark-icon {
+  width: 22px;
+  height: 22px;
+  color: #a5f3fc;
+}
+
+.login-brand-text {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.login-brand-name {
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: 0.6px;
+  color: #eaf8ff;
+}
+
+.login-brand-sub {
+  font-size: 11px;
+  letter-spacing: 2.6px;
+  color: rgba(140, 200, 224, 0.62);
+}
+
+.login-hero-body {
+  position: relative;
+  z-index: 1;
+  margin-top: auto;
+  padding-bottom: 84px;
+  max-width: 660px;
+}
+
+.login-hero-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  height: 30px;
+  padding: 0 14px;
+  border-radius: 6px;
+  font-size: 12.5px;
+  letter-spacing: 1px;
+  color: #8fe6f8;
+  background: rgba(17, 74, 96, 0.35);
+  border: 1px solid rgba(64, 176, 209, 0.34);
+}
+
+.login-hero-tag i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #34d399;
+  box-shadow: 0 0 10px #34d399;
+}
+
+.login-hero-title {
+  margin: 24px 0 16px;
+  font-size: 44px;
+  line-height: 1.3;
+  font-weight: 600;
+  letter-spacing: 2px;
+  color: #f2fbff;
+}
+
+.login-hero-title span {
+  background: linear-gradient(96deg, #7dd3fc, #34d399);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.login-hero-desc {
+  margin: 0;
+  max-width: 460px;
+  font-size: 15px;
+  line-height: 1.9;
+  color: rgba(174, 208, 226, 0.78);
+}
+
+.login-hero-chips {
+  display: flex;
+  gap: 10px;
+  margin-top: 34px;
+}
+
+.login-hero-chips span {
+  display: inline-flex;
+  align-items: center;
+  height: 34px;
+  padding: 0 15px;
+  font-size: 12.5px;
+  color: #a9d9ec;
+  border-radius: 8px;
+  background: rgba(12, 34, 50, 0.56);
+  border: 1px solid rgba(86, 175, 209, 0.22);
+  backdrop-filter: blur(6px);
+}
+
+/* 右侧登录区 */
+.login-container--cover .login-content {
+  position: relative;
+  z-index: 4;
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: auto;
+  min-height: auto;
+  padding: 40px 58px 40px 0;
+  box-sizing: border-box;
+}
+
+.login-container--cover .login-form-card {
+  position: relative;
+  width: 100%;
+  max-width: 384px;
+  padding: 36px 32px 28px;
+  border: 1px solid rgba(96, 190, 226, 0.22);
+  border-radius: 16px;
+  background: linear-gradient(170deg, rgba(13, 29, 45, 0.92), rgba(7, 18, 30, 0.86));
+  box-shadow:
+    0 28px 70px rgba(0, 0, 0, 0.55),
+    inset 0 1px 0 rgba(160, 224, 248, 0.12);
+  backdrop-filter: blur(16px);
+  box-sizing: border-box;
+}
+
+/* 卡片顶部光带 */
+.login-form-card::before {
+  content: '';
+  position: absolute;
+  top: -1px;
+  left: -1px;
+  right: -1px;
+  height: 2px;
+  border-radius: 16px 16px 0 0;
+  background: linear-gradient(90deg, transparent, #22d3ee, #3b82f6, transparent);
+  opacity: 0.8;
+}
+
+.login-container--cover .login-form-title {
+  font-size: 21px;
+  font-weight: 600;
+  letter-spacing: 1px;
+  color: #eaf8ff;
+}
+
+.login-container--cover .login-form-sub-title {
+  margin: 8px 0 26px;
+  font-size: 12.5px;
+  line-height: 20px;
+  letter-spacing: 0.4px;
+  color: #7f9bb3;
+}
+
+/* 表单控件：深色底 + 青蓝聚焦 */
+.login-form-fields .arco-input-wrapper,
+.login-form-fields .arco-input-password {
+  height: 44px;
+  border: 1px solid rgba(96, 170, 205, 0.22) !important;
+  border-radius: 9px;
+  background: rgba(6, 17, 28, 0.74) !important;
+}
+
+.login-form-fields .arco-input-wrapper:not(.arco-input-focus):hover,
+.login-form-fields .arco-input-password:not(.arco-input-focus):hover {
+  background: rgba(10, 26, 40, 0.86) !important;
+  border-color: rgba(96, 170, 205, 0.44) !important;
+}
+
+.login-form-fields .arco-input-wrapper.arco-input-focus,
+.login-form-fields .arco-input-password.arco-input-focus {
+  background: rgba(9, 26, 40, 0.92) !important;
+  border-color: rgba(52, 211, 235, 0.72) !important;
+  box-shadow: 0 0 0 3px rgba(34, 211, 238, 0.14) !important;
+}
+
+.login-form-fields .arco-input-wrapper .arco-input,
+.login-form-fields .arco-input-password .arco-input {
+  color: #e6f7ff;
+  letter-spacing: 0.5px;
+}
+
+.login-form-fields .arco-input-wrapper .arco-input::placeholder,
+.login-form-fields .arco-input-password .arco-input::placeholder {
+  color: #527488;
+}
+
+.login-form-fields .arco-input-prefix,
+.login-form-fields .arco-input-suffix {
+  color: #5b8aa5;
+}
+
+.login-form-fields .arco-input-wrapper.arco-input-focus .arco-input-prefix,
+.login-form-fields .arco-input-password.arco-input-focus .arco-input-prefix,
+.login-form-fields .arco-input-wrapper.arco-input-focus .arco-input-suffix,
+.login-form-fields .arco-input-password.arco-input-focus .arco-input-suffix {
+  color: #22d3ee;
+}
+
+.login-form-field-error {
+  color: #f87171;
+}
+
+.login-form-password-actions {
+  color: #90aec3;
+  font-size: 13px;
+}
+
+.login-form-password-actions .arco-checkbox-text {
+  color: #90aec3;
+}
+
+.login-forget {
+  color: #5fd3ea !important;
+}
+
+.login-forget:hover {
+  color: #a5f3fc !important;
+}
+
+/* 登录方式切换：密码 / 扫码 */
+.login-mode-switch {
+  display: flex;
+  gap: 26px;
+  margin: 0 0 22px;
+  border-bottom: 1px solid rgba(84, 154, 186, 0.18);
+}
+
+.login-mode-tab {
+  position: relative;
+  padding: 0 2px 10px;
+  border: 0;
+  background: transparent;
+  color: #7898ad;
+  font-size: 14px;
+  letter-spacing: 0.5px;
+  font-family: inherit;
+  cursor: pointer;
+  transition: color 0.2s ease;
+}
+
+.login-mode-tab:hover { color: #cbeefb; }
+
+.login-mode-tab.is-active {
+  color: #eaf8ff;
+  font-weight: 600;
+}
+
+.login-mode-tab.is-active::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 2px;
+  background: linear-gradient(90deg, #22d3ee, #3b82f6);
+  box-shadow: 0 0 10px rgba(34, 211, 238, 0.5);
+}
+
+/* 扫码登录占位 */
+.login-qr-panel {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 6px 0 2px;
+}
+
+.login-qr-box {
+  width: 176px;
+  height: 176px;
+  padding: 10px;
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: 0 0 0 1px rgba(96, 190, 226, 0.28), 0 12px 30px rgba(0, 0, 0, 0.35);
+}
+
+.login-qr-box svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.login-qr-title {
+  margin: 18px 0 6px;
+  font-size: 14px;
+  letter-spacing: 0.5px;
+  color: #dff4ff;
+}
+
+.login-qr-desc {
+  margin: 0;
+  font-size: 12px;
+  color: #7f9bb3;
+  text-align: center;
+  line-height: 1.7;
+}
+
+/* 主按钮：亮青渐变 */
+.login-container--cover .login-form-submit,
+.login-container--cover .login-form-submit.arco-btn-primary {
+  height: 46px;
+  margin-top: 18px;
+  border: 0;
+  border-radius: 9px;
+  color: #04121c !important;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 3px;
+  background: linear-gradient(96deg, #67e8f9, #38bdf8 55%, #60a5fa);
+  box-shadow: 0 12px 26px rgba(34, 211, 238, 0.26);
+}
+
+.login-container--cover .login-form-submit:hover,
+.login-container--cover .login-form-submit.arco-btn-primary:hover {
+  color: #04121c !important;
+  background: linear-gradient(96deg, #7ff0fb, #4ec8fb 55%, #74b4ff);
+  box-shadow: 0 16px 32px rgba(34, 211, 238, 0.34);
+}
+
+.login-form-register-btn,
+.login-form-register-btn.arco-btn-text {
+  margin-top: 10px;
+  height: 36px;
+  color: #7fa0b6 !important;
+  font-size: 13px;
+}
+
+.login-form-register-btn:hover,
+.login-form-register-btn.arco-btn-text:hover {
+  color: #67e8f9 !important;
+}
+
+.login-form-demo-hint {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(84, 154, 186, 0.16);
+  color: #69879b;
+  font-size: 12px;
+}
+
+.login-form-demo-hint:first-of-type {
+  margin-top: 14px;
+}
+
+.login-form-demo-hint-icon,
+.login-form-demo-hint .login-form-demo-hint-icon svg {
+  color: #69879b;
+}
+
+/* 页脚：左下角 */
+.login-container--cover .login-footer.pro-footer {
+  position: static;
+  z-index: 1;
+  display: block;
+  width: auto;
+  height: auto;
+  margin: auto 0 0;
+  padding: 0;
+  text-align: left;
+  font-size: 11.5px;
+  letter-spacing: 0.6px;
+  color: rgba(132, 174, 196, 0.5);
+}
+
+/* 深色弹窗（忘记密码 / 注册） */
+body.login-dark .arco-modal {
+  background: linear-gradient(170deg, #0d1d2d, #07121e);
+  border: 1px solid rgba(96, 190, 226, 0.22);
+  box-shadow: 0 28px 70px rgba(0, 0, 0, 0.6);
+}
+
+body.login-dark .arco-modal-header {
+  border-bottom: 1px solid rgba(84, 154, 186, 0.18);
+}
+
+body.login-dark .arco-modal-title {
+  color: #eaf8ff;
+}
+
+body.login-dark .arco-modal-footer {
+  border-top: 1px solid rgba(84, 154, 186, 0.18);
+}
+
+body.login-dark .login-auth-form .arco-form-item-label-col > .arco-form-item-label {
+  color: #8fb0c6;
+}
+
+@media (max-width: 1280px) {
+  .login-hero {
+    padding: 38px 40px 28px;
+  }
+
+  .login-hero-title {
+    font-size: 38px;
+  }
+
+  .login-container--cover .login-content {
+    padding-right: 40px;
+  }
+}
+
+@media (max-width: 1024px) {
+  .login-container--cover {
+    grid-template-columns: 1fr;
+  }
+
+  .login-hero {
+    position: absolute;
+    inset: 0;
+    padding: 28px 24px;
+  }
+
+  .login-hero-body {
+    display: none;
+  }
+
+  .login-container--cover .login-content {
+    grid-column: 1 / -1;
+    padding: 96px 24px 84px;
+  }
+
+  .login-container--cover .login-form-card {
+    padding: 30px 24px 24px;
+  }
+
+  .login-container--cover .login-footer.pro-footer {
+    margin-top: auto;
+  }
+}

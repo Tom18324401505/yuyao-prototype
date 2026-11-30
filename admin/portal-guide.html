@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>应用引导 - 余姚市防洪调度决策支撑系统</title>
+  <link rel="shortcut icon" type="image/x-icon" href="assets/images/logo.svg" />
+  <link rel="stylesheet" href="./css/portal-guide.css?v=2.0.2" />
+</head>
+<body>
+  <div class="guide-shell">
+    <header class="guide-header">
+      <div class="guide-header-left">
+        <span class="guide-clock" id="guideClock">--:--:--</span>
+        <span class="guide-date" id="guideDate">--</span>
+      </div>
+      <h1 class="guide-title">余姚市防洪调度决策支撑系统</h1>
+      <div class="guide-header-right">
+        <span class="guide-user" id="guideUser">王立群 · 调度运行科</span>
+        <button class="guide-close" id="guideClose" type="button" aria-label="关闭引导" title="关闭引导">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+        </button>
+      </div>
+    </header>
+
+    <nav class="guide-tabs" aria-label="系统入口">
+      <button type="button" class="guide-tab" data-nav="engineering">工程漫游</button>
+      <button type="button" class="guide-tab" data-nav="workcenter">业务后台</button>
+      <button type="button" class="guide-tab" data-nav="system">门户管理</button>
+      <button type="button" class="guide-tab" data-nav="gate">闸站管控系统</button>
+      <button type="button" class="guide-tab" data-nav="other">其他系统（预留）</button>
+    </nav>
+
+    <main class="guide-stage">
+      <section class="guide-side guide-side--left">
+        <span class="guide-side-frame" aria-hidden="true"></span>
+        <div class="guide-col" id="guideColLeft"></div>
+        <span class="guide-arrow" aria-hidden="true"></span>
+      </section>
+
+      <section class="guide-visual" aria-hidden="true">
+        <div class="guide-ring guide-ring--outer"></div>
+        <div class="guide-ring guide-ring--inner"></div>
+        <img class="guide-map" src="./assets/images/yuyao-guide-map.svg?v=2" alt="" />
+        <div class="guide-visual-caption">余姚市 · 防洪调度一张图</div>
+      </section>
+
+      <section class="guide-side guide-side--right">
+        <span class="guide-side-frame" aria-hidden="true"></span>
+        <div class="guide-col" id="guideColRight"></div>
+        <span class="guide-arrow guide-arrow--reverse" aria-hidden="true"></span>
+      </section>
+    </main>
+
+    <footer class="guide-footer">
+      <label class="guide-dismiss">
+        <input type="checkbox" id="guideDismiss" />
+        <span>下次登录不再显示引导页</span>
+      </label>
+      <div class="guide-actions">
+        <button class="guide-btn guide-btn--ghost" id="guideSkip" type="button">跳过引导</button>
+        <button class="guide-btn guide-btn--primary" id="guideEnter" type="button">进入业务后台</button>
+      </div>
+    </footer>
+
+    <div class="guide-toast" id="guideToast" role="status" aria-live="polite"></div>
+  </div>
+
+  <script src="./assets/common/js/auth.js?v=1.2.12"></script>
+  <script src="./js/portal-guide.js?v=1.0.2"></script>
+</body>
+</html>

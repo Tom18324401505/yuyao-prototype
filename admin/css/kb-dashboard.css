@@ -1,0 +1,172 @@
+.kb-dashboard-page {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.kb-dashboard-page .kb-metric-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+.kb-dashboard-page .kb-dash-toolbar {
+  margin-bottom: 12px;
+}
+.kb-dashboard-page .kb-dash-title {
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--color-text-1);
+}
+.kb-dashboard-page .kb-metric {
+  padding: 14px 16px;
+  border-radius: 8px;
+  background: var(--color-fill-2);
+  text-align: left;
+}
+.kb-dashboard-page .kb-metric--btn {
+  border: 1px solid transparent;
+  cursor: pointer;
+  font: inherit;
+  color: inherit;
+}
+.kb-dashboard-page .kb-metric--btn:hover {
+  border-color: rgb(var(--primary-6));
+  background: rgb(var(--primary-1));
+}
+.kb-dashboard-page .kb-metric-unit {
+  margin-left: 4px;
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--color-text-3);
+}
+.kb-dashboard-page .kb-alert-row,
+.kb-dashboard-page .kb-domain-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+.kb-dashboard-page .kb-alert,
+.kb-dashboard-page .kb-domain {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: 6px;
+  border: 1px solid var(--color-border-2);
+  background: var(--color-bg-2);
+  color: var(--color-text-2);
+  cursor: pointer;
+  font: inherit;
+}
+.kb-dashboard-page .kb-alert strong,
+.kb-dashboard-page .kb-domain strong {
+  color: var(--color-text-1);
+}
+.kb-dashboard-page .kb-todo-filters {
+  margin-bottom: 8px;
+}
+.kb-dashboard-page .kb-todo-item {
+  cursor: pointer;
+}
+.kb-dashboard-page .kb-hot-tag {
+  cursor: pointer;
+}
+.kb-dashboard-page .arco-table-tr {
+  cursor: pointer;
+}
+.kb-dashboard-page .kb-metric-label {
+  color: var(--color-text-3);
+  font-size: 12px;
+}
+.kb-dashboard-page .kb-metric-value {
+  margin-top: 6px;
+  font-size: 22px;
+  font-weight: 600;
+  color: var(--color-text-1);
+}
+.kb-dashboard-page .kb-split {
+  display: grid;
+  grid-template-columns: 240px minmax(0, 1fr);
+  gap: 16px;
+  min-height: 520px;
+}
+.kb-dashboard-page .kb-chat {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 480px;
+}
+.kb-dashboard-page .kb-chat-stream {
+  flex: 1;
+  overflow: auto;
+  padding: 12px;
+  background: var(--color-fill-1);
+  border-radius: 8px;
+}
+.kb-dashboard-page .kb-msg {
+  margin-bottom: 12px;
+  max-width: 88%;
+}
+.kb-dashboard-page .kb-msg.is-user {
+  margin-left: auto;
+}
+.kb-dashboard-page .kb-msg-bubble {
+  display: inline-block;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--color-bg-2);
+  border: 1px solid var(--color-border-2);
+  line-height: 1.6;
+  white-space: pre-wrap;
+}
+.kb-dashboard-page .kb-msg.is-user .kb-msg-bubble {
+  background: rgb(var(--primary-1));
+  border-color: rgb(var(--primary-3));
+}
+.kb-dashboard-page .kb-cite {
+  margin-top: 8px;
+  font-size: 12px;
+  color: var(--color-text-3);
+}
+.kb-dashboard-page .kb-graph-canvas {
+  position: relative;
+  min-height: 520px;
+  border-radius: 8px;
+  background:
+    radial-gradient(circle at 20% 30%, rgba(22, 93, 255, 0.08), transparent 40%),
+    radial-gradient(circle at 70% 60%, rgba(14, 180, 166, 0.08), transparent 45%),
+    var(--color-fill-1);
+  border: 1px solid var(--color-border-2);
+  overflow: hidden;
+}
+.kb-dashboard-page .kb-node {
+  position: absolute;
+  min-width: 108px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--color-bg-2);
+  border: 1px solid var(--color-border-2);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.04);
+  cursor: pointer;
+}
+.kb-dashboard-page .kb-node.is-active {
+  border-color: rgb(var(--primary-6));
+  box-shadow: 0 0 0 2px rgb(var(--primary-2));
+}
+.kb-dashboard-page .kb-node-title {
+  font-weight: 600;
+  font-size: 13px;
+}
+.kb-dashboard-page .kb-node-sub {
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--color-text-3);
+}
+@media (max-width: 1100px) {
+  .kb-dashboard-page .kb-metric-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .kb-dashboard-page .kb-split {
+    grid-template-columns: 1fr;
+  }
+}

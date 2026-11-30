@@ -1,0 +1,242 @@
+/* 用户设置：账号信息 + 界面偏好 */
+
+.user-setting-page {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.setting-intro-body {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+}
+
+.setting-intro-title {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--color-text-1);
+}
+
+.setting-intro-desc {
+  margin: 6px 0 0;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--color-text-3);
+}
+
+.setting-card {
+  height: 100%;
+}
+
+.setting-account {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.setting-account-avatar.arco-avatar {
+  background: linear-gradient(135deg, rgb(var(--primary-5)), rgb(var(--primary-6)));
+  color: #fff;
+  font-size: 20px;
+  font-weight: 600;
+  flex: none;
+}
+
+.setting-account-name {
+  font-size: 17px;
+  font-weight: 600;
+  color: var(--color-text-1);
+}
+
+.setting-account-sub {
+  margin-top: 4px;
+  font-size: 12.5px;
+  color: var(--color-text-3);
+}
+
+.setting-divider {
+  height: 1px;
+  margin: 18px 0;
+  background: var(--color-border-2);
+}
+
+.setting-field {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 8px 0;
+  font-size: 13px;
+}
+
+.setting-field-label {
+  flex: none;
+  color: var(--color-text-3);
+}
+
+.setting-field-value {
+  text-align: right;
+  color: var(--color-text-1);
+  word-break: break-all;
+}
+
+.setting-section-title {
+  margin: 0 0 8px;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--color-text-1);
+}
+
+.setting-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 28px;
+  padding: 14px 0;
+}
+
+.setting-row--block {
+  align-items: flex-start;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.setting-row-label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.setting-row-title {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--color-text-1);
+}
+
+.setting-row-hint {
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--color-text-3);
+}
+
+/* 主题色 */
+.setting-swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  width: 100%;
+}
+
+.setting-swatch {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 34px;
+  padding: 0 14px 0 10px;
+  border-radius: 8px;
+  border: 1px solid var(--color-border-2);
+  background: var(--color-bg-2);
+  color: var(--color-text-2);
+  font-size: 12.5px;
+  font-family: inherit;
+  cursor: pointer;
+  transition: border-color .2s ease, box-shadow .2s ease, color .2s ease;
+}
+
+.setting-swatch:hover {
+  border-color: rgb(var(--primary-5));
+  color: var(--color-text-1);
+}
+
+.setting-swatch.is-active {
+  border-color: rgb(var(--primary-6));
+  color: var(--color-text-1);
+  box-shadow: 0 0 0 2px rgba(var(--primary-6), .16);
+}
+
+.setting-swatch-dot {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .08);
+}
+
+/* 图表配色 */
+.setting-palettes {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 12px;
+  width: 100%;
+}
+
+.setting-palette {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px;
+  text-align: left;
+  border-radius: 10px;
+  border: 1px solid var(--color-border-2);
+  background: var(--color-bg-2);
+  font-family: inherit;
+  cursor: pointer;
+  transition: border-color .2s ease, box-shadow .2s ease;
+}
+
+.setting-palette:hover {
+  border-color: rgb(var(--primary-5));
+}
+
+.setting-palette.is-active {
+  border-color: rgb(var(--primary-6));
+  box-shadow: 0 0 0 2px rgba(var(--primary-6), .14);
+}
+
+.setting-palette-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.setting-palette-title {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--color-text-1);
+}
+
+.setting-palette-badge {
+  padding: 1px 7px;
+  border-radius: 4px;
+  font-size: 11px;
+  color: rgb(var(--primary-6));
+  background: rgba(var(--primary-6), .1);
+}
+
+.setting-palette-bars {
+  display: flex;
+  gap: 4px;
+}
+
+.setting-palette-bar {
+  flex: 1;
+  height: 8px;
+  border-radius: 2px;
+}
+
+@media (max-width: 768px) {
+  .setting-intro-body {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .setting-row {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 12px;
+  }
+}

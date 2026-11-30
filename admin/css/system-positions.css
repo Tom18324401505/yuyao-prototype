@@ -1,0 +1,47 @@
+/* 岗位管理（system/positions）：左树右表的布局复用 portal-organizations.css 的 list-tree-table-page */
+
+.system-positions-page .system-positions-org-filter {
+  margin-bottom: 12px;
+}
+
+.system-positions-page .list-tree .arco-tree-node-title {
+  width: 100%;
+}
+
+/* 树节点：名称 + 停用标签 */
+.system-positions-page .system-positions-node {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.system-positions-page .system-positions-node-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.system-positions-page .system-positions-node .arco-tag {
+  flex-shrink: 0;
+}
+
+/* 未分配科室的岗位，与左树「待分配」节点同义 */
+.system-positions-page .system-positions-unassigned {
+  color: var(--color-text-3);
+}
+
+.system-positions-page .system-positions-text {
+  font-size: 14px;
+  line-height: 1.7;
+  color: var(--color-text-1);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+@media (min-width: 769px) {
+  .system-positions-page .pro-search-form .arco-input-wrapper {
+    max-width: 260px;
+  }
+}

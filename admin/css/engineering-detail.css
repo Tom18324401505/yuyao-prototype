@@ -1,0 +1,420 @@
+/* 详情页（基础 / 高级） */
+
+.profile-page .pro-page-card > .arco-card-header {
+  padding: 18px 28px 12px;
+  border-bottom: none;
+  height: auto;
+  min-height: 0;
+}
+
+.profile-page .pro-page-card > .arco-card-header .arco-card-header-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 24px;
+  color: var(--color-text-1);
+}
+
+.profile-page .pro-page-card > .arco-card-header .arco-card-header-title::before {
+  content: '';
+  flex-shrink: 0;
+  width: 3px;
+  height: 16px;
+  border-radius: 2px;
+  background: rgb(var(--primary-6));
+}
+
+.profile-page .pro-page-card > .arco-card-body {
+  padding: 8px 28px 24px;
+}
+
+.profile-page .profile-header-card .arco-card-body {
+  padding: 20px 28px 22px;
+}
+
+.profile-header {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.profile-header-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.profile-header-main {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.profile-header-title {
+  margin: 0 !important;
+  line-height: 1.4;
+}
+
+.profile-header-tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.profile-header-meta {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 12px 24px;
+  padding-top: 16px;
+  border-top: 1px solid var(--pro-divider, var(--color-border-1, #f2f3f5));
+}
+
+.profile-meta-item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.profile-meta-label {
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--color-text-3);
+}
+
+.profile-meta-value {
+  font-size: 14px;
+  line-height: 22px;
+  color: var(--color-text-1);
+  word-break: break-all;
+}
+
+.profile-toolbar {
+  flex-shrink: 0;
+  margin-bottom: 0;
+}
+
+.profile-block {
+  margin-bottom: 0;
+}
+
+/* 详情字段：等分列宽，同页多卡列起点一致 */
+.profile-page .arco-descriptions .arco-descriptions-table {
+  table-layout: fixed;
+  width: 100%;
+}
+
+/* 详情字段：label 固定 6 个汉字宽，超出省略 */
+.profile-page .arco-descriptions .arco-descriptions-item-label,
+.profile-page .arco-descriptions .arco-descriptions-item-label-block {
+  width: 6em !important;
+  min-width: 6em;
+  max-width: 6em;
+  padding-right: 12px !important;
+  color: var(--color-text-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: baseline;
+}
+
+.profile-page .arco-descriptions .arco-descriptions-item-value,
+.profile-page .arco-descriptions .arco-descriptions-item-value-block {
+  padding-right: 24px;
+  color: var(--color-text-1);
+  vertical-align: baseline;
+  word-break: break-word;
+}
+
+.profile-section-title {
+  display: inline-flex !important;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 16px !important;
+  font-size: 15px !important;
+  font-weight: 600 !important;
+  line-height: 24px !important;
+  color: var(--color-text-1) !important;
+}
+
+.profile-section-title::before {
+  content: '';
+  flex-shrink: 0;
+  width: 3px;
+  height: 14px;
+  border-radius: 2px;
+  background: rgb(var(--primary-6));
+}
+
+.profile-page .arco-divider-horizontal {
+  margin: 20px 0;
+}
+
+.profile-desc-text {
+  color: var(--color-text-1);
+  line-height: 1.7;
+}
+
+.profile-steps {
+  width: 100%;
+  max-width: 960px;
+  margin: 8px auto 0;
+}
+
+.profile-steps .arco-steps-item-title {
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.5715;
+  margin-top: 8px;
+}
+
+.profile-steps .arco-steps-item-description {
+  font-size: 12px;
+}
+
+.profile-tabs-card .profile-tabs .arco-tabs-nav {
+  margin-bottom: 0;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--pro-divider, var(--color-border-1, #f2f3f5));
+}
+
+.profile-tabs-card .profile-tabs .arco-tabs-nav::before {
+  display: none;
+}
+
+.profile-tabs-card .profile-tabs .arco-tabs-nav-tab {
+  margin-bottom: 0;
+}
+
+.profile-tabs-card .profile-tabs .arco-tabs-nav-tab-list {
+  display: inline-flex;
+  gap: 4px;
+  padding: 4px;
+  background: var(--color-fill-2);
+  border-radius: 8px;
+}
+
+.profile-tabs-card .profile-tabs .arco-tabs-nav-type-rounded .arco-tabs-tab {
+  margin: 0;
+  padding: 6px 20px;
+  line-height: 22px;
+  font-size: 14px;
+  color: var(--color-text-2);
+  border-radius: 6px;
+  transition: color 0.2s ease, background-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.profile-tabs-card .profile-tabs .arco-tabs-nav-type-rounded .arco-tabs-tab:hover {
+  color: rgb(var(--primary-6));
+}
+
+.profile-tabs-card .profile-tabs .arco-tabs-nav-type-rounded .arco-tabs-tab-active,
+.profile-tabs-card .profile-tabs .arco-tabs-nav-type-rounded .arco-tabs-tab-active:hover {
+  color: rgb(var(--primary-6));
+  font-weight: 500;
+  background: var(--color-bg-2);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.06);
+}
+
+.profile-tabs-card .profile-tabs .arco-tabs-nav-type-rounded .arco-tabs-tab-active .arco-tabs-tab-title {
+  color: inherit;
+}
+
+.profile-tabs-card .profile-tabs .arco-tabs-nav-ink {
+  display: none !important;
+}
+
+.profile-tabs-card .profile-tabs .arco-tabs-content {
+  padding-top: 16px;
+}
+
+.profile-page .profile-tabs-card {
+  margin-top: 8px;
+}
+
+.profile-page .profile-tabs-card > .arco-card-body {
+  padding: 16px 28px 24px;
+}
+
+.profile-timeline {
+  padding: 8px 8px 0;
+  max-width: 720px;
+}
+
+.profile-log-item {
+  padding-bottom: 4px;
+}
+
+.profile-log-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+.profile-log-time {
+  color: var(--color-text-3);
+  font-size: 13px;
+}
+
+.profile-log-action {
+  color: var(--color-text-1);
+  line-height: 1.6;
+}
+
+@media (max-width: 768px) {
+  .profile-tabs-card .profile-tabs .arco-tabs-nav-tab-list {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    max-width: 100%;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+  }
+
+  .profile-tabs-card .profile-tabs .arco-tabs-nav-tab-list::-webkit-scrollbar {
+    display: none;
+  }
+
+  .profile-tabs-card .profile-tabs .arco-tabs-nav-type-rounded .arco-tabs-tab {
+    flex-shrink: 0;
+    padding: 6px 14px;
+  }
+
+  .profile-page .pro-page-card > .arco-card-header {
+    padding: 16px 16px 8px;
+  }
+
+  .profile-page .pro-page-card > .arco-card-body,
+  .profile-page .profile-header-card .arco-card-body {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+
+  .profile-header-top {
+    flex-direction: column;
+  }
+
+  .profile-header-meta,
+  .engineering-detail-page .pro-detail-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .profile-toolbar {
+    width: 100%;
+  }
+}
+
+/* 工程档案详情：页级增补（在 profile.css 基础上追加） */
+
+.engineering-detail-page .profile-header-meta,
+.engineering-detail-page .pro-detail-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.eng-detail-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.eng-tab-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin: 0 0 16px;
+}
+
+.eng-structure-card {
+  margin-bottom: 16px;
+  padding: 16px;
+  background: var(--color-fill-1);
+  border: 1px solid var(--color-border-2);
+  border-radius: 6px;
+}
+
+.eng-structure-card .pro-detail-section {
+  margin-bottom: 0;
+}
+
+.eng-structure-card .profile-section-title {
+  margin-bottom: 12px !important;
+}
+
+.engineering-detail-alert {
+  margin-bottom: 16px;
+}
+
+.eng-monitor-title {
+  margin-top: 20px;
+}
+
+.eng-note {
+  margin: 12px 0 0;
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--color-text-3);
+}
+
+.eng-hint {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 12px;
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--color-text-3);
+}
+
+.eng-hint .arco-icon {
+  color: var(--color-text-4);
+}
+
+.eng-curve-board {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(260px, 0.8fr);
+  gap: 16px;
+  margin-top: 16px;
+}
+
+.eng-curve-chart {
+  min-height: 280px;
+}
+
+.eng-curve-point-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.eng-curve-point-input {
+  width: 100%;
+}
+
+.eng-curve-point-add {
+  margin-top: 10px;
+}
+
+.engineering-detail-page .arco-table-tr.eng-curve-current .arco-table-td {
+  background: var(--color-primary-light-1, #e8f3ff);
+}
+
+.profile-tabs .arco-tabs-nav-extra {
+  display: flex;
+  align-items: center;
+}
+
+@media (max-width: 960px) {
+  .eng-curve-board {
+    grid-template-columns: 1fr;
+  }
+}

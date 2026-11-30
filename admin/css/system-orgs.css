@@ -1,0 +1,58 @@
+/* 机构与科室（system/orgs）：左树右详情的布局复用 portal-organizations.css 的 list-tree-table-page */
+
+.system-orgs-page .system-org-tree-count {
+  font-size: 12px;
+  color: var(--color-text-3);
+}
+
+.system-orgs-page .list-tree .arco-tree-node-title {
+  width: 100%;
+}
+
+/* 树节点：名称 + 停用标签 */
+.system-orgs-page .system-org-node {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.system-orgs-page .system-org-node-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.system-orgs-page .system-org-node .arco-tag {
+  flex-shrink: 0;
+}
+
+/* 右侧详情卡片：内容自然撑高，避免被左树布局裁切 */
+.system-orgs-page .list-split-main > .arco-card.system-org-detail-card {
+  overflow: visible;
+}
+
+.system-orgs-page .list-split-main > .arco-card.system-org-detail-card > .arco-card-body {
+  overflow: visible;
+  padding: 20px;
+}
+
+.system-orgs-page .system-org-detail-card .pro-detail-section + .pro-detail-section {
+  margin-top: 16px;
+}
+
+.system-orgs-page .system-org-dept-toolbar {
+  margin-bottom: 12px;
+}
+
+.system-orgs-page .system-org-dept-toolbar .pro-detail-section-title {
+  margin-bottom: 0;
+}
+
+.system-orgs-page .system-org-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 320px;
+}

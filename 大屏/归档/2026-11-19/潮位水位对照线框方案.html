@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>潮位与历史水位 · 方案 A</title>
+<style>
+  :root {
+    --line: rgba(109, 217, 226, .38);
+    --cyan: #12f1e8;
+    --gold: #f8c247;
+    --text: #eafcff;
+    --muted: #78a9bb;
+    --green: #3ddc97;
+    --blue: #3b9eff;
+    --ok: #13f6bb;
+    --warn: #ff9d38;
+    --chart: #0c1c22;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: "Microsoft YaHei", "PingFang SC", sans-serif;
+    background: radial-gradient(ellipse at 50% 0%, #0a3a4c, #031018 72%);
+    color: var(--text);
+  }
+  .page { max-width: 980px; margin: 0 auto; padding: 28px 24px 48px; }
+  h1 { margin: 0 0 8px; font-size: 24px; letter-spacing: 1px; }
+  .lead { margin: 0 0 18px; color: var(--muted); font-size: 14px; line-height: 1.7; }
+  .lead b { color: #dff8ff; }
+  .panel {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 12px;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    background: linear-gradient(180deg, rgba(8, 56, 72, .92), rgba(3, 28, 38, .96));
+  }
+  .p-title {
+    height: 36px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0 12px;
+    background: linear-gradient(90deg, #0d8aa0, #0a6d82);
+    font-size: 16px;
+    font-weight: 700;
+  }
+  .p-title span { margin-left: auto; font-size: 12px; font-weight: 400; color: rgba(255,255,255,.84); }
+  .tabs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+  .tab {
+    height: 34px;
+    border: 1px solid rgba(109, 217, 226, .32);
+    border-radius: 2px;
+    background: rgba(4, 34, 46, .72);
+    color: var(--muted);
+    font: inherit;
+    font-size: 13px;
+    cursor: pointer;
+  }
+  .tab.is-on {
+    color: #fff;
+    border-color: rgba(248, 194, 71, .7);
+    background: linear-gradient(180deg, rgba(248, 194, 71, .28), rgba(120, 86, 16, .35));
+  }
+  .legend { display: flex; flex-wrap: wrap; gap: 8px 16px; font-size: 12px; color: #c5e4ea; }
+  .legend i {
+    display: inline-block;
+    width: 18px;
+    margin-right: 6px;
+    border-top: 2px solid var(--gold);
+    vertical-align: middle;
+  }
+  .legend i.live { border-top-color: var(--green); }
+  .legend i.cast { border-top-style: dashed; border-top-color: var(--blue); }
+  .chart {
+    background: var(--chart);
+    border: 1px solid rgba(109, 217, 226, .16);
+    border-radius: 2px;
+  }
+  .chart svg { display: block; width: 100%; height: auto; }
+  .metrics { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+  .metric {
+    min-height: 78px;
+    padding: 8px 10px;
+    border: 1px solid rgba(109, 217, 226, .3);
+    background: rgba(4, 36, 48, .72);
+  }
+  .metric .k { font-size: 12px; color: var(--muted); }
+  .metric .v {
+    margin-top: 4px;
+    font-family: Bahnschrift, "Microsoft YaHei", sans-serif;
+    font-size: 22px;
+    font-weight: 700;
+    color: var(--cyan);
+    line-height: 1.15;
+  }
+  .metric .v small { font-size: 12px; font-weight: 600; margin-left: 2px; }
+  .metric .s { margin-top: 4px; font-size: 12px; color: #d5eef3; line-height: 1.4; }
+  .metric.is-level .v { color: var(--gold); }
+  .metric.is-ok .v { color: var(--ok); }
+  .metric.is-off { border-color: rgba(255, 157, 56, .55); }
+  .metric.is-off .v { color: var(--warn); }
+  @media (max-width: 800px) {
+    .metrics, .tabs { grid-template-columns: 1fr 1fr; }
+  }
+</style>
+</head>
+<body>
+<div class="page">
+  <h1>潮位与历史水位 · 方案 A</h1>
+  <p class="lead">同一条时间轴对照闸上水位和闸下潮位。左轴是米，右轴也是米，两条线只对齐时间。当前闸上、闸下、外排流量和自排判定与态势页四个口门一致。潮位预报沿用参考图的涨落，各站用各自的当前闸下潮位对齐，下一低点同为 <b>11-20 01:00</b>。</p>
+  <section class="panel">
+    <div class="p-title" id="stationTitle">姚江大闸<span id="stationSub">姚江干流东泄</span></div>
+    <div class="tabs" role="tablist" id="stationTabs"></div>
+    <div class="legend">
+      <span><i></i>闸上水位</span>
+      <span><i class="live"></i>闸下实况</span>
+      <span><i class="cast"></i>闸下预报</span>
+    </div>
+    <div class="chart"><svg id="chart" viewBox="0 0 880 300" role="img" aria-label="闸上水位与闸下潮位过程"></svg></div>
+    <div class="metrics" id="metrics"></div>
+  </section>
+</div>
+<script>
+(function () {
+  const stations = [
+    { id: 'taojia', name: '陶家路老闸', sub: '陶家路江出海口', inner: 2.86, outer: 2.42, flow: 86, can: true, window: '16:20—20:40' },
+    { id: 'linhai', name: '临海浦闸', sub: '临海浦通道', inner: 2.94, outer: 2.68, flow: 42, can: true, window: '17:00—20:10' },
+    { id: 'yaojiang', name: '姚江大闸', sub: '姚江干流东泄', inner: 3.28, outer: 2.75, flow: 0, can: false, window: '' },
+    { id: 'simen', name: '泗门闸', sub: '泗门通道', inner: 2.71, outer: 2.48, flow: 28, can: true, window: '15:40—19:50' }
+  ];
+  const H0 = 0;
+  const H_NOW = 13;
+  const H_END = 75;
+  const H_LOW = 15;
+  const PERIOD = 12.4;
+  const AMP = 0.42;
+  const L = 54, R = 58, T = 22, B = 32;
+  const VW = 880, VH = 300;
+  const plotW = VW - L - R;
+  const plotH = VH - T - B;
+  const yL0 = 2.0, yL1 = 3.8;
+  const yR0 = 2.0, yR1 = 3.8;
+
+  const xOf = h => L + (h - H0) / (H_END - H0) * plotW;
+  const yLeft = v => T + (yL1 - v) / (yL1 - yL0) * plotH;
+  const yRight = v => T + (yR1 - v) / (yR1 - yR0) * plotH;
+  const phase = h => Math.PI * 2 * (h - H_LOW) / PERIOD - Math.PI / 2;
+  const tide = (h, outer) => outer + AMP * (Math.sin(phase(h)) - Math.sin(phase(H_NOW)));
+  const water = (h, inner) => inner - 0.16 * (1 - h / H_NOW);
+
+  function pathOf(samples, yOf) {
+    return samples.map((p, i) => `${i ? 'L' : 'M'}${p.x.toFixed(1)} ${yOf(p.v).toFixed(1)}`).join(' ');
+  }
+  function samples(from, to, step, valueOf) {
+    const list = [];
+    for (let h = from; h <= to + 1e-6; h += step) list.push({ h, x: xOf(h), v: valueOf(h) });
+    return list;
+  }
+
+  const svg = document.getElementById('chart');
+  const tabs = document.getElementById('stationTabs');
+  const metrics = document.getElementById('metrics');
+  let current = 'yaojiang';
+
+  stations.forEach(st => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'tab';
+    btn.role = 'tab';
+    btn.dataset.id = st.id;
+    btn.textContent = st.name;
+    btn.addEventListener('click', () => select(st.id));
+    tabs.appendChild(btn);
+  });
+
+  function select(id) {
+    current = id;
+    const st = stations.find(s => s.id === id);
+    document.getElementById('stationTitle').firstChild.textContent = st.name;
+    document.getElementById('stationSub').textContent = st.sub;
+    [...tabs.children].forEach(btn => {
+      const on = btn.dataset.id === id;
+      btn.classList.toggle('is-on', on);
+      btn.setAttribute('aria-selected', on ? 'true' : 'false');
+    });
+    draw(st);
+    paintMetrics(st);
+  }
+
+  function paintMetrics(st) {
+    const low = tide(H_LOW, st.outer);
+    const cards = [
+      { cls: 'is-level', k: '闸上水位', v: st.inner.toFixed(2), u: 'm', s: '近段上涨，止于当前' },
+      { cls: '', k: '闸下潮位', v: st.outer.toFixed(2), u: 'm', s: `11-20 01:00 低点 ${low.toFixed(2)} m` },
+      { cls: '', k: '外排流量', v: String(st.flow), u: 'm³/s', s: '当前外排' },
+      st.can
+        ? { cls: 'is-ok', k: '自排判定', v: '可自排', u: '', s: `窗口 ${st.window}` }
+        : { cls: 'is-off', k: '自排判定', v: '暂无窗口', u: '', s: '下游潮位顶托' }
+    ];
+    metrics.innerHTML = cards.map(c => `
+      <div class="metric ${c.cls}">
+        <div class="k">${c.k}</div>
+        <div class="v">${c.v}${c.u ? `<small>${c.u}</small>` : ''}</div>
+        <div class="s">${c.s}</div>
+      </div>`).join('');
+  }
+
+  function draw(st) {
+    const waterPts = samples(0, H_NOW, 0.5, h => water(h, st.inner));
+    const livePts = samples(6, H_NOW, 0.25, h => tide(h, st.outer));
+    const castPts = samples(H_NOW, H_END, 0.35, h => tide(h, st.outer));
+    const low = tide(H_LOW, st.outer);
+    const lowX = xOf(H_LOW);
+    const lowY = yRight(low);
+    const nowX = xOf(H_NOW);
+    const yTicksL = [3.8, 3.2, 2.6, 2.0];
+    const yTicksR = [3.8, 3.2, 2.6, 2.0];
+    const xTicks = [
+      { h: 0, t: '11-19 10:00' },
+      { h: 21.6, t: '11-20 07:35' },
+      { h: 45.6, t: '11-21 07:35' },
+      { h: 69.6, t: '11-22 07:35' }
+    ];
+    const grid = yTicksR.map(v => `<line x1="${L}" y1="${yRight(v).toFixed(1)}" x2="${L + plotW}" y2="${yRight(v).toFixed(1)}" stroke="rgba(255,255,255,.08)"/>`).join('');
+    const castD = pathOf(castPts, yRight);
+    const floor = T + plotH;
+    const area = `${castD} L${xOf(H_END).toFixed(1)} ${floor} L${nowX.toFixed(1)} ${floor} Z`;
+    const tipX = Math.min(lowX + 12, VW - 168);
+    svg.innerHTML = `
+      <rect x="${L}" y="${T}" width="${plotW}" height="${plotH}" fill="none" stroke="rgba(255,255,255,.06)"/>
+      ${grid}
+      ${yTicksL.map(v => `<text x="6" y="${(yLeft(v) + 3).toFixed(1)}" fill="#f8c247" font-size="11">${v.toFixed(1)}</text>`).join('')}
+      <text x="8" y="14" fill="#f8c247" font-size="11">闸上 m</text>
+      ${yTicksR.map(v => `<text x="${VW - 36}" y="${(yRight(v) + 3).toFixed(1)}" fill="#9fd4ea" font-size="11">${v.toFixed(1)}</text>`).join('')}
+      <text x="${VW - 48}" y="14" fill="#9fd4ea" font-size="11">闸下 m</text>
+      <line x1="${nowX.toFixed(1)}" y1="${T}" x2="${nowX.toFixed(1)}" y2="${floor}" stroke="rgba(255,255,255,.75)" stroke-dasharray="3 3"/>
+      <text x="${(nowX + 4).toFixed(1)}" y="${T + 12}" fill="#fff" font-size="11">当前</text>
+      <path d="${pathOf(waterPts, yLeft)}" fill="none" stroke="#f8c247" stroke-width="2"/>
+      <circle cx="${xOf(H_NOW).toFixed(1)}" cy="${yLeft(st.inner).toFixed(1)}" r="3" fill="#f8c247"/>
+      <path d="${pathOf(livePts, yRight)}" fill="none" stroke="#3ddc97" stroke-width="2"/>
+      <path d="${area}" fill="rgba(59,158,255,.16)"/>
+      <path d="${castD}" fill="none" stroke="#3b9eff" stroke-width="2" stroke-dasharray="6 4"/>
+      <circle cx="${lowX.toFixed(1)}" cy="${lowY.toFixed(1)}" r="3.5" fill="#3b9eff" stroke="#fff" stroke-width="1"/>
+      <g transform="translate(${tipX.toFixed(1)} ${(lowY - 52).toFixed(1)})">
+        <rect width="150" height="44" rx="3" fill="#f4f7f8"/>
+        <text x="8" y="16" fill="#5c6b73" font-size="11">11-20 01:00</text>
+        <circle cx="14" cy="30" r="3.5" fill="#3b9eff"/>
+        <text x="22" y="34" fill="#5c6b73" font-size="11">闸下预报</text>
+        <text x="78" y="34" fill="#1c2a30" font-size="14" font-weight="700">${low.toFixed(2)}</text>
+      </g>
+      ${xTicks.map(tk => `<text x="${xOf(tk.h).toFixed(1)}" y="${VH - 10}" fill="#8fb4c0" font-size="11">${tk.t}</text>`).join('')}
+    `;
+  }
+
+  select(current);
+})();
+</script>
+</body>
+</html>

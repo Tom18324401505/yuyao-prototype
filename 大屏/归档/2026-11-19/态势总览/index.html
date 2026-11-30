@@ -1,0 +1,725 @@
+﻿<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>余姚市联合防洪调度决策大屏 · 态势总览</title>
+<link rel="stylesheet" href="css/base.css">
+<link rel="stylesheet" href="css/panels.css">
+<link rel="stylesheet" href="css/map.css">
+</head>
+<body>
+
+<!-- 图标精灵：青蓝水晶/金属风格 -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <linearGradient id="icCyan" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#d8ffff"/><stop offset=".42" stop-color="#63e6ee"/><stop offset="1" stop-color="#0d6c8d"/>
+    </linearGradient>
+    <linearGradient id="icDeep" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#aefcff"/><stop offset=".5" stop-color="#37c2d8"/><stop offset="1" stop-color="#0a4f6a"/>
+    </linearGradient>
+    <linearGradient id="icGold" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fff6d2"/><stop offset=".45" stop-color="#f8c247"/><stop offset="1" stop-color="#a97a12"/>
+    </linearGradient>
+    <linearGradient id="icGreen" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#dcfff5"/><stop offset=".5" stop-color="#13f6bb"/><stop offset="1" stop-color="#08715d"/>
+    </linearGradient>
+    <linearGradient id="icRed" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffd9da"/><stop offset=".5" stop-color="#ff595c"/><stop offset="1" stop-color="#8c1f22"/>
+    </linearGradient>
+  </defs>
+
+  <symbol id="i-rain" viewBox="0 0 24 24">
+    <path d="M7.2 14.6a4.1 4.1 0 0 1 .3-8.2 5.6 5.6 0 0 1 10.8 1.3 3.5 3.5 0 0 1-.8 6.9H7.2z" fill="url(#icCyan)"/>
+    <path d="M8.6 16.2l-1 3.1M12.2 16.2l-1 3.1M15.8 16.2l-1 3.1" stroke="#7ffbf5" stroke-width="1.5" stroke-linecap="round"/>
+    <path d="M7.6 11.2a3.4 3.4 0 0 1 3.3-2.4" stroke="rgba(255,255,255,.75)" stroke-width="1" fill="none" stroke-linecap="round"/>
+  </symbol>
+  <symbol id="i-cloud" viewBox="0 0 24 24">
+    <path d="M6.6 15.4a4.2 4.2 0 0 1 .4-8.3 5.7 5.7 0 0 1 10.9 1.4 3.5 3.5 0 0 1-.6 6.9H6.6z" fill="url(#icCyan)"/>
+    <path d="M8 11.2a3.6 3.6 0 0 1 3.5-2.6" stroke="rgba(255,255,255,.8)" stroke-width="1" fill="none" stroke-linecap="round"/>
+  </symbol>
+  <symbol id="i-drop" viewBox="0 0 24 24">
+    <path d="M12 2.4S5.4 9.7 5.4 14.3a6.6 6.6 0 0 0 13.2 0C18.6 9.7 12 2.4 12 2.4z" fill="url(#icCyan)"/>
+    <path d="M9 14.6a3.1 3.1 0 0 0 2.7 3" stroke="rgba(255,255,255,.8)" stroke-width="1.1" fill="none" stroke-linecap="round"/>
+  </symbol>
+  <symbol id="i-reservoir" viewBox="0 0 24 24">
+    <path d="M3 20h18" stroke="#7ffbf5" stroke-width="1.4" stroke-linecap="round"/>
+    <path d="M6.2 19.6l2.1-9.2h7.4l2.1 9.2z" fill="url(#icCyan)"/>
+    <path d="M9.4 13.6h5.2M10.1 16.5h3.8" stroke="rgba(3,44,58,.65)" stroke-width="1.2" stroke-linecap="round"/>
+    <path d="M3.6 8.4c1.6-1.2 3.2-1.2 4.8 0s3.2 1.2 4.8 0 3.2-1.2 4.8 0" stroke="#7ffbf5" stroke-width="1.3" fill="none" stroke-linecap="round"/>
+  </symbol>
+  <symbol id="i-gate" viewBox="0 0 24 24">
+    <path d="M4.5 20V8.6L12 4l7.5 4.6V20" stroke="url(#icCyan)" stroke-width="1.8" fill="none" stroke-linejoin="round"/>
+    <path d="M7.6 10.4h8.8v2.2H7.6zM7.6 14.2h8.8v2.2H7.6z" fill="url(#icDeep)"/>
+    <path d="M4 20.4h16" stroke="#7ffbf5" stroke-width="1.4" stroke-linecap="round"/>
+  </symbol>
+  <symbol id="i-pump" viewBox="0 0 24 24">
+    <circle cx="12" cy="12" r="8.2" fill="none" stroke="url(#icCyan)" stroke-width="1.8"/>
+    <circle cx="12" cy="12" r="2.1" fill="#bffcff"/>
+    <path d="M12 9.9V5.2M13.8 13l4.1 2.4M10.2 13l-4.1 2.4" stroke="#7ffbf5" stroke-width="1.7" stroke-linecap="round"/>
+  </symbol>
+  <symbol id="i-station" viewBox="0 0 24 24">
+    <path d="M12 21s6.4-5.6 6.4-11A6.4 6.4 0 0 0 5.6 10c0 5.4 6.4 11 6.4 11z" fill="url(#icCyan)"/>
+    <circle cx="12" cy="10" r="2.4" fill="#052a38"/>
+    <circle cx="12" cy="10" r="1.2" fill="#bffcff"/>
+  </symbol>
+  <symbol id="i-agent" viewBox="0 0 24 24">
+    <rect x="4.2" y="7.4" width="15.6" height="12" rx="3.4" fill="url(#icDeep)"/>
+    <path d="M12 7.4V4.4" stroke="#7ffbf5" stroke-width="1.5" stroke-linecap="round"/>
+    <circle cx="12" cy="3.4" r="1.4" fill="#f8c247"/>
+    <circle cx="9" cy="12.6" r="1.5" fill="#eafeff"/>
+    <circle cx="15" cy="12.6" r="1.5" fill="#eafeff"/>
+    <path d="M9.4 16.2h5.2" stroke="#7ffbf5" stroke-width="1.4" stroke-linecap="round"/>
+  </symbol>
+  <symbol id="i-health" viewBox="0 0 24 24">
+    <path d="M12 2.6l7.6 2.8v6.2c0 4.6-3.1 7.9-7.6 9.8-4.5-1.9-7.6-5.2-7.6-9.8V5.4z" fill="url(#icDeep)"/>
+    <path d="M6.8 12.4h2.9l1.3-2.6 2 5 1.4-2.4h2.8" stroke="#13f6bb" stroke-width="1.7" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+  </symbol>
+  <symbol id="i-warning" viewBox="0 0 24 24">
+    <path d="M12 3.2L22 20.4H2z" fill="url(#icGold)" opacity=".95"/>
+    <path d="M12 9v5.2" stroke="#3a2600" stroke-width="1.9" stroke-linecap="round"/>
+    <circle cx="12" cy="17.2" r="1.1" fill="#3a2600"/>
+  </symbol>
+  <symbol id="i-chart" viewBox="0 0 24 24">
+    <path d="M4 20h16" stroke="#7ffbf5" stroke-width="1.3" stroke-linecap="round"/>
+    <rect x="5.4" y="12" width="3.2" height="6" rx=".8" fill="url(#icCyan)"/>
+    <rect x="10.4" y="8" width="3.2" height="10" rx=".8" fill="url(#icDeep)"/>
+    <rect x="15.4" y="4.6" width="3.2" height="13.4" rx=".8" fill="url(#icCyan)"/>
+  </symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24">
+    <circle cx="12" cy="12" r="8.4" fill="none" stroke="url(#icCyan)" stroke-width="1.7"/>
+    <path d="M12 7.2V12l3.4 2" stroke="#eafeff" stroke-width="1.6" stroke-linecap="round"/>
+  </symbol>
+  <symbol id="i-layer" viewBox="0 0 24 24">
+    <path d="M12 3.4l8.6 4.4L12 12.2 3.4 7.8z" fill="url(#icCyan)"/>
+    <path d="M3.4 12L12 16.4 20.6 12M3.4 16.2L12 20.6 20.6 16.2" stroke="#7ffbf5" stroke-width="1.5" fill="none" stroke-linejoin="round"/>
+  </symbol>
+  <symbol id="i-map" viewBox="0 0 24 24">
+    <path d="M3.4 6.4l5.4-2.2 6.4 2.2 5.4-2.2v13.4l-5.4 2.2-6.4-2.2-5.4 2.2z" fill="url(#icDeep)" stroke="#7ffbf5" stroke-width="1.2" stroke-linejoin="round"/>
+    <path d="M8.8 4.2v13.4M15.2 6.4v13.4" stroke="rgba(127,251,245,.6)" stroke-width="1"/>
+  </symbol>
+  <symbol id="i-tool" viewBox="0 0 24 24">
+    <path d="M14.6 4.2a4.4 4.4 0 0 0-5.2 5.9L4 15.5l3.1 3.1 5.4-5.4a4.4 4.4 0 0 0 5.9-5.2l-2.9 2.9-2.6-2.6z" fill="url(#icCyan)"/>
+  </symbol>
+  <symbol id="i-reset" viewBox="0 0 24 24">
+    <path d="M19.4 12a7.4 7.4 0 1 1-2.2-5.2" stroke="url(#icCyan)" stroke-width="1.9" fill="none" stroke-linecap="round"/>
+    <path d="M19.6 3.6v4.2h-4.2" stroke="#7ffbf5" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+  </symbol>
+  <symbol id="i-section" viewBox="0 0 24 24">
+    <path d="M3.6 19.6h16.8" stroke="#7ffbf5" stroke-width="1.2" stroke-linecap="round"/>
+    <path d="M4 15.8l4.4-3.6 3.4 1.5 3.4-5.2 4.8 3" stroke="url(#icCyan)" stroke-width="1.8" fill="none" stroke-linejoin="round"/>
+    <path d="M4 15.8v3.8M20 11.6v8" stroke="rgba(127,251,245,.5)" stroke-width="1" stroke-dasharray="1 2"/>
+  </symbol>
+  <symbol id="i-legend" viewBox="0 0 24 24">
+    <circle cx="5.4" cy="6.4" r="1.9" fill="#f8c247"/>
+    <circle cx="5.4" cy="12" r="1.9" fill="#13f6bb"/>
+    <circle cx="5.4" cy="17.6" r="1.9" fill="#ff595c"/>
+    <path d="M9.4 6.4h9.4M9.4 12h9.4M9.4 17.6h9.4" stroke="#7ffbf5" stroke-width="1.4" stroke-linecap="round"/>
+  </symbol>
+  <symbol id="i-express" viewBox="0 0 24 24">
+    <circle cx="5.6" cy="17.4" r="2.4" fill="url(#icCyan)"/>
+    <circle cx="12" cy="7.2" r="2.4" fill="url(#icGold)"/>
+    <circle cx="18.6" cy="16" r="2.4" fill="url(#icDeep)"/>
+    <path d="M7 15.4l3.4-5.8M13.8 8.6l3.2 5.4M8 17.2h8.2" stroke="#7ffbf5" stroke-width="1.4" fill="none"/>
+  </symbol>
+  <symbol id="i-constraint" viewBox="0 0 24 24">
+    <path d="M4 5.4h16L14.6 12v6.4l-5.2 2.2V12z" fill="url(#icDeep)" stroke="#7ffbf5" stroke-width="1.2" stroke-linejoin="round"/>
+    <path d="M7.4 8.4h9.2" stroke="rgba(127,251,245,.55)" stroke-width="1.2" stroke-linecap="round"/>
+  </symbol>
+  <symbol id="i-fullscreen" viewBox="0 0 24 24">
+    <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" stroke="#eafeff" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+  </symbol>
+  <symbol id="i-restore" viewBox="0 0 24 24">
+    <path d="M10 4v6H4M14 4v6h6M10 20v-6H4M14 20v-6h6" stroke="#eafeff" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+  </symbol>
+  <symbol id="i-user" viewBox="0 0 24 24">
+    <circle cx="12" cy="7.8" r="3.6" fill="url(#icCyan)"/>
+    <path d="M4.8 20.4a7.2 7.2 0 0 1 14.4 0" fill="url(#icDeep)"/>
+  </symbol>
+  <symbol id="i-settings" viewBox="0 0 24 24">
+    <circle cx="12" cy="12" r="3.2" fill="none" stroke="#eafeff" stroke-width="1.7"/>
+    <path d="M12 3.4v2.2M12 18.4v2.2M3.4 12h2.2M18.4 12h2.2M5.9 5.9l1.6 1.6M16.5 16.5l1.6 1.6M18.1 5.9l-1.6 1.6M7.5 16.5l-1.6 1.6" stroke="#eafeff" stroke-width="1.5" stroke-linecap="round"/>
+  </symbol>
+  <symbol id="i-logout" viewBox="0 0 24 24">
+    <path d="M14.5 4.6H6a1.4 1.4 0 0 0-1.4 1.4v12a1.4 1.4 0 0 0 1.4 1.4h8.5" fill="none" stroke="#eafeff" stroke-width="1.7" stroke-linecap="round"/>
+    <path d="M16 8.2 19.8 12 16 15.8M19.4 12h-9" fill="none" stroke="#eafeff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+  </symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24">
+    <circle cx="12" cy="12" r="4.2" fill="url(#icGold)"/>
+    <path d="M12 2.6v2.4M12 19v2.4M2.6 12H5M19 12h2.4M5.4 5.4l1.7 1.7M16.9 16.9l1.7 1.7M18.6 5.4l-1.7 1.7M7.1 16.9l-1.7 1.7" stroke="#ffe9a8" stroke-width="1.5" stroke-linecap="round"/>
+  </symbol>
+  <symbol id="i-search" viewBox="0 0 24 24">
+    <circle cx="10.6" cy="10.6" r="5.8" fill="none" stroke="#d9f9ff" stroke-width="1.8"/>
+    <path d="M15 15l4.4 4.4" stroke="#d9f9ff" stroke-width="1.8" stroke-linecap="round"/>
+  </symbol>
+  <symbol id="i-device" viewBox="0 0 24 24">
+    <rect x="4" y="4.6" width="16" height="7" rx="2" fill="url(#icCyan)"/>
+    <rect x="4" y="13" width="16" height="7" rx="2" fill="url(#icDeep)"/>
+    <circle cx="8" cy="8.1" r="1.1" fill="#13f6bb"/>
+    <circle cx="8" cy="16.5" r="1.1" fill="#f8c247"/>
+    <path d="M16 8.1h1.6M16 16.5h1.6" stroke="#eafeff" stroke-width="1.2" stroke-linecap="round"/>
+  </symbol>
+  <symbol id="i-database" viewBox="0 0 24 24">
+    <ellipse cx="12" cy="5.6" rx="6.4" ry="2.6" fill="url(#icCyan)"/>
+    <path d="M5.6 5.6v5.2c0 1.4 2.9 2.6 6.4 2.6s6.4-1.2 6.4-2.6V5.6" fill="url(#icDeep)" stroke="#7ffbf5" stroke-width=".8"/>
+    <path d="M5.6 10.8v5.2c0 1.4 2.9 2.6 6.4 2.6s6.4-1.2 6.4-2.6v-5.2" fill="url(#icCyan)" opacity=".9"/>
+    <path d="M5.6 8.2c0 1.4 2.9 2.6 6.4 2.6s6.4-1.2 6.4-2.6" fill="none" stroke="rgba(3,44,58,.55)" stroke-width=".9"/>
+  </symbol>
+  <symbol id="i-video" viewBox="0 0 24 24">
+    <rect x="3" y="6" width="12" height="12" rx="2" fill="url(#icDeep)" stroke="#7ffbf5" stroke-width="1.2"/>
+    <path d="M15 10l5-3v10l-5-3z" fill="url(#icCyan)"/>
+    <circle cx="8" cy="12" r="1.6" fill="#13f6bb"/>
+  </symbol>
+  <symbol id="i-drone" viewBox="0 0 24 24">
+    <circle cx="6" cy="7" r="2.4" fill="none" stroke="#7ffbf5" stroke-width="1.2"/>
+    <circle cx="18" cy="7" r="2.4" fill="none" stroke="#7ffbf5" stroke-width="1.2"/>
+    <circle cx="6" cy="17" r="2.4" fill="none" stroke="#7ffbf5" stroke-width="1.2"/>
+    <circle cx="18" cy="17" r="2.4" fill="none" stroke="#7ffbf5" stroke-width="1.2"/>
+    <rect x="9" y="9" width="6" height="6" rx="2" fill="url(#icCyan)"/>
+    <path d="M8 8l8 8M16 8l-8 8" stroke="rgba(127,251,245,.7)" stroke-width="1"/>
+  </symbol>
+  <symbol id="i-level" viewBox="0 0 24 24">
+    <rect x="9.2" y="2.8" width="3" height="17" rx="1" fill="url(#icCyan)"/>
+    <path d="M9.2 6.2h3M9.2 9.2h3M9.2 12.2h3M9.2 15.2h3" stroke="#053340" stroke-width=".8"/>
+    <path d="M3.2 17.6c2-1.4 4-1.4 6 0s4 1.4 6 0 4-1.4 5.6 0" fill="none" stroke="#7ffbf5" stroke-width="1.4" stroke-linecap="round"/>
+    <circle cx="10.7" cy="17.4" r="1.1" fill="#f8c247"/>
+  </symbol>
+  <symbol id="i-rain-gauge" viewBox="0 0 24 24">
+    <path d="M7 3.4h10l-2.2 5.2H9.2z" fill="url(#icCyan)"/>
+    <path d="M9.2 8.6h5.6v7a2.8 2.8 0 0 1-5.6 0z" fill="url(#icDeep)" stroke="#7ffbf5" stroke-width="1"/>
+    <path d="M9.6 12h4.8M9.6 15h4.8" stroke="rgba(127,251,245,.7)" stroke-width=".8"/>
+    <path d="M4.2 6.2l-1 2.6M3.2 3.6l-.8 2M19.2 6.6l1 2.6" stroke="#7ffbf5" stroke-width="1.2" stroke-linecap="round"/>
+  </symbol>
+  <symbol id="i-flow" viewBox="0 0 24 24">
+    <circle cx="12" cy="12" r="8" fill="none" stroke="url(#icCyan)" stroke-width="1.7"/>
+    <path d="M6.4 9.8h10M6.4 14.2h7.6" stroke="#7ffbf5" stroke-width="1.3" stroke-linecap="round"/>
+    <path d="M14.4 12l3.6 2.2-3.6 2.2z" fill="#f8c247"/>
+  </symbol>
+  <symbol id="i-tide" viewBox="0 0 24 24">
+    <path d="M3 15.2c2.4-1.8 4.8-1.8 7.2 0s4.8 1.8 7.2 0 3-1.4 3.6-1" fill="none" stroke="#7ffbf5" stroke-width="1.5" stroke-linecap="round"/>
+    <path d="M3 19c2.4-1.8 4.8-1.8 7.2 0s4.8 1.8 7.2 0 3-1.4 3.6-1" fill="none" stroke="rgba(127,251,245,.65)" stroke-width="1.2" stroke-linecap="round"/>
+    <path d="M12 12V3.4M9 6.4l3-3 3 3" fill="none" stroke="#f8c247" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+  </symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M7.6 4.6l12 7.4-12 7.4z" fill="currentColor"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><rect x="6.4" y="4.6" width="3.8" height="14.8" rx="1" fill="currentColor"/><rect x="13.8" y="4.6" width="3.8" height="14.8" rx="1" fill="currentColor"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+  <symbol id="i-chevron" viewBox="0 0 24 24"><path d="M9 5.6l6.4 6.4L9 18.4" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+</svg>
+
+<div id="screen">
+  <div class="screen-inner">
+
+    <header class="mast">
+      <div class="mast-bg" aria-hidden="true">
+        <svg viewBox="0 0 1920 92" preserveAspectRatio="none">
+          <defs>
+            <radialGradient id="hdrGlow" cx="50%" cy="0%" r="70%">
+              <stop offset="0" stop-color="rgba(127,251,245,.28)"/>
+              <stop offset="1" stop-color="rgba(127,251,245,0)"/>
+            </radialGradient>
+            <linearGradient id="hdrLine" x1="0" x2="1">
+              <stop offset="0" stop-color="rgba(127,251,245,0)"/>
+              <stop offset=".28" stop-color="rgba(127,251,245,.55)"/>
+              <stop offset=".5" stop-color="rgba(255,255,255,.85)"/>
+              <stop offset=".72" stop-color="rgba(127,251,245,.55)"/>
+              <stop offset="1" stop-color="rgba(127,251,245,0)"/>
+            </linearGradient>
+          </defs>
+          <ellipse cx="960" cy="8" rx="520" ry="74" fill="url(#hdrGlow)"/>
+          <path d="M0 86 Q480 62 960 80 T1920 86" stroke="url(#hdrLine)" stroke-width="1.2" fill="none"/>
+          <path d="M0 91 Q480 70 960 86 T1920 91" stroke="rgba(127,251,245,.22)" stroke-width="1" fill="none"/>
+          <path d="M22 20 H190 M22 20 V52" stroke="rgba(127,251,245,.35)" stroke-width="1.4" fill="none"/>
+          <path d="M1898 20 H1730 M1898 20 V52" stroke="rgba(127,251,245,.35)" stroke-width="1.4" fill="none"/>
+          <path d="M300 44 Q400 20 500 44M1420 44 Q1520 20 1620 44" stroke="rgba(127,251,245,.18)" stroke-width="1" fill="none"/>
+        </svg>
+      </div>
+
+      <div class="mast-left">
+        <button type="button" class="clock" id="clockBtn" aria-haspopup="dialog"
+          title="点击配置预演场景：日常运行 / 台风来临调度">
+          <span class="date"><span id="dateText">2026年11月15日 星期日</span><span class="scene-chip" id="sceneChip"><svg><use href="#i-cloud"/></svg>台风调度</span></span>
+          <span class="time num" id="timeText">14:26:35</span>
+        </button>
+        <nav class="topic-nav" aria-label="专题导航">
+          <button class="topic is-active" aria-current="page">态势总览</button>
+          <button class="topic" data-topic="综合监测">综合监测</button>
+        </nav>
+      </div>
+
+      <div class="mast-title">
+        <h1>余姚市联合防洪调度决策大屏</h1>
+        <i class="tri" aria-hidden="true"></i>
+      </div>
+
+      <div class="mast-right">
+        <nav class="topic-nav" aria-label="专题导航">
+          <button class="topic" data-topic="四预推演">四预推演</button>
+          <button class="topic" data-topic="调度复盘">调度复盘</button>
+        </nav>
+        <div class="mast-tools">
+          <button class="tool-round" id="btnFull" aria-label="页面最大化" title="页面最大化"><svg><use href="#i-fullscreen"/></svg></button>
+          <button class="tool-round" id="btnAgent" aria-label="智能体" title="智能体"><svg><use href="#i-agent"/></svg></button>
+          <button class="tool-round" id="btnAdmin" aria-label="业务后台" title="业务后台"><svg><use href="#i-settings"/></svg></button>
+          <button class="tool-round" id="btnLogout" aria-label="退出登录" title="退出登录"><svg><use href="#i-logout"/></svg></button>
+        </div>
+      </div>
+    </header>
+
+    <main class="layout">
+      <!-- 左列 -->
+      <div class="col col-left">
+        <section class="panel" aria-labelledby="wxTitle">
+          <header class="panel-head">
+            <svg class="head-ico"><use href="#i-rain"/></svg>
+            <h2 id="wxTitle">气象预报</h2>
+            <div class="head-tools">
+              <select class="sel" id="wxSource" aria-label="气象来源">
+                <option>宁波气象</option>
+                <option>浙江气象</option>
+              </select>
+            </div>
+          </header>
+          <div class="panel-body">
+            <div class="kpi-row">
+              <div class="kpi" id="pastKpi" title="近24小时雨量 28.6 mm · 11-14 14:00 — 11-15 14:00 · 宁波气象">
+                <svg class="kpi-ico"><use href="#i-drop"/></svg>
+                <div class="kpi-main">
+                  <select class="kpi-period" id="pastWindow" aria-label="历史降雨时间段">
+                    <option value="24" selected>近24小时雨量</option>
+                    <option value="3">近3天雨量</option>
+                    <option value="5">近5天雨量</option>
+                    <option value="7">近7天雨量</option>
+                  </select>
+                  <div class="kpi-num"><span id="pastRainValue">28.6</span><span class="unit">mm</span></div>
+                </div>
+              </div>
+              <div class="kpi" id="futureKpi" title="未来72小时降雨 230.0 mm · 起报 11-15 08:00 · 宁波气象">
+                <svg class="kpi-ico"><use href="#i-rain"/></svg>
+                <div class="kpi-main">
+                  <select class="kpi-period" id="futureWindow" aria-label="预报降雨时间段">
+                    <option value="24">未来24小时降雨</option>
+                    <option value="48">未来48小时降雨</option>
+                    <option value="72" selected>未来72小时降雨</option>
+                  </select>
+                  <div class="kpi-num is-gold"><span id="futureRainValue">230.0</span><span class="unit">mm</span></div>
+                </div>
+              </div>
+            </div>
+
+            <div class="chart-block">
+              <div class="sec-title">降雨趋势
+                <span class="legend-inline"><span><i class="bar-actual"></i>已雨</span><span><i class="bar-forecast"></i>预报</span></span>
+                <span class="sub">单位 mm</span>
+              </div>
+              <div class="chart-svg" id="rainTrend" role="img" aria-label="近7天已雨与未来72小时预报降雨柱状图"></div>
+            </div>
+
+            <div class="chart-block" style="flex:1">
+              <div class="sec-title">区域面雨量<span class="sub" id="areaWindow" hidden>未来72小时</span>
+                <div class="seg area-seg" id="rainSeg" role="group" aria-label="降雨时间条件">
+                  <button class="is-on" data-rain="future">未来</button>
+                  <button data-rain="past">已雨</button>
+                </div>
+              </div>
+              <div class="area-buckets" id="areaRain"></div>
+            </div>
+
+            <div class="threshold-row">
+              <span class="th-stat">近1h＞30mm <b id="th30">12</b>站</span>
+              <span class="th-stat">近3h＞50mm <b id="th50">5</b>站</span>
+              <span class="th-stat th-max">最大单站：<b id="thStation">梁辉</b><b id="thMax">68.44</b><small>mm</small></span>
+            </div>
+          </div>
+        </section>
+
+        <section class="panel" aria-labelledby="dispatchTitle">
+          <header class="panel-head">
+            <svg class="head-ico"><use href="#i-reservoir"/></svg>
+            <h2 id="dispatchTitle">调度运行</h2>
+            <div class="head-tools">
+              <button class="task-chip" id="dispatchTask" hidden></button>
+              <button class="btn btn-sm" data-topic="综合监测 · 调度运行">更多 ›</button>
+            </div>
+          </header>
+          <div class="panel-body">
+            <div class="dispatch-tabs" id="dispatchTabs" role="tablist" aria-label="调度运行分类"></div>
+            <div class="dispatch-view" id="dispatchView"></div>
+          </div>
+        </section>
+      </div>
+
+      <!-- 中央地图 -->
+      <section class="map-stage" id="mapStage" aria-label="余姚防洪一张图">
+        <div class="map-deco" aria-hidden="true">
+          <svg viewBox="0 0 960 974" preserveAspectRatio="none">
+            <defs>
+              <radialGradient id="ringGlow" cx="50%" cy="50%" r="50%">
+                <stop offset=".62" stop-color="rgba(18,241,232,0)"/>
+                <stop offset=".82" stop-color="rgba(18,241,232,.07)"/>
+                <stop offset="1" stop-color="rgba(18,241,232,0)"/>
+              </radialGradient>
+            </defs>
+            <circle cx="480" cy="500" r="452" fill="url(#ringGlow)"/>
+            <ellipse cx="480" cy="500" rx="440" ry="440" fill="none" stroke="rgba(127,251,245,.08)" stroke-width="1"/>
+            <ellipse cx="480" cy="500" rx="398" ry="398" fill="none" stroke="rgba(127,251,245,.12)" stroke-width="1" stroke-dasharray="1 9"/>
+            <ellipse cx="480" cy="500" rx="340" ry="340" fill="none" stroke="rgba(127,251,245,.07)" stroke-width="1"/>
+            <path d="M40 500h880M480 60v880" stroke="rgba(127,251,245,.05)" stroke-width="1" stroke-dasharray="2 16"/>
+            <path d="M480 46a454 454 0 0 1 320 132" stroke="rgba(127,251,245,.22)" stroke-width="1.2" fill="none"/>
+            <path d="M480 46a454 454 0 0 0-320 132" stroke="rgba(127,251,245,.12)" stroke-width="1.2" fill="none"/>
+          </svg>
+        </div>
+
+        <div class="map-viewport" id="mapViewport">
+          <svg id="mapSvg" viewBox="150 25 780 930" role="img" aria-label="余姚市防洪调度一张图，含水库、河道、闸泵与北排二通道示意"></svg>
+        </div>
+
+        <div class="map-top">
+          <div class="map-scope" role="tablist" aria-label="地图视角">
+            <button class="scope is-active" data-scope="city" role="tab" aria-selected="true">总体</button>
+            <button class="scope" data-scope="north" role="tab" aria-selected="false">北排二期</button>
+          </div>
+          <div class="map-state-line" id="mapStateLine"><i class="dot" style="color:#13f6bb"></i>当前暂无台风 · 常规运行监测</div>
+        </div>
+
+        <div class="status-pill left" id="warnPill"><i class="dot"></i>无预警</div>
+
+        <div class="map-cam" aria-label="地图视角控制">
+          <div class="cam-dial" id="camDial" role="slider" tabindex="0"
+            aria-label="地图方位角" aria-valuemin="-180" aria-valuemax="180" aria-valuenow="0"
+            title="拖动旋转 · 点击回正">
+            <svg viewBox="-24 -24 48 48" aria-hidden="true">
+              <circle class="cam-ring" r="20"/>
+              <path class="cam-tick" d="M0 -20v3.6M0 20v-3.6M-20 0h3.6M20 0h-3.6"/>
+              <g id="camNeedle">
+                <path class="cam-needle" d="M0 -14.5 4.4 5.2 0 2.4-4.4 5.2z"/>
+              </g>
+              <circle class="cam-hub" r="1.7"/>
+            </svg>
+          </div>
+          <div class="cam-tilt">
+            <span id="camTiltVal">倾角 0°</span>
+            <input id="camTilt" type="range" min="0" max="60" step="1" value="0" aria-label="地图倾角" title="地图倾角">
+          </div>
+        </div>
+
+        <aside class="map-pop pop-layers" id="popLayers" aria-label="图层控制">
+          <div class="pop-head">
+            <svg style="width:13px;height:13px"><use href="#i-layer"/></svg>图层
+            <span class="spacer">点击修改可见性</span>
+          </div>
+          <div class="pop-body scroll">
+            <div class="layer-group" data-group="plan">
+              <div class="lg-head"><i class="caret"></i>工程区划<span class="all" data-all="plan">全选</span></div>
+              <div class="lg-body">
+                <label class="chk"><input type="checkbox" data-layer="ly-quhua">姚江分区</label>
+                <label class="chk"><input type="checkbox" data-layer="ly-shuiwang" checked>水网</label>
+                <label class="chk"><input type="checkbox" data-layer="ly-luwang">路网</label>
+                <label class="chk"><input type="checkbox" data-layer="ly-difang">堤防</label>
+                <label class="chk"><input type="checkbox" data-layer="ly-zhan">闸站</label>
+                <label class="chk"><input type="checkbox" data-layer="ly-beng">泵站</label>
+              </div>
+            </div>
+            <div class="layer-group" data-group="monitor">
+              <div class="lg-head"><i class="caret"></i>多源监测<span class="all" data-all="monitor">全选</span></div>
+              <div class="lg-body">
+                <label class="chk"><input type="checkbox" data-layer="ly-reservoir" checked>水库站</label>
+                <label class="chk"><input type="checkbox" data-layer="ly-hydro" checked>水位站</label>
+                <label class="chk"><input type="checkbox" data-layer="ly-section" checked>断面</label>
+                <label class="chk"><input type="checkbox" data-layer="ly-flow">流量站</label>
+                <label class="chk"><input type="checkbox" data-layer="ly-tide" checked>潮汐站</label>
+                <label class="chk"><input type="checkbox" data-layer="ly-rain">雨量站</label>
+                <label class="chk"><input type="checkbox" data-layer="ly-video">视频监控</label>
+                <label class="chk"><input type="checkbox" data-layer="ly-drone">无人机</label>
+              </div>
+            </div>
+            <div class="layer-group" data-group="weather">
+              <div class="lg-head"><i class="caret"></i>气象图层<span class="all" data-all="weather">全选</span></div>
+              <div class="lg-body">
+                <label class="chk"><input type="checkbox" data-layer="ly-cloud">云图</label>
+                <label class="chk"><input type="checkbox" data-layer="ly-radar">雷达图</label>
+                <label class="chk"><input type="checkbox" data-layer="ly-isoline">等值面</label>
+              </div>
+            </div>
+            <div class="layer-group" data-group="emergency">
+              <div class="lg-head"><i class="caret"></i>应急图层<span class="all" data-all="emergency">全选</span></div>
+              <div class="lg-body">
+                <label class="chk"><input type="checkbox" data-layer="ly-warehouse">物资仓库</label>
+                <label class="chk"><input type="checkbox" data-layer="ly-shelter">避灾点</label>
+                <label class="chk"><input type="checkbox" data-layer="ly-keyobj">重点防汛对象</label>
+              </div>
+            </div>
+          </div>
+          <div class="layer-toggle">
+            <label class="chk"><input type="checkbox" id="chkPinLabels">图标信息</label>
+            <span>名称与数值</span>
+          </div>
+        </aside>
+
+        <aside class="map-pop pop-legend" id="popLegend" aria-label="图例">
+          <div class="pop-head">
+            <svg style="width:13px;height:13px"><use href="#i-legend"/></svg>图例
+            <span class="spacer">符号与状态</span>
+          </div>
+          <div class="pop-body legend-body">
+            <div class="legend-grid">
+              <section class="lg-block is-rain">
+                <h4>雨量站</h4>
+                <div class="lg-pairs">
+                  <span><i class="sw sw-blue"></i>1h＞30mm</span>
+                  <span><i class="sw sw-yellow"></i>3h＞50mm</span>
+                  <span><i class="sw sw-red"></i>24h＞100mm</span>
+                </div>
+              </section>
+              <section class="lg-block">
+                <h4>水位站</h4>
+                <div class="lg-pairs">
+                  <span style="color:#ffdf6e"><i class="sw sw-tri"></i>超警戒</span>
+                  <span style="color:#ff595c"><i class="sw sw-tri"></i>超保证</span>
+                  <span style="color:#13f6bb"><i class="sw sw-tri"></i>正常</span>
+                  <span style="color:#5d7c88"><i class="sw sw-tri"></i>离线</span>
+                </div>
+              </section>
+              <section class="lg-block">
+                <h4>断面</h4>
+                <div class="lg-pairs">
+                  <span style="color:#ffdf6e"><i class="sw sw-section"></i>超警戒</span>
+                  <span style="color:#ff595c"><i class="sw sw-section"></i>超保证</span>
+                  <span style="color:#13f6bb"><i class="sw sw-section"></i>正常</span>
+                  <span style="color:#5d7c88"><i class="sw sw-section"></i>离线</span>
+                </div>
+              </section>
+              <section class="lg-block">
+                <h4>水库站</h4>
+                <div class="lg-pairs">
+                  <span><i class="sw sw-res is-green"></i>正常</span>
+                  <span><i class="sw sw-res is-orange"></i>超汛限</span>
+                  <span><i class="sw sw-res is-red"></i>超设计</span>
+                  <span><i class="sw sw-res is-gray"></i>离线</span>
+                </div>
+              </section>
+              <section class="lg-block is-wide">
+                <h4>堤防风险</h4>
+                <div class="lg-pairs">
+                  <span><i class="sw sw-block" style="background:#ff595c"></i>超过堤顶</span>
+                  <span><i class="sw sw-block" style="background:#ffdf6e"></i>保证至堤顶</span>
+                  <span><i class="sw sw-block" style="background:#13f6bb"></i>保证水位以下</span>
+                </div>
+              </section>
+              <section class="lg-block">
+                <h4>泵站</h4>
+                <div class="lg-pairs">
+                  <span class="state"><i class="state-ico is-green"><svg><use href="#i-pump"/></svg></i>运行</span>
+                  <span class="state"><i class="state-ico is-cyan"><svg><use href="#i-pump"/></svg></i>停运</span>
+                  <span class="state"><i class="state-ico is-gray"><svg><use href="#i-pump"/></svg></i>离线</span>
+                </div>
+              </section>
+              <section class="lg-block">
+                <h4>闸站</h4>
+                <div class="lg-pairs">
+                  <span class="state"><i class="state-ico is-green"><svg><use href="#i-gate"/></svg></i>开闸</span>
+                  <span class="state"><i class="state-ico is-cyan"><svg><use href="#i-gate"/></svg></i>关闸</span>
+                  <span class="state"><i class="state-ico is-gray"><svg><use href="#i-gate"/></svg></i>离线</span>
+                </div>
+              </section>
+              <section class="lg-block">
+                <h4>流量站</h4>
+                <div class="lg-pairs">
+                  <span class="state"><i class="state-ico is-green"><svg><use href="#i-flow"/></svg></i>正常</span>
+                  <span class="state"><i class="state-ico is-warn"><svg><use href="#i-flow"/></svg></i>水位预警</span>
+                  <span class="state"><i class="state-ico is-red"><svg><use href="#i-flow"/></svg></i>流量预警</span>
+                  <span class="state"><i class="state-ico is-gray"><svg><use href="#i-flow"/></svg></i>离线</span>
+                </div>
+              </section>
+              <section class="lg-block">
+                <h4>潮汐站</h4>
+                <div class="lg-pairs">
+                  <span class="state"><i class="state-ico is-green"><svg><use href="#i-tide"/></svg></i>可自排</span>
+                  <span class="state"><i class="state-ico is-cyan"><svg><use href="#i-tide"/></svg></i>暂无窗口</span>
+                  <span class="state"><i class="state-ico is-gray"><svg><use href="#i-tide"/></svg></i>离线</span>
+                </div>
+              </section>
+            </div>
+          </div>
+        </aside>
+
+        <div class="map-pop pop-tools" id="popTools" hidden>
+          <div class="pop-head">工具<span class="spacer">搜索与测量</span></div>
+          <div class="pop-body">
+            <div class="tool-search">
+              <input id="toolSearch" type="search" placeholder="搜索水库、闸泵或断面" aria-label="站点搜索">
+              <button class="btn btn-sm" id="toolSearchBtn">搜索</button>
+            </div>
+            <div class="tool-result scroll" id="toolResult"></div>
+            <div class="tool-list" style="margin-top:6px">
+              <button id="toolMeasureLine" type="button">测线</button>
+              <button id="toolMeasureArea" type="button">测面</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="map-pop pop-base" id="popBase" hidden>
+          <div class="pop-head">底图<span class="spacer">保留业务图层</span></div>
+          <div class="pop-body">
+            <section class="base-section" aria-label="底图类型">
+              <div class="base-label">底图类型</div>
+              <div class="base-list" role="group" aria-label="底图类型">
+                <button type="button" data-base="standard" class="is-on" aria-pressed="true"><i></i>常规 2D</button>
+                <button type="button" data-base="satellite" aria-pressed="false"><i></i>卫星底图</button>
+              </div>
+            </section>
+            <section class="base-section" aria-label="显示模式">
+              <div class="base-label">显示模式</div>
+              <div class="map-mode" role="group" aria-label="地图显示模式">
+                <button type="button" class="map-mode-btn" data-map-mode="2d" aria-pressed="false">2D</button>
+                <button type="button" class="map-mode-btn is-active" data-map-mode="3d" aria-pressed="true">2D + 3D</button>
+              </div>
+            </section>
+          </div>
+        </div>
+
+        <div class="map-pop pop-constraint" id="popConstraint" hidden>
+          <div class="pop-head">
+            <svg style="width:13px;height:13px"><use href="#i-constraint"/></svg>承载约束
+            <span class="spacer">定性限制清单</span>
+          </div>
+          <div class="pop-body constraint-body" id="constraintBody"></div>
+        </div>
+
+        <div class="map-toolbar" role="toolbar" aria-label="地图工具">
+          <button class="mtb" data-pop="popLayers"><svg><use href="#i-layer"/></svg>图层</button>
+          <button class="mtb" data-pop="popBase"><svg><use href="#i-map"/></svg>底图</button>
+          <button class="mtb" data-pop="popTools"><svg><use href="#i-tool"/></svg>工具</button>
+          <button class="mtb" id="btnReset"><svg><use href="#i-reset"/></svg>复位</button>
+          <button class="mtb" id="btnGh"><svg><use href="#i-express"/></svg>概化图</button>
+          <button class="mtb" data-open="cross"><svg><use href="#i-section"/></svg>纵剖面</button>
+          <button class="mtb" data-open="constraint"><svg><use href="#i-constraint"/></svg>承载约束</button>
+          <button class="mtb" data-pop="popLegend"><svg><use href="#i-legend"/></svg>图例</button>
+        </div>
+
+        <div class="map-scale"><span>0</span><i class="bar"></i><span>5 km</span></div>
+        <div class="map-attrib" id="mapAttrib">水系底图 © OpenStreetMap contributors · ODbL</div>
+
+        <div class="playbar" id="playbar" hidden>
+          <span class="pb-name" id="pbName">基准降雨</span>
+          <span class="pb-time" id="pbTime">起报 11-15 08:00</span>
+          <button class="pb-btn is-gold" id="pbPlay"><svg style="width:11px;height:11px;display:inline-block;vertical-align:-1px"><use href="#i-play"/></svg> 播放</button>
+          <select class="sel" id="pbSpeed" aria-label="播放倍速">
+            <option value="1">1×</option><option value="2">2×</option><option value="4">4×</option>
+          </select>
+          <input id="pbRange" type="range" min="0" max="72" value="0" step="1" aria-label="预报时刻">
+          <span class="pb-now" id="pbNow">+0h</span>
+          <button class="pb-btn" id="pbLive">回到实时</button>
+        </div>
+      </section>
+
+      <!-- 右列 -->
+      <div class="col col-right">
+        <section class="panel" aria-labelledby="agentTitle">
+          <header class="panel-head">
+            <svg class="head-ico"><use href="#i-agent"/></svg>
+            <h2 id="agentTitle">智能体值班台</h2>
+            <div class="agent-head-state"><i class="dot"></i>在线 · 值班中</div>
+          </header>
+          <div class="panel-body agent-body">
+            <div class="agent-feed scroll" id="agentFeed" aria-live="polite"></div>
+            <form class="agent-input" id="askForm">
+              <div class="quick-row" id="quickRow"></div>
+              <div class="ask-row">
+                <input id="askInput" type="text" placeholder="询问雨情、断面风险或调度执行" aria-label="向智能体提问" autocomplete="off">
+                <button class="send" type="submit">发送</button>
+              </div>
+            </form>
+          </div>
+        </section>
+
+        <section class="panel" aria-labelledby="healthTitle">
+          <header class="panel-head">
+            <svg class="head-ico"><use href="#i-health"/></svg>
+            <h2 id="healthTitle">工程健康与准备</h2>
+            <div class="health-tabs" role="tablist" aria-label="工程健康与预报方案">
+              <button class="htab is-active" data-htab="health" role="tab" aria-selected="true">工程健康</button>
+              <button class="htab" data-htab="scenario" role="tab" aria-selected="false">预报方案<span class="htab-badge" id="scnBadge">3</span></button>
+            </div>
+          </header>
+          <div class="panel-body" id="healthBody"></div>
+        </section>
+      </div>
+    </main>
+  </div>
+</div>
+
+<!-- 共用弹窗 -->
+<dialog id="objDialog" class="dlg-wide" aria-labelledby="objTitle">
+  <div class="dlg-head">
+    <h3 id="objTitle">对象详情</h3>
+    <span class="dlg-sub" id="objSub"></span>
+    <div class="dlg-actions">
+      <button class="dlg-max" data-max aria-label="最大化" title="最大化"><svg style="width:15px;height:15px"><use href="#i-fullscreen"/></svg></button>
+      <button class="dlg-close" data-close aria-label="关闭"><svg style="width:15px;height:15px"><use href="#i-close"/></svg></button>
+    </div>
+  </div>
+  <div class="dlg-body" id="objBody"></div>
+</dialog>
+
+<dialog id="riskDialog" class="dlg-wide" aria-labelledby="riskTitle">
+  <div class="dlg-head">
+    <h3 id="riskTitle">重要断面风险</h3>
+    <span class="dlg-sub" id="riskSub">基准降雨 · 起报 11-15 08:00</span>
+    <div class="head-tools" style="display:flex;gap:5px">
+      <button class="btn btn-sm" data-risk-scn="base">基准</button>
+      <button class="btn btn-sm" data-risk-scn="p30">+30 mm</button>
+      <button class="btn btn-sm" data-risk-scn="p50">+50 mm</button>
+    </div>
+    <div class="dlg-actions">
+      <button class="dlg-max" data-max aria-label="最大化" title="最大化"><svg style="width:15px;height:15px"><use href="#i-fullscreen"/></svg></button>
+      <button class="dlg-close" data-close aria-label="关闭"><svg style="width:15px;height:15px"><use href="#i-close"/></svg></button>
+    </div>
+  </div>
+  <div class="dlg-body" id="riskBody"></div>
+  <div class="dlg-foot"><span>阈值由后台预警配置模块设置，大屏只读引用 · 配置版本 v2026-11-15</span></div>
+</dialog>
+
+<dialog id="genericDialog" class="dlg-mid" aria-labelledby="genericTitle">
+  <div class="dlg-head">
+    <h3 id="genericTitle">详情</h3>
+    <span class="dlg-sub" id="genericSub"></span>
+    <div class="dlg-actions">
+      <button class="dlg-max" data-max aria-label="最大化" title="最大化"><svg style="width:15px;height:15px"><use href="#i-fullscreen"/></svg></button>
+      <button class="dlg-close" data-close aria-label="关闭"><svg style="width:15px;height:15px"><use href="#i-close"/></svg></button>
+    </div>
+  </div>
+  <div class="dlg-body" id="genericBody"></div>
+  <div class="dlg-foot"><span id="genericFoot"></span><span class="spacer"></span><span>大屏为只读视图</span></div>
+</dialog>
+
+<dialog id="sceneDialog" class="dlg-mid" aria-labelledby="sceneTitle">
+  <div class="dlg-head">
+    <h3 id="sceneTitle">预演场景配置</h3>
+    <span class="dlg-sub" id="sceneSub">选择当前防汛态势，场景决定是否生成预报方案</span>
+    <div class="dlg-actions">
+      <button class="dlg-close" data-close aria-label="关闭"><svg style="width:15px;height:15px"><use href="#i-close"/></svg></button>
+    </div>
+  </div>
+  <div class="dlg-body" id="sceneBody"></div>
+  <div class="dlg-foot">
+    <span>预览配置仅影响本大屏的预报方案与推演入口</span>
+    <span class="spacer"></span>
+    <button class="btn btn-sm" data-close>取消</button>
+    <button class="btn btn-sm btn-gold" id="sceneApply">应用场景</button>
+  </div>
+</dialog>
+
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script src="js/geo-real.js"></script>
+<script src="js/waterways.js"></script>
+<script src="js/data.js"></script>
+<script src="js/charts.js"></script>
+<script src="js/map.js"></script>
+<script src="js/feature-pop.js"></script>
+<script src="js/media-pop.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
+

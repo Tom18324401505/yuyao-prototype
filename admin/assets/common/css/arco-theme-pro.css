@@ -1,0 +1,3016 @@
+/**
+ * Arco Design Pro 主题 tokens（色板由 assets/common/js/arco-theme.js 动态写入）
+ */
+:root {
+  --shell-menu-width: 220px;
+  --shell-logo-width: 220px;
+  --shell-navbar-height: 60px;
+  /* 与 body 一致；圆环中心中文等勿再单独开字体栈 */
+  --font-global: Inter, '-apple-system', BlinkMacSystemFont, 'PingFang SC',
+    'Hiragino Sans GB', 'noto sans', 'Microsoft YaHei', 'Helvetica Neue', Helvetica, Arial,
+    sans-serif;
+  --pro-theme-color: rgb(var(--primary-6));
+  --pro-theme-color-soft: rgba(var(--primary-6), 0.15);
+  --pro-theme-color-mid: rgba(var(--primary-6), 0.35);
+  --chart-1: rgb(var(--primary-6, var(--arcoblue-6)));
+  --chart-2: rgb(var(--primary-5, var(--arcoblue-5)));
+  --chart-3: rgb(var(--primary-4, var(--arcoblue-4)));
+  --chart-4: rgb(var(--primary-3, var(--arcoblue-3)));
+  --chart-5: rgb(var(--primary-2, var(--arcoblue-2)));
+  --chart-6: rgb(var(--primary-6, var(--arcoblue-6)));
+  --chart-7: rgb(var(--primary-5, var(--arcoblue-5)));
+  --chart-8: rgb(var(--primary-4, var(--arcoblue-4)));
+  --chart-9: rgb(var(--primary-3, var(--arcoblue-3)));
+  --chart-10: rgb(var(--primary-2, var(--arcoblue-2)));
+  /* arcoblue 由 arco-theme.js 写入；--chart-* 正式值由 chart-palette.js 覆盖 */
+  /* 对齐 Arco Pro 官方 Layout Sider / Card 层次 */
+  --pro-shadow-sider: 0 2px 5px 0 rgba(0, 0, 0, 0.08);
+  --pro-shadow-sider-dark: 0 2px 5px 0 rgba(255, 255, 255, 0.08);
+  --pro-card-border: var(--color-neutral-3, var(--color-border-2, #e5e6eb));
+  /* 区块标题分隔线：弱化、全站统一（卡片头 / 表单头 / Divider） */
+  --pro-divider: var(--color-border-1, #f2f3f5);
+  /* 全局滚动条：细窄、无箭头，随主题切换 */
+  --pro-scrollbar-size: 4px;
+  --pro-scrollbar-track: transparent;
+  --pro-scrollbar-thumb: rgba(0, 0, 0, 0.16);
+  --pro-scrollbar-thumb-hover: rgba(0, 0, 0, 0.28);
+  /* Input focus / secondary hover 软环（对照 WEB --wa-ctrl-ring） */
+  --pro-ctrl-ring: 3px;
+  /*
+   * 中性描边 / 浅底 / 文字阶（对照 WEB global --wa-color-border|fill|text）
+   * 黑/白透明度，不掺主色；经 body 桥到 --color-*，换主题色后浅底不发紫/蓝
+   * 页画布用 --pro-color-bg / --pro-content-bg；fill 仅控件/条浅铺
+   */
+  --pro-color-border-1: rgba(0, 0, 0, 0.06);
+  --pro-color-border-2: rgba(0, 0, 0, 0.1);
+  --pro-color-border-3: rgba(0, 0, 0, 0.16);
+  /* 页画布（对照 WEB --wa-color-bg）；与 fill 浅底分工：bg=整页底，fill=控件/条浅铺 */
+  --pro-color-bg: #f5f5f5;
+  --pro-content-bg: var(--pro-color-bg);
+  --pro-color-fill-1: rgba(0, 0, 0, 0.02);
+  --pro-color-fill-2: rgba(0, 0, 0, 0.04);
+  --pro-color-fill-3: rgba(0, 0, 0, 0.08);
+  --pro-color-text-1: #1a1a1a;
+  --pro-color-text-2: rgba(0, 0, 0, 0.65);
+  --pro-color-text-3: rgba(0, 0, 0, 0.45);
+  --pro-color-text-4: rgba(0, 0, 0, 0.25);
+  /*
+   * 控件密度：相对 Arco 默认整体高一级（只改本段即可调档）
+   * Arco 原版：24 / 28 / 32 / 36 → 本母版：28 / 32 / 36 / 40
+   * 默认未写 size 的表单/按钮 = medium = 36px
+   */
+  --pro-ctrl-h-mini: 28px;
+  --pro-ctrl-h-small: 32px;
+  --pro-ctrl-h-medium: 36px;
+  --pro-ctrl-h-large: 40px;
+  --pro-ctrl-fs-mini: 12px;
+  --pro-ctrl-fs-small: 14px;
+  --pro-ctrl-fs-medium: 14px;
+  --pro-ctrl-fs-large: 14px;
+  --pro-ctrl-px-mini: 12px;
+  --pro-ctrl-px-small: 15px;
+  --pro-ctrl-px-medium: 16px;
+  --pro-ctrl-px-large: 19px;
+  --pro-input-h: var(--pro-ctrl-h-medium);
+  --pro-input-radius: 4px;
+  /* Slider（对照 WEB wa-slider）：轨厚 / 拇指 */
+  --pro-slider-track: 4px;
+  --pro-slider-thumb: 16px;
+  --pro-slider-thumb-w: 24px;
+  --pro-slider-dot: 8px;
+  /* 圆角整体高一级：Arco small 2px → 4px；medium 4px → 6px */
+  --border-radius-small: 4px;
+  --border-radius-medium: 6px;
+  /* 指标主数字字体（KPI / 指标卡 / 圆环中心等） */
+  --font-metric: 'Plus Jakarta Sans', 'PingFang SC', 'Helvetica Neue', Arial, sans-serif;
+}
+
+/* Firefox */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--pro-scrollbar-thumb) var(--pro-scrollbar-track);
+}
+
+/* WebKit / Blink（Chrome、Edge、Safari） */
+*::-webkit-scrollbar {
+  width: var(--pro-scrollbar-size);
+  height: var(--pro-scrollbar-size);
+}
+
+*::-webkit-scrollbar-track {
+  background: var(--pro-scrollbar-track);
+}
+
+*::-webkit-scrollbar-thumb {
+  background-color: var(--pro-scrollbar-thumb);
+  border-radius: 999px;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background-color: var(--pro-scrollbar-thumb-hover);
+}
+
+*::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+/* 移除 Windows 经典滚动条上下箭头 */
+*::-webkit-scrollbar-button {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
+/* Arco 自定义滚动条（下拉 / 表格等）收窄 */
+.arco-scrollbar-track-direction-vertical {
+  width: 8px !important;
+}
+
+.arco-scrollbar-track-direction-horizontal {
+  height: 8px !important;
+}
+
+.arco-scrollbar-thumb-direction-vertical .arco-scrollbar-thumb-bar {
+  width: 4px !important;
+  margin: 0 2px !important;
+  border-radius: 4px !important;
+}
+
+.arco-scrollbar-thumb-direction-horizontal .arco-scrollbar-thumb-bar {
+  height: 4px !important;
+  margin: 2px 0 !important;
+  border-radius: 4px !important;
+}
+
+body {
+  margin: 0;
+  font-size: 14px;
+  font-family: var(--font-global);
+  background-color: var(--color-bg-1);
+  -webkit-font-smoothing: antialiased;
+  overflow-x: hidden;
+
+  /*
+   * 语义色阶（回灌 WEB global.css；须写 body：Arco 把 --success-* 指到 --green-*）
+   * 主色仍由 arco-theme.js 预设切换；此处只统一 Success / Warning / Danger
+   */
+  --success-1: 232, 246, 237;
+  --success-2: 208, 237, 219;
+  --success-3: 185, 227, 201;
+  --success-4: 138, 209, 164;
+  --success-5: 92, 191, 128;
+  --success-6: 22, 163, 74;
+  --success-7: 18, 130, 59;
+  --success-8: 14, 106, 48;
+  --success-9: 11, 82, 37;
+  --success-10: 8, 57, 26;
+
+  --warning-1: 254, 245, 231;
+  --warning-2: 253, 236, 206;
+  --warning-3: 252, 226, 182;
+  --warning-4: 250, 206, 133;
+  --warning-5: 248, 187, 84;
+  --warning-6: 245, 158, 11;
+  --warning-7: 196, 126, 9;
+  --warning-8: 159, 103, 7;
+  --warning-9: 122, 79, 6;
+  --warning-10: 86, 55, 4;
+
+  --danger-1: 253, 236, 236;
+  --danger-2: 252, 218, 218;
+  --danger-3: 250, 199, 199;
+  --danger-4: 247, 162, 162;
+  --danger-5: 244, 124, 124;
+  --danger-6: 239, 68, 68;
+  --danger-7: 191, 54, 54;
+  --danger-8: 155, 44, 44;
+  --danger-9: 120, 34, 34;
+  --danger-10: 84, 24, 24;
+
+  --green-1: var(--success-1);
+  --green-2: var(--success-2);
+  --green-3: var(--success-3);
+  --green-4: var(--success-4);
+  --green-5: var(--success-5);
+  --green-6: var(--success-6);
+  --green-7: var(--success-7);
+  --green-8: var(--success-8);
+  --green-9: var(--success-9);
+  --green-10: var(--success-10);
+
+  --orange-1: var(--warning-1);
+  --orange-2: var(--warning-2);
+  --orange-3: var(--warning-3);
+  --orange-4: var(--warning-4);
+  --orange-5: var(--warning-5);
+  --orange-6: var(--warning-6);
+  --orange-7: var(--warning-7);
+  --orange-8: var(--warning-8);
+  --orange-9: var(--warning-9);
+  --orange-10: var(--warning-10);
+
+  --red-1: var(--danger-1);
+  --red-2: var(--danger-2);
+  --red-3: var(--danger-3);
+  --red-4: var(--danger-4);
+  --red-5: var(--danger-5);
+  --red-6: var(--danger-6);
+  --red-7: var(--danger-7);
+  --red-8: var(--danger-8);
+  --red-9: var(--danger-9);
+  --red-10: var(--danger-10);
+
+  /* 中性阶 → Arco 控件桥（须盖 body；暗色见 body[arco-theme=dark]） */
+  --color-bg-1: var(--pro-color-bg);
+  --color-border-1: var(--pro-color-border-1);
+  --color-border-2: var(--pro-color-border-2);
+  --color-border-3: var(--pro-color-border-3);
+  --color-border-4: color-mix(in srgb, var(--pro-color-text-1) 18%, var(--pro-color-border-3));
+  --color-fill-1: var(--pro-color-fill-1);
+  --color-fill-2: var(--pro-color-fill-2);
+  --color-fill-3: var(--pro-color-fill-3);
+  --color-text-1: var(--pro-color-text-1);
+  --color-text-2: var(--pro-color-text-2);
+  --color-text-3: var(--pro-color-text-3);
+  --color-text-4: var(--pro-color-text-4);
+}
+
+/* 暗色：中性阶反相 + 语义浅阶 1–3 深面（对照 WEB global） */
+body[arco-theme='dark'] {
+  --pro-color-bg: #0d0d0d;
+  --pro-color-border-1: rgba(255, 255, 255, 0.06);
+  --pro-color-border-2: rgba(255, 255, 255, 0.1);
+  --pro-color-border-3: rgba(255, 255, 255, 0.18);
+  --pro-color-fill-1: rgba(255, 255, 255, 0.06);
+  --pro-color-fill-2: rgba(255, 255, 255, 0.1);
+  --pro-color-fill-3: rgba(255, 255, 255, 0.16);
+  --pro-color-text-1: rgba(255, 255, 255, 0.92);
+  --pro-color-text-2: rgba(255, 255, 255, 0.65);
+  --pro-color-text-3: rgba(255, 255, 255, 0.45);
+  --pro-color-text-4: rgba(255, 255, 255, 0.3);
+  --color-bg-1: var(--pro-color-bg);
+  --color-border-1: var(--pro-color-border-1);
+  --color-border-2: var(--pro-color-border-2);
+  --color-border-3: var(--pro-color-border-3);
+  --color-border-4: color-mix(in srgb, var(--pro-color-text-1) 18%, var(--pro-color-border-3));
+  --color-fill-1: var(--pro-color-fill-1);
+  --color-fill-2: var(--pro-color-fill-2);
+  --color-fill-3: var(--pro-color-fill-3);
+  --color-text-1: var(--pro-color-text-1);
+  --color-text-2: var(--pro-color-text-2);
+  --color-text-3: var(--pro-color-text-3);
+  --color-text-4: var(--pro-color-text-4);
+  --success-1: 14, 36, 24;
+  --success-2: 18, 48, 30;
+  --success-3: 24, 64, 40;
+  --warning-1: 40, 30, 12;
+  --warning-2: 52, 38, 14;
+  --warning-3: 70, 48, 16;
+  --danger-1: 40, 16, 16;
+  --danger-2: 54, 20, 20;
+  --danger-3: 72, 26, 26;
+}
+
+/* 选中高亮：跟当前主题主色（对照 WEB global ::selection） */
+::selection {
+  background: rgb(var(--primary-6));
+  color: #fff;
+}
+::-moz-selection {
+  background: rgb(var(--primary-6));
+  color: #fff;
+}
+
+#root {
+  min-height: 100vh;
+}
+
+/* 业务页卡片：对齐 Arco Pro general-card（无边框、bg-2 浮于 fill-2 画布） */
+.pro-content-wrapper .arco-card {
+  border-radius: 4px;
+  border: none;
+  background: var(--color-bg-2);
+  box-shadow: none !important;
+}
+
+.pro-content-wrapper .arco-card.arco-card-hoverable:hover {
+  box-shadow: none !important;
+}
+
+/* 卡片标题分隔线：弱化 + 闭合（与 form-basic-header / Arco Card Header 统一） */
+.pro-content-wrapper .arco-card-header {
+  border-bottom: 1px solid var(--pro-divider);
+}
+
+.pro-content-wrapper .arco-divider-horizontal {
+  border-bottom-color: var(--pro-divider);
+}
+
+.pro-content-wrapper .arco-divider-vertical {
+  border-left-color: var(--pro-divider);
+}
+
+/* 弹窗 / 抽屉头尾分隔线：与全局 --pro-divider 统一 */
+.arco-modal-header,
+.arco-drawer-header {
+  border-bottom: 1px solid var(--pro-divider);
+}
+
+.arco-modal-footer,
+.arco-drawer-footer {
+  border-top: 1px solid var(--pro-divider);
+}
+
+/* Logo mark（Shell + Login 共用） */
+.pro-logo-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 6px;
+  flex-shrink: 0;
+  background: linear-gradient(
+    135deg,
+    rgb(var(--primary-4)) 0%,
+    rgb(var(--primary-5)) 50%,
+    rgb(var(--primary-6)) 100%
+  );
+  box-shadow: 0 2px 8px var(--pro-theme-color-soft);
+  overflow: hidden;
+}
+
+.pro-logo-mark-icon.pro-fa-icon {
+  --fa-width: 1em;
+  --fa-family: var(--fa-family-classic, 'Font Awesome 7 Pro');
+  --fa-style: 900;
+  font-size: 15px;
+  width: 15px;
+  height: 15px;
+  color: #fff;
+}
+
+.pro-logo-mark-icon.pro-logo-flood-icon {
+  width: 20px;
+  height: 20px;
+  color: #fff;
+}
+
+/* 品牌色头像 / 标记（随主题色切换） */
+.pro-avatar-brand.arco-avatar {
+  background-color: var(--pro-theme-color) !important;
+}
+
+/* 主按钮：悬停/按下加深（Arco 默认 hover 用 primary-5 会变浅） */
+.arco-btn-primary.arco-btn-status-normal:hover,
+.arco-btn-primary.arco-btn-status-normal[type='button']:hover,
+.arco-btn-primary.arco-btn-status-normal[type='submit']:hover {
+  background-color: rgb(var(--primary-7));
+  border-color: transparent;
+}
+
+.arco-btn-primary.arco-btn-status-normal:active,
+.arco-btn-primary.arco-btn-status-normal[type='button']:active,
+.arco-btn-primary.arco-btn-status-normal[type='submit']:active {
+  background-color: rgb(var(--primary-8));
+  border-color: transparent;
+}
+
+/* 大号主按钮字重（对照 WEB global；不改高度/圆角） */
+.arco-btn-primary.arco-btn-size-large {
+  font-weight: 600;
+}
+
+/* 中性 secondary：白底描边 + 悬停浅填/软环（对照 WEB global；环用 --pro-ctrl-ring） */
+.arco-btn.arco-btn-secondary {
+  color: var(--color-text-1);
+  background-color: var(--color-bg-popup, #fff);
+  border: 1px solid var(--color-border-2);
+  transition:
+    border-color 0.15s ease,
+    background-color 0.15s ease,
+    box-shadow 0.15s ease;
+}
+
+.arco-btn.arco-btn-secondary:hover {
+  background-color: var(--color-fill-1);
+  border-color: var(--color-border-3);
+  box-shadow: 0 0 0 var(--pro-ctrl-ring) var(--color-fill-2);
+}
+
+.arco-btn.arco-btn-secondary:active {
+  background-color: var(--color-fill-2);
+  border-color: var(--color-border-3);
+  box-shadow: none;
+}
+
+.arco-btn.arco-btn-secondary.arco-btn-loading,
+.arco-btn.arco-btn-secondary.arco-btn-disabled {
+  background-color: var(--color-bg-popup, #fff);
+  border-color: var(--color-border-2);
+  box-shadow: none;
+}
+
+.arco-btn.arco-btn-secondary.arco-btn-disabled {
+  color: var(--color-text-4);
+  cursor: not-allowed;
+}
+
+body[arco-theme='dark'] .arco-btn.arco-btn-secondary,
+body.theme-dark .arco-btn.arco-btn-secondary {
+  background-color: var(--color-fill-1);
+  border-color: var(--color-border-2);
+}
+
+body[arco-theme='dark'] .arco-btn.arco-btn-secondary:hover,
+body.theme-dark .arco-btn.arco-btn-secondary:hover {
+  background-color: var(--color-fill-2);
+  border-color: var(--color-border-3);
+  box-shadow: 0 0 0 var(--pro-ctrl-ring) rgba(255, 255, 255, 0.06);
+}
+
+/* 气泡卡片标题 */
+.arco-popover-title {
+  font-size: 14px;
+}
+
+/* 警告提示：多行时图标 / 关闭按钮与首行文字对齐（Arco 默认垂直居中）
+ * 图标槽高度跟 Alert 自身字号走；禁止只改 .arco-alert-body 字号导致图标与正文脱节。
+ * 圆角 / 类型淡描边回灌自 WEB arco-controls（Admin 用 4px，不用 --wa-radius）。 */
+
+.arco-alert:not(.arco-alert-banner) {
+  border-radius: 4px;
+}
+
+.arco-alert-normal:not(.arco-alert-banner) {
+  border-color: var(--color-border-1);
+}
+
+.arco-alert-info:not(.arco-alert-banner) {
+  border-color: rgb(var(--primary-2));
+}
+
+.arco-alert-success:not(.arco-alert-banner) {
+  border-color: rgb(var(--success-2));
+}
+
+.arco-alert-warning:not(.arco-alert-banner) {
+  border-color: rgb(var(--warning-2));
+}
+
+.arco-alert-error:not(.arco-alert-banner) {
+  border-color: rgb(var(--danger-2));
+}
+
+/* 暗色：底/边跟语义主色提亮一档（勿用亮色阶 *-2） */
+body[arco-theme='dark'] .arco-alert-info:not(.arco-alert-banner) {
+  background-color: rgba(var(--primary-6), 0.28);
+  border-color: rgba(var(--primary-6), 0.55);
+}
+
+body[arco-theme='dark'] .arco-alert-success:not(.arco-alert-banner) {
+  background-color: rgba(var(--success-6), 0.28);
+  border-color: rgba(var(--success-6), 0.55);
+}
+
+body[arco-theme='dark'] .arco-alert-warning:not(.arco-alert-banner) {
+  background-color: rgba(var(--warning-6), 0.28);
+  border-color: rgba(var(--warning-6), 0.55);
+}
+
+body[arco-theme='dark'] .arco-alert-error:not(.arco-alert-banner) {
+  background-color: rgba(var(--danger-6), 0.28);
+  border-color: rgba(var(--danger-6), 0.55);
+}
+
+.arco-alert:not(.arco-alert-with-title) {
+  align-items: flex-start;
+}
+
+.arco-alert:not(.arco-alert-with-title) .arco-alert-body,
+.arco-alert:not(.arco-alert-with-title) .arco-alert-content {
+  font-size: inherit;
+  line-height: inherit;
+}
+
+.arco-alert:not(.arco-alert-with-title) .arco-alert-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  box-sizing: border-box;
+  height: calc(1em * 1.5715);
+  margin-top: 0;
+  line-height: 1;
+  font-size: inherit;
+}
+
+.arco-alert:not(.arco-alert-with-title) .arco-alert-icon .arco-icon,
+.arco-alert:not(.arco-alert-with-title) .arco-alert-icon .pro-fa-icon,
+.arco-alert:not(.arco-alert-with-title) .arco-alert-icon svg {
+  display: block;
+  box-sizing: border-box;
+  width: 1em;
+  height: 1em;
+  margin: 0;
+  font-size: 16px !important;
+  line-height: 1;
+  vertical-align: unset;
+}
+
+.arco-alert:not(.arco-alert-with-title) .arco-alert-close-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  height: calc(1em * 1.5715);
+  margin-top: 0;
+}
+
+/* 带标题：图标与标题行对齐 */
+.arco-alert-with-title .arco-alert-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  box-sizing: border-box;
+  height: calc(16px * 1.5);
+  margin-top: 0;
+  line-height: 1;
+}
+
+.arco-alert-with-title .arco-alert-icon .arco-icon,
+.arco-alert-with-title .arco-alert-icon .pro-fa-icon,
+.arco-alert-with-title .arco-alert-icon svg {
+  display: block;
+  box-sizing: border-box;
+  width: 1em;
+  height: 1em;
+  margin: 0;
+  font-size: 18px !important;
+  line-height: 1;
+  vertical-align: unset;
+}
+
+.arco-alert-with-title .arco-alert-close-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  height: calc(16px * 1.5);
+  margin-top: 0;
+  top: auto;
+}
+
+/* ── 居中统一：徽标 / 头像 / 纯图标按钮（覆盖 Arco 仅 translateX、图标缺 align-items 等） ── */
+
+/* 数字徽标：10px / 16px，grid 居中（含顶栏） */
+.arco-badge-number {
+  display: inline-grid !important;
+  place-items: center;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 5px;
+  overflow: hidden;
+  font-size: 10px;
+  line-height: 1;
+  font-weight: 500;
+}
+
+.arco-badge-number > span {
+  display: block;
+  line-height: 1;
+  /* 数字字形视觉重心略偏上，光学下移 0.5px（不用 transform，避免被 overflow 裁切观感） */
+  margin-top: 0.5px;
+}
+
+/* 状态点 + 文案 */
+.arco-badge-status-wrapper {
+  display: inline-flex;
+  align-items: center;
+  gap: 0;
+}
+
+.arco-badge-status-wrapper .arco-badge-status-dot {
+  flex-shrink: 0;
+}
+
+/* 头像文字/图标：双轴居中（Arco 默认仅 translateX(-50%)，FA 图标易偏） */
+.arco-avatar .arco-avatar-text {
+  inset: 0;
+  left: 0 !important;
+  top: 0 !important;
+  display: inline-flex !important;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  box-sizing: border-box;
+  transform: none !important;
+  transform-origin: center center;
+}
+
+.arco-avatar .arco-avatar-text .pro-fa-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
+}
+
+/* 纯图标 / 圆形按钮：内容居中，去掉「图标+文字」间距 */
+.arco-btn-only-icon,
+.arco-btn-shape-circle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.arco-btn-only-icon .arco-btn-icon,
+.arco-btn-shape-circle .arco-btn-icon {
+  display: inline-flex !important;
+  align-items: center;
+  justify-content: center;
+  margin: 0 !important;
+}
+
+.arco-btn-only-icon .pro-fa-icon,
+.arco-btn-shape-circle .pro-fa-icon {
+  margin: 0;
+}
+
+/* 描边按钮：半透明主色底；悬停/按下加深（覆盖 Arco 默认变浅的 primary-5） */
+.arco-btn-outline.arco-btn-status-normal,
+.arco-btn-outline.arco-btn-status-normal[type='button'],
+.arco-btn-outline.arco-btn-status-normal[type='submit'] {
+  color: rgb(var(--primary-6));
+  background-color: var(--pro-theme-color-soft);
+  border-color: rgb(var(--primary-6));
+}
+
+.arco-btn-outline.arco-btn-status-normal:hover,
+.arco-btn-outline.arco-btn-status-normal[type='button']:hover,
+.arco-btn-outline.arco-btn-status-normal[type='submit']:hover,
+.arco-btn-outline.arco-btn-status-normal:focus-visible,
+.arco-btn-outline.arco-btn-status-normal[type='button']:focus-visible,
+.arco-btn-outline.arco-btn-status-normal[type='submit']:focus-visible {
+  color: rgb(var(--primary-7));
+  background-color: var(--pro-theme-color-mid);
+  border-color: rgb(var(--primary-7));
+}
+
+.arco-btn-outline.arco-btn-status-normal:active,
+.arco-btn-outline.arco-btn-status-normal[type='button']:active,
+.arco-btn-outline.arco-btn-status-normal[type='submit']:active {
+  color: rgb(var(--primary-8));
+  background-color: color-mix(in srgb, var(--pro-theme-color) 45%, transparent);
+  border-color: rgb(var(--primary-8));
+}
+
+/* 描边按钮：成功 / 警告 / 错误 — 与主色描边同款半透明底 */
+.arco-btn-outline.arco-btn-status-success,
+.arco-btn-outline.arco-btn-status-success[type='button'],
+.arco-btn-outline.arco-btn-status-success[type='submit'] {
+  color: rgb(var(--success-6));
+  background-color: rgba(var(--success-6), 0.12);
+  border-color: rgb(var(--success-6));
+}
+
+.arco-btn-outline.arco-btn-status-success:hover,
+.arco-btn-outline.arco-btn-status-success[type='button']:hover,
+.arco-btn-outline.arco-btn-status-success[type='submit']:hover,
+.arco-btn-outline.arco-btn-status-success:focus-visible,
+.arco-btn-outline.arco-btn-status-success[type='button']:focus-visible,
+.arco-btn-outline.arco-btn-status-success[type='submit']:focus-visible {
+  color: rgb(var(--success-7));
+  background-color: rgba(var(--success-6), 0.35);
+  border-color: rgb(var(--success-7));
+}
+
+.arco-btn-outline.arco-btn-status-success:active,
+.arco-btn-outline.arco-btn-status-success[type='button']:active,
+.arco-btn-outline.arco-btn-status-success[type='submit']:active {
+  color: rgb(var(--success-8));
+  background-color: rgba(var(--success-6), 0.45);
+  border-color: rgb(var(--success-8));
+}
+
+.arco-btn-outline.arco-btn-status-warning,
+.arco-btn-outline.arco-btn-status-warning[type='button'],
+.arco-btn-outline.arco-btn-status-warning[type='submit'] {
+  color: rgb(var(--warning-6));
+  background-color: rgba(var(--warning-6), 0.12);
+  border-color: rgb(var(--warning-6));
+}
+
+.arco-btn-outline.arco-btn-status-warning:hover,
+.arco-btn-outline.arco-btn-status-warning[type='button']:hover,
+.arco-btn-outline.arco-btn-status-warning[type='submit']:hover,
+.arco-btn-outline.arco-btn-status-warning:focus-visible,
+.arco-btn-outline.arco-btn-status-warning[type='button']:focus-visible,
+.arco-btn-outline.arco-btn-status-warning[type='submit']:focus-visible {
+  color: rgb(var(--warning-7));
+  background-color: rgba(var(--warning-6), 0.35);
+  border-color: rgb(var(--warning-7));
+}
+
+.arco-btn-outline.arco-btn-status-warning:active,
+.arco-btn-outline.arco-btn-status-warning[type='button']:active,
+.arco-btn-outline.arco-btn-status-warning[type='submit']:active {
+  color: rgb(var(--warning-8));
+  background-color: rgba(var(--warning-6), 0.45);
+  border-color: rgb(var(--warning-8));
+}
+
+.arco-btn-outline.arco-btn-status-danger,
+.arco-btn-outline.arco-btn-status-danger[type='button'],
+.arco-btn-outline.arco-btn-status-danger[type='submit'] {
+  color: rgb(var(--danger-6));
+  background-color: rgba(var(--danger-6), 0.12);
+  border-color: rgb(var(--danger-6));
+}
+
+.arco-btn-outline.arco-btn-status-danger:hover,
+.arco-btn-outline.arco-btn-status-danger[type='button']:hover,
+.arco-btn-outline.arco-btn-status-danger[type='submit']:hover,
+.arco-btn-outline.arco-btn-status-danger:focus-visible,
+.arco-btn-outline.arco-btn-status-danger[type='button']:focus-visible,
+.arco-btn-outline.arco-btn-status-danger[type='submit']:focus-visible {
+  color: rgb(var(--danger-7));
+  background-color: rgba(var(--danger-6), 0.35);
+  border-color: rgb(var(--danger-7));
+}
+
+.arco-btn-outline.arco-btn-status-danger:active,
+.arco-btn-outline.arco-btn-status-danger[type='button']:active,
+.arco-btn-outline.arco-btn-status-danger[type='submit']:active {
+  color: rgb(var(--danger-8));
+  background-color: rgba(var(--danger-6), 0.45);
+  border-color: rgb(var(--danger-8));
+}
+
+/* 全局默认头像：品牌色底 + 实心人物剪影（居中见上方「居中统一」） */
+.pro-avatar-default.arco-avatar {
+  color: #fff;
+}
+
+.pro-avatar-default.arco-avatar .pro-fa-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.55em;
+  width: 1em;
+  height: 1em;
+  /* FA user 字形视觉重心略偏下，微调上移 */
+  transform: translateY(-5%);
+}
+
+.pro-navbar-user .pro-avatar-default.arco-avatar {
+  /* 与基础组件尺寸示例第 3 档（32px）一致 */
+  font-size: 16px !important;
+}
+
+.pro-navbar-user .pro-avatar-default.arco-avatar .pro-fa-icon {
+  font-size: 16px;
+  width: 16px;
+  height: 16px;
+}
+
+/* ── 暗色模式：对齐 Arco Pro 官方（react-pro.arco.design） ── */
+body[arco-theme='dark'],
+body.theme-dark {
+  --pro-scrollbar-thumb: rgba(255, 255, 255, 0.14);
+  --pro-scrollbar-thumb-hover: rgba(255, 255, 255, 0.26);
+  --pro-card-border: transparent;
+  /* 内容画布：与页面底色一致，卡片间隙不再偏亮 */
+  --pro-content-bg: var(--pro-color-bg, var(--color-bg-1));
+  /* 暗色装饰线：弱化分隔 / 表格 / 图表网格 */
+  --pro-line-muted: rgba(255, 255, 255, 0.06);
+  --pro-line-chart: rgba(255, 255, 255, 0.05);
+  --pro-divider: var(--pro-line-muted);
+  background-color: var(--color-bg-1);
+}
+
+/* 外壳：bg-1（上下布局 stage 等） */
+body[arco-theme='dark'] .pro-layout-root,
+body[arco-theme='dark'] .pro-layout,
+body[arco-theme='dark'] .pro-body,
+body[arco-theme='dark'] .pro-layout--top .pro-stage,
+body.theme-dark .pro-layout-root,
+body.theme-dark .pro-layout,
+body.theme-dark .pro-body,
+body.theme-dark .pro-layout--top .pro-stage {
+  background: var(--color-bg-1);
+}
+
+/* 左右布局：主栏统一内容画布色，顶栏透明时与内容区同色 */
+body[arco-theme='dark'] .pro-layout--side .pro-main,
+body.theme-dark .pro-layout--side .pro-main {
+  background: var(--pro-content-bg);
+}
+
+body[arco-theme='dark'] .pro-layout--side .pro-content,
+body.theme-dark .pro-layout--side .pro-content {
+  background: transparent;
+}
+
+/* 上下布局：内容画布 */
+body[arco-theme='dark'] .pro-layout--top .pro-content,
+body.theme-dark .pro-layout--top .pro-content {
+  background: var(--pro-content-bg);
+}
+
+/* 卡片：bg-2 无边框 */
+body[arco-theme='dark'] .pro-content-wrapper .arco-card,
+body[arco-theme='dark'] .pro-content-wrapper .arco-card.general-card,
+body.theme-dark .pro-content-wrapper .arco-card,
+body.theme-dark .pro-content-wrapper .arco-card.general-card {
+  border: none !important;
+  background: var(--color-bg-2);
+  box-shadow: none !important;
+}
+
+/* 上下布局：通栏顶栏统一 bg-2 + 底边框（弱化） */
+body[arco-theme='dark'] .pro-layout--top .pro-navbar--global,
+body.theme-dark .pro-layout--top .pro-navbar--global {
+  background: var(--color-bg-2) !important;
+  border-bottom: 1px solid var(--pro-line-muted) !important;
+}
+
+body[arco-theme='dark'] .pro-layout--top .pro-navbar-left,
+body.theme-dark .pro-layout--top .pro-navbar-left {
+  background: transparent !important;
+}
+
+/* 左右布局：顶栏默认透明；滚动后沿用亮色毛玻璃（layout.css） */
+body[arco-theme='dark'] .pro-layout--side .pro-navbar--embedded.is-scrolled,
+body.theme-dark .pro-layout--side .pro-navbar--embedded.is-scrolled {
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.24);
+}
+
+/* 侧栏：bg-2 无边框 */
+body[arco-theme='dark'] .pro-layout--side .pro-sider,
+body[arco-theme='dark'] .pro-sider-brand,
+body.theme-dark .pro-layout--side .pro-sider,
+body.theme-dark .pro-sider-brand {
+  border: none;
+  box-shadow: none !important;
+  background: var(--color-bg-2) !important;
+}
+
+body[arco-theme='dark'] .pro-layout--side .pro-sider,
+body.theme-dark .pro-layout--side .pro-sider {
+  border-right: none;
+}
+
+/* 面包屑 / 页标题 */
+body[arco-theme='dark'] .pro-breadcrumb,
+body.theme-dark .pro-breadcrumb {
+  color: var(--color-text-2);
+}
+
+body[arco-theme='dark'] .pro-breadcrumb .arco-breadcrumb-item,
+body.theme-dark .pro-breadcrumb .arco-breadcrumb-item {
+  color: var(--color-text-3);
+}
+
+body[arco-theme='dark'] .pro-breadcrumb .arco-breadcrumb-item a,
+body.theme-dark .pro-breadcrumb .arco-breadcrumb-item a {
+  color: var(--color-text-2);
+}
+
+body[arco-theme='dark'] .pro-page-title,
+body.theme-dark .pro-page-title {
+  color: var(--color-text-1);
+}
+
+/* 亮色：仅表体行线调淡（表头底线由 pages-common 单独加粗，勿在此压 th） */
+.pro-content-wrapper .arco-table-td,
+.pro-content-wrapper .arco-table .arco-table-tr .arco-table-td {
+  border-color: var(--color-neutral-2, #f2f3f5) !important;
+}
+
+/* 表格：弱化行线 / 列线 */
+body[arco-theme='dark'] .pro-content-wrapper .arco-table-container,
+body.theme-dark .pro-content-wrapper .arco-table-container {
+  border: none;
+  background: transparent;
+}
+
+body[arco-theme='dark'] .pro-content-wrapper .arco-table,
+body.theme-dark .pro-content-wrapper .arco-table {
+  background: transparent;
+}
+
+body[arco-theme='dark'] .pro-content-wrapper .arco-table-td,
+body[arco-theme='dark'] .pro-content-wrapper .arco-table .arco-table-tr .arco-table-td,
+body.theme-dark .pro-content-wrapper .arco-table-td,
+body.theme-dark .pro-content-wrapper .arco-table .arco-table-tr .arco-table-td {
+  border-color: var(--pro-line-muted) !important;
+}
+
+/* 分隔线（概览竖线 / 区块横线等） */
+body[arco-theme='dark'] .pro-content-wrapper .arco-divider,
+body.theme-dark .pro-content-wrapper .arco-divider {
+  border-color: var(--pro-line-muted) !important;
+}
+
+/* Tabs 底部分割线 */
+body[arco-theme='dark'] .pro-content-wrapper .arco-tabs-nav::before,
+body.theme-dark .pro-content-wrapper .arco-tabs-nav::before {
+  background-color: var(--pro-line-muted) !important;
+}
+
+/* 图表网格 / 十字线；轴刻度色同步暗色（含柱线组合右侧 HTML 叠层） */
+body[arco-theme='dark'] .shadcn-chart-host,
+body.theme-dark .shadcn-chart-host {
+  --vis-axis-grid-color: var(--pro-line-chart);
+  --vis-axis-tick-label-color: var(--vis-dark-axis-tick-label-color, var(--color-text-3));
+  --vis-axis-label-color: var(--vis-dark-axis-label-color, var(--color-text-2));
+  --vis-crosshair-line-stroke-color: var(--pro-line-chart);
+  --vis-crosshair-line-stroke-opacity: 0.45;
+}
+
+/* 仅网格/辅助线；勿覆盖 K 线影线等业务色 stroke */
+body[arco-theme='dark'] .shadcn-chart-host svg line:not(.shadcn-candlestick-wick):not(.shadcn-percent-track-domain),
+body.theme-dark .shadcn-chart-host svg line:not(.shadcn-candlestick-wick):not(.shadcn-percent-track-domain) {
+  stroke: var(--pro-line-chart) !important;
+  stroke-opacity: 0.35;
+}
+
+body[arco-theme='dark'] .shadcn-chart-host [class*='grid'] line,
+body.theme-dark .shadcn-chart-host [class*='grid'] line,
+body[arco-theme='dark'] .shadcn-chart-host line[class*='grid'],
+body.theme-dark .shadcn-chart-host line[class*='grid'] {
+  stroke-opacity: 0.3;
+}
+
+/* 列表页工具栏 */
+body[arco-theme='dark'] .pro-toolbar,
+body.theme-dark .pro-toolbar {
+  border: none;
+}
+
+/* 工作台等列表分隔 */
+body[arco-theme='dark'] .announcement-list li,
+body[arco-theme='dark'] .docs-list li,
+body.theme-dark .announcement-list li,
+body.theme-dark .docs-list li {
+  border-color: transparent;
+}
+
+body[arco-theme='dark'] .list-card-item,
+body.theme-dark .list-card-item {
+  border-top-color: transparent;
+}
+
+/* 文字按钮 / 链接：悬停仅变色，不加背景块 */
+.arco-link:hover,
+.arco-link:active {
+  background-color: transparent !important;
+}
+
+.arco-link:hover {
+  color: rgb(var(--link-5));
+}
+
+.arco-link:active {
+  color: rgb(var(--link-7));
+}
+
+.arco-link-status-success:hover {
+  color: rgb(var(--success-5));
+}
+
+.arco-link-status-success:active {
+  color: rgb(var(--success-7));
+}
+
+.arco-link-status-warning:hover {
+  color: rgb(var(--warning-5));
+}
+
+.arco-link-status-warning:active {
+  color: rgb(var(--warning-7));
+}
+
+.arco-link-status-danger:hover {
+  color: rgb(var(--danger-5));
+}
+
+.arco-link-status-danger:active {
+  color: rgb(var(--danger-7));
+}
+
+.arco-btn-text:hover,
+.arco-btn-text[type='button']:hover,
+.arco-btn-text[type='submit']:hover,
+.arco-btn-text:active,
+.arco-btn-text[type='button']:active,
+.arco-btn-text[type='submit']:active {
+  background-color: transparent !important;
+  border-color: transparent;
+}
+
+.arco-btn-text:hover,
+.arco-btn-text[type='button']:hover,
+.arco-btn-text[type='submit']:hover {
+  color: rgb(var(--primary-5));
+}
+
+.arco-btn-text:active,
+.arco-btn-text[type='button']:active,
+.arco-btn-text[type='submit']:active {
+  color: rgb(var(--primary-7));
+}
+
+.arco-btn-text.arco-btn-status-warning:hover {
+  color: rgb(var(--warning-5));
+  background-color: transparent !important;
+}
+
+.arco-btn-text.arco-btn-status-warning:active {
+  color: rgb(var(--warning-7));
+  background-color: transparent !important;
+}
+
+.arco-btn-text.arco-btn-status-danger:hover {
+  color: rgb(var(--danger-5));
+  background-color: transparent !important;
+}
+
+.arco-btn-text.arco-btn-status-danger:active {
+  color: rgb(var(--danger-7));
+  background-color: transparent !important;
+}
+
+.arco-btn-text.arco-btn-status-success:hover {
+  color: rgb(var(--success-5));
+  background-color: transparent !important;
+}
+
+.arco-btn-text.arco-btn-status-success:active {
+  color: rgb(var(--success-7));
+  background-color: transparent !important;
+}
+
+/* ── 全局复选框 / 单选框 ──
+ * 16px、1px 描边、柔和边框色；单选内圆点居中；去掉悬停灰底光晕
+ */
+.arco-checkbox-icon {
+  width: 16px;
+  height: 16px;
+  border-radius: 2px !important;
+  border-width: 1px !important;
+  border-color: var(--color-neutral-4, #c9cdd4) !important;
+}
+
+.arco-checkbox-icon-hover::before {
+  border-radius: 2px !important;
+  background-color: transparent !important;
+}
+
+.arco-checkbox:hover .arco-checkbox-icon-hover::before,
+.arco-checkbox:not(.arco-checkbox-disabled):not(.arco-checkbox-checked):hover .arco-checkbox-icon-hover::before,
+.arco-checkbox > input[type='checkbox']:focus + .arco-checkbox-icon-hover::before {
+  background-color: transparent !important;
+}
+
+.arco-checkbox:hover .arco-checkbox-icon {
+  border-color: var(--color-neutral-6, #86909c) !important;
+}
+
+.arco-checkbox-checked .arco-checkbox-icon,
+.arco-checkbox-indeterminate .arco-checkbox-icon {
+  border-radius: 2px !important;
+  border-color: rgb(var(--primary-6)) !important;
+}
+
+/*
+ * Checkbox 勾：CSS ::before 画细 FA 勾（与选中 class 同帧，无 DOM 换图标抖动）。
+ * JS 只摘 SVG；Arco 弹性 transform 过渡关掉。对照 WEB arco-controls.css。
+ */
+.arco-checkbox .arco-checkbox-icon,
+.arco-checkbox:hover .arco-checkbox-icon,
+.arco-checkbox-checked .arco-checkbox-icon,
+.arco-checkbox-checked:hover .arco-checkbox-icon,
+.arco-checkbox-indeterminate .arco-checkbox-icon {
+  display: inline-flex !important;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  transform: none !important;
+  transition: border-color 0.1s ease !important;
+}
+
+.arco-checkbox-icon svg,
+.arco-checkbox-icon .arco-checkbox-icon-check {
+  position: absolute !important;
+  width: 0 !important;
+  height: 0 !important;
+  margin: 0 !important;
+  opacity: 0 !important;
+  overflow: hidden !important;
+  pointer-events: none !important;
+  transform: none !important;
+  transition: none !important;
+}
+
+.arco-checkbox-checked:not(.arco-checkbox-indeterminate) .arco-checkbox-icon::before {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  display: block;
+  color: #fff;
+  font-family: 'Font Awesome 7 Sharp', 'Font Awesome 7 Pro';
+  font-weight: 300;
+  font-style: normal;
+  font-size: 10px;
+  line-height: 1;
+  transform: translate(-50%, -50%);
+  transition: none !important;
+  content: '\f00c';
+  -webkit-font-smoothing: antialiased;
+}
+
+/* 半选：关掉 Arco ::after 白条，改用 FA minus（与勾同系） */
+.arco-checkbox-indeterminate .arco-checkbox-icon::after {
+  display: none !important;
+  content: none !important;
+  transform: none !important;
+}
+
+.arco-checkbox-indeterminate .arco-checkbox-icon::before {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  display: block;
+  color: #fff;
+  font-family: 'Font Awesome 7 Sharp', 'Font Awesome 7 Pro';
+  font-weight: 300;
+  font-style: normal;
+  font-size: 10px;
+  line-height: 1;
+  transform: translate(-50%, -50%);
+  transition: none !important;
+  content: '\f068';
+  -webkit-font-smoothing: antialiased;
+}
+
+.arco-radio-icon {
+  width: 16px;
+  height: 16px;
+  line-height: 16px;
+  border-width: 1px !important;
+  border-color: var(--color-neutral-4, #c9cdd4) !important;
+}
+
+.arco-radio-icon::after {
+  top: 50%;
+  left: 50%;
+  width: 14px;
+  height: 14px;
+  transform: translate(-50%, -50%) scale(1);
+}
+
+.arco-radio-checked .arco-radio-icon::after {
+  background-color: var(--color-white);
+  transform: translate(-50%, -50%) scale(0.4);
+}
+
+.arco-radio:hover .arco-radio-icon {
+  border-color: var(--color-neutral-6, #86909c) !important;
+}
+
+.arco-radio-checked .arco-radio-icon,
+.arco-radio-checked:hover .arco-radio-icon {
+  border-color: rgb(var(--primary-6)) !important;
+}
+
+.arco-radio-icon-hover::before,
+.arco-radio:hover .arco-radio-icon-hover::before,
+.arco-radio:not(.arco-radio-disabled):not(.arco-radio-checked):hover .arco-radio-icon-hover::before,
+.arco-radio > input[type='radio']:focus + .arco-radio-icon-hover::before {
+  background-color: transparent !important;
+}
+
+/* 按钮单选：保留 Arco 轨道结构与半透明选中；轨道对齐输入框浅底描边 */
+.arco-radio-group-button {
+  background-color: var(--color-fill-1) !important;
+  border: 1px solid var(--color-border-2) !important;
+}
+
+.arco-radio-button.arco-radio-checked {
+  color: rgb(var(--primary-6)) !important;
+  background-color: rgba(var(--primary-6), 0.12) !important;
+}
+
+.arco-radio-button.arco-radio-checked:hover {
+  color: rgb(var(--primary-6)) !important;
+  background-color: rgba(var(--primary-6), 0.18) !important;
+}
+
+.arco-radio-button.arco-radio-disabled.arco-radio-checked {
+  color: rgb(var(--primary-3)) !important;
+  background-color: rgba(var(--primary-6), 0.08) !important;
+}
+
+body[arco-theme='dark'] .arco-radio-group-button {
+  background-color: var(--color-fill-1, #2a2a2b) !important;
+  border-color: var(--color-neutral-3, #484849) !important;
+}
+
+body[arco-theme='dark'] .arco-radio-button.arco-radio-checked {
+  color: rgb(var(--primary-5)) !important;
+  background-color: rgba(var(--primary-6), 0.2) !important;
+}
+
+body[arco-theme='dark'] .arco-radio-button.arco-radio-checked:hover {
+  color: rgb(var(--primary-5)) !important;
+  background-color: rgba(var(--primary-6), 0.28) !important;
+}
+
+/* ── 控件密度阶梯（相对 Arco 高一级；默认 medium = 36px / 圆角 4px）── */
+.arco-btn-size-mini {
+  height: var(--pro-ctrl-h-mini);
+  padding: 0 var(--pro-ctrl-px-mini);
+  font-size: var(--pro-ctrl-fs-mini);
+  border-radius: var(--pro-input-radius);
+}
+
+.arco-btn-size-small {
+  height: var(--pro-ctrl-h-small);
+  padding: 0 var(--pro-ctrl-px-small);
+  font-size: var(--pro-ctrl-fs-small);
+  border-radius: var(--pro-input-radius);
+}
+
+.arco-btn-size-medium {
+  height: var(--pro-ctrl-h-medium);
+  padding: 0 var(--pro-ctrl-px-medium);
+  font-size: var(--pro-ctrl-fs-medium);
+  border-radius: var(--pro-input-radius);
+}
+
+.arco-btn-size-large {
+  height: var(--pro-ctrl-h-large);
+  padding: 0 var(--pro-ctrl-px-large);
+  font-size: var(--pro-ctrl-fs-large);
+  border-radius: var(--pro-input-radius);
+}
+
+.arco-btn-size-mini.arco-btn-only-icon,
+.arco-btn-size-mini.arco-btn-shape-circle {
+  width: var(--pro-ctrl-h-mini);
+  height: var(--pro-ctrl-h-mini);
+  padding: 0;
+}
+
+.arco-btn-size-small.arco-btn-only-icon,
+.arco-btn-size-small.arco-btn-shape-circle {
+  width: var(--pro-ctrl-h-small);
+  height: var(--pro-ctrl-h-small);
+  padding: 0;
+}
+
+.arco-btn-size-medium.arco-btn-only-icon,
+.arco-btn-size-medium.arco-btn-shape-circle {
+  width: var(--pro-ctrl-h-medium);
+  height: var(--pro-ctrl-h-medium);
+  padding: 0;
+}
+
+.arco-btn-size-large.arco-btn-only-icon,
+.arco-btn-size-large.arco-btn-shape-circle {
+  width: var(--pro-ctrl-h-large);
+  height: var(--pro-ctrl-h-large);
+  padding: 0;
+}
+
+.arco-form-item-label-col {
+  line-height: var(--pro-input-h);
+}
+
+.arco-form-item-wrapper-col,
+.arco-form-item-content {
+  min-height: var(--pro-input-h);
+}
+
+.arco-input-wrapper,
+.arco-input-tag,
+.arco-input-number,
+.arco-mention,
+.arco-auto-complete,
+.arco-input-outer,
+.arco-select-view-single,
+.arco-select-view-multiple,
+.arco-cascader-view,
+.arco-tree-select-view,
+.arco-picker.arco-picker-size-mini,
+.arco-picker.arco-picker-size-small,
+.arco-picker.arco-picker-size-medium,
+.arco-picker.arco-picker-size-large,
+.arco-color-picker {
+  box-sizing: border-box;
+  min-height: var(--pro-input-h);
+  border-radius: var(--pro-input-radius) !important;
+}
+
+.arco-input-wrapper,
+.arco-input-number,
+.arco-mention,
+.arco-auto-complete,
+.arco-input-outer,
+.arco-select-view-single,
+.arco-cascader-view,
+.arco-tree-select-view,
+.arco-picker.arco-picker-size-mini,
+.arco-picker.arco-picker-size-small,
+.arco-picker.arco-picker-size-medium,
+.arco-picker.arco-picker-size-large,
+.arco-color-picker {
+  display: inline-flex;
+  align-items: center;
+  height: var(--pro-input-h);
+}
+
+.arco-input-wrapper,
+.arco-input-number,
+.arco-mention,
+.arco-auto-complete,
+.arco-select-view-single,
+.arco-cascader-view,
+.arco-tree-select-view,
+.arco-picker.arco-picker-size-mini,
+.arco-picker.arco-picker-size-small,
+.arco-picker.arco-picker-size-medium,
+.arco-picker.arco-picker-size-large {
+  padding: 0 12px !important;
+}
+
+.arco-input-tag,
+.arco-select-view-multiple {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 12px !important;
+}
+
+.arco-input-outer {
+  padding: 0 !important;
+}
+
+.arco-input-outer > .arco-input-wrapper {
+  height: 100%;
+  min-height: 0;
+}
+
+.arco-input-wrapper .arco-input,
+.arco-input-wrapper .arco-input.arco-input-size-medium,
+.arco-input-number .arco-input,
+.arco-mention .arco-input,
+.arco-auto-complete .arco-input {
+  box-sizing: border-box;
+  height: 100%;
+  padding-top: 0 !important;
+  padding-bottom: 0 !important;
+  font-size: var(--pro-ctrl-fs-medium);
+  line-height: 1.4;
+}
+
+.arco-select-view-single .arco-select-view-value,
+.arco-select-view-single .arco-select-view-input,
+.arco-cascader-view .arco-cascader-view-value,
+.arco-tree-select-view .arco-tree-select-view-value,
+.arco-picker-start-time,
+.arco-picker-end-time {
+  line-height: calc(var(--pro-input-h) - 2px);
+}
+
+/* ── 输入 / 选择控件描边与浅底（回灌 WEB arco-controls）── */
+.arco-input-wrapper,
+.arco-textarea-wrapper,
+.arco-input-tag,
+.arco-select-view-single,
+.arco-select-view-multiple,
+.arco-cascader-view,
+.arco-tree-select-view,
+.arco-picker.arco-picker-size-mini,
+.arco-picker.arco-picker-size-small,
+.arco-picker.arco-picker-size-medium,
+.arco-picker.arco-picker-size-large,
+.arco-input-number,
+.arco-mention,
+.arco-auto-complete,
+.arco-color-picker {
+  border: 1px solid var(--color-border-2) !important;
+  background-color: var(--color-fill-1) !important;
+  box-shadow: none;
+  transition:
+    border-color 0.15s ease,
+    background-color 0.15s ease,
+    box-shadow 0.15s ease;
+}
+
+.arco-input-wrapper:hover:not(.arco-input-disabled):not(.arco-input-focus):not(:focus-within),
+.arco-textarea-wrapper:hover:not(.arco-textarea-disabled):not(.arco-textarea-focus):not(:focus-within),
+.arco-input-tag:hover:not(.arco-input-tag-disabled):not(.arco-input-tag-focus),
+.arco-select-view-single:hover:not(.arco-select-view-disabled):not(.arco-select-view-focus),
+.arco-select-view-multiple:hover:not(.arco-select-view-disabled):not(.arco-select-view-focus),
+.arco-cascader-view:hover:not(.arco-cascader-view-disabled):not(.arco-cascader-view-focus),
+.arco-tree-select-view:hover:not(.arco-tree-select-view-disabled):not(.arco-tree-select-view-focus),
+.arco-picker.arco-picker-size-mini:hover:not(.arco-picker-disabled):not(.arco-picker-focused),
+.arco-picker.arco-picker-size-small:hover:not(.arco-picker-disabled):not(.arco-picker-focused),
+.arco-picker.arco-picker-size-medium:hover:not(.arco-picker-disabled):not(.arco-picker-focused),
+.arco-picker.arco-picker-size-large:hover:not(.arco-picker-disabled):not(.arco-picker-focused),
+.arco-color-picker:hover:not(.arco-color-picker-disabled) {
+  border-color: var(--color-border-3) !important;
+  background-color: var(--color-bg-2) !important;
+}
+
+.arco-input-wrapper.arco-input-focus,
+.arco-input-wrapper:focus-within,
+.arco-textarea-wrapper.arco-textarea-focus,
+.arco-textarea-wrapper:focus-within,
+.arco-input-tag.arco-input-tag-focus,
+.arco-select-view-single.arco-select-view-focus,
+.arco-select-view-multiple.arco-select-view-focus,
+.arco-cascader-view.arco-cascader-view-focus,
+.arco-tree-select-view.arco-tree-select-view-focus,
+.arco-picker.arco-picker-focused,
+.arco-input-number:focus-within,
+.arco-mention:focus-within,
+.arco-auto-complete:focus-within {
+  border-color: rgb(var(--primary-6)) !important;
+  background-color: var(--color-bg-2) !important;
+  box-shadow: 0 0 0 var(--pro-ctrl-ring) rgba(var(--primary-6), 0.18) !important;
+}
+
+/* Date / Time Picker：触发器默认铺满容器 */
+.arco-picker {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+/* ── 弹出层底（仅面板/下拉本体；勿给 .arco-trigger-popup 上色）── */
+.arco-picker-container,
+.arco-picker-range-container,
+.arco-select-dropdown,
+.arco-cascader-popup,
+.arco-cascader-panel,
+.arco-tree-select-popup,
+.arco-color-picker-panel {
+  background-color: var(--color-bg-popup) !important;
+  border-radius: 4px !important;
+}
+
+.arco-select-dropdown,
+.arco-tree-select-popup {
+  padding: 5px 0 !important;
+}
+
+/* ── ColorPicker 触发器（对照 WEB：同高输入框 + 更大更软色板）── */
+.arco-color-picker,
+.arco-color-picker.arco-color-picker-size-mini,
+.arco-color-picker.arco-color-picker-size-small,
+.arco-color-picker.arco-color-picker-size-medium,
+.arco-color-picker.arco-color-picker-size-large {
+  display: inline-flex;
+  align-items: center;
+  width: fit-content;
+  max-width: 100%;
+  height: var(--pro-input-h) !important;
+  min-height: var(--pro-input-h);
+  padding: 5px !important;
+  gap: 8px;
+  vertical-align: middle;
+  box-sizing: border-box;
+  align-self: flex-start;
+  background-color: var(--color-fill-1) !important;
+  border: 1px solid var(--color-border-2) !important;
+  border-radius: var(--pro-input-radius) !important;
+  box-shadow: none;
+  transition:
+    border-color 0.15s ease,
+    background-color 0.15s ease,
+    box-shadow 0.15s ease;
+}
+
+.arco-color-picker:hover:not(.arco-color-picker-disabled) {
+  border-color: var(--color-border-3) !important;
+  background-color: var(--color-bg-2) !important;
+  cursor: pointer;
+}
+
+.arco-color-picker:focus-within:not(.arco-color-picker-disabled),
+.arco-color-picker:active:not(.arco-color-picker-disabled) {
+  border-color: rgb(var(--primary-6)) !important;
+  background-color: var(--color-bg-2) !important;
+  box-shadow: 0 0 0 var(--pro-ctrl-ring) rgba(var(--primary-6), 0.18) !important;
+}
+
+.arco-color-picker .arco-color-picker-preview,
+.arco-color-picker-size-mini .arco-color-picker-preview,
+.arco-color-picker-size-small .arco-color-picker-preview,
+.arco-color-picker-size-medium .arco-color-picker-preview,
+.arco-color-picker-size-large .arco-color-picker-preview {
+  box-sizing: border-box;
+  width: 26px !important;
+  height: 26px !important;
+  flex-shrink: 0;
+  border: none !important;
+  border-radius: 6px;
+  box-shadow: none;
+}
+
+.arco-color-picker .arco-color-picker-value,
+.arco-color-picker-size-medium .arco-color-picker-value,
+.arco-color-picker-size-large .arco-color-picker-value {
+  margin-left: 0 !important;
+  color: var(--color-text-1);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.4;
+}
+
+.arco-color-picker:has(.arco-color-picker-value) {
+  padding: 5px 12px 5px 5px !important;
+  min-width: 7.5rem;
+}
+
+.arco-color-picker.arco-color-picker-disabled {
+  background-color: var(--color-fill-2) !important;
+  border-color: var(--color-border-2) !important;
+  cursor: not-allowed;
+  box-shadow: none !important;
+  opacity: 0.72;
+}
+
+.arco-color-picker.arco-color-picker-disabled .arco-color-picker-value {
+  color: var(--color-text-4);
+}
+
+.arco-color-picker-panel {
+  border-radius: var(--pro-input-radius) !important;
+  overflow: hidden;
+}
+
+/* ── 验证码 OTP（对照 WEB arco-verification-code / wa-input-otp）──
+ * 方格边长跟 --pro-input-h；圆角跟输入；光环不被裁切 */
+.arco-verification-code {
+  width: max-content;
+  max-width: 100%;
+  justify-content: flex-start;
+  align-items: center;
+  column-gap: 8px;
+  overflow: visible;
+}
+
+.arco-verification-code .arco-input-wrapper {
+  box-sizing: border-box;
+  width: var(--pro-input-h);
+  height: var(--pro-input-h);
+  min-height: var(--pro-input-h);
+  flex: 0 0 var(--pro-input-h);
+  padding: 0 !important;
+  border-radius: var(--pro-input-radius) !important;
+}
+
+.arco-verification-code .arco-input {
+  box-sizing: border-box;
+  width: var(--pro-input-h);
+  height: var(--pro-input-h);
+  padding: 0 !important;
+  line-height: var(--pro-input-h);
+  text-align: center;
+  font-size: 14px;
+}
+
+/* ── Slider（对照 WEB wa-slider：白底拇指 + 细轨；全局生效）── */
+.arco-slider {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+.arco-slider:not(.arco-slider-vertical) .arco-slider-track {
+  height: var(--pro-slider-thumb);
+  margin-left: calc(var(--pro-slider-thumb-w) / 2);
+  margin-right: calc(var(--pro-slider-thumb-w) / 2);
+}
+
+.arco-slider .arco-slider-track::before {
+  height: var(--pro-slider-track);
+  border-radius: 999px;
+  background-color: var(--color-fill-3);
+}
+
+.arco-slider:not(.arco-slider-vertical) .arco-slider-track::before {
+  left: calc(var(--pro-slider-thumb-w) / -2);
+  width: calc(100% + var(--pro-slider-thumb-w));
+}
+
+.arco-slider .arco-slider-bar {
+  height: var(--pro-slider-track);
+  border-radius: 999px;
+  background-color: rgb(var(--primary-6));
+}
+
+.arco-slider:not(.arco-slider-vertical) .arco-slider-bar:not([style*='width: 0']) {
+  box-shadow:
+    calc(var(--pro-slider-thumb-w) / -2) 0 0 rgb(var(--primary-6)),
+    calc(var(--pro-slider-thumb-w) / 2) 0 0 rgb(var(--primary-6));
+}
+
+.arco-slider:not(.arco-slider-vertical) .arco-slider-btn {
+  top: 50%;
+  width: var(--pro-slider-thumb-w);
+  height: var(--pro-slider-thumb);
+  transform: translate(-50%, -50%);
+}
+
+.arco-slider .arco-slider-btn::after {
+  top: 0;
+  left: 0;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  border: none;
+  border-radius: 999px;
+  background: #fff;
+  box-shadow:
+    0 0 0 1px rgba(0, 0, 0, 0.1),
+    0 4px 6px -1px rgba(0, 0, 0, 0.1),
+    0 2px 4px -2px rgba(0, 0, 0, 0.1);
+  transition: box-shadow 0.15s ease;
+}
+
+.arco-slider .arco-slider-btn:hover::after,
+.arco-slider .arco-slider-btn.arco-slider-btn-active::after {
+  box-shadow:
+    0 0 0 1px rgba(0, 0, 0, 0.1),
+    0 0 0 4px rgba(var(--primary-6), 0.22),
+    0 4px 6px -1px rgba(0, 0, 0, 0.1),
+    0 2px 4px -2px rgba(0, 0, 0, 0.1);
+  transform: none;
+}
+
+.arco-slider .arco-slider-ticks .arco-slider-tick {
+  width: 1px;
+  height: 6px;
+  margin-top: -2px;
+  background: var(--color-fill-3);
+}
+
+.arco-slider .arco-slider-ticks .arco-slider-tick-active {
+  background: rgb(var(--primary-6));
+}
+
+.arco-slider .arco-slider-marks {
+  top: calc(var(--pro-slider-thumb) + 6px);
+}
+
+.arco-slider .arco-slider-marks .arco-slider-mark {
+  color: var(--color-text-3);
+  font-size: 12px;
+  line-height: 18px;
+  white-space: nowrap;
+}
+
+.arco-slider .arco-slider-marks .arco-slider-mark:first-child {
+  transform: translateX(calc(var(--pro-slider-dot) / -2));
+  text-align: left;
+}
+
+.arco-slider .arco-slider-marks .arco-slider-mark:last-child {
+  transform: translateX(calc(-100% + var(--pro-slider-dot) / 2));
+  text-align: right;
+}
+
+.arco-slider.arco-slider-with-marks {
+  padding: 2px 0 0;
+  margin-bottom: 22px;
+}
+
+.arco-slider .arco-slider-input {
+  margin-left: 12px;
+}
+
+.arco-slider .arco-slider-input > .arco-input-number {
+  width: 64px;
+  height: var(--pro-ctrl-h-small);
+}
+
+.arco-slider.arco-slider-vertical {
+  width: auto;
+  max-width: none;
+  min-width: var(--pro-slider-thumb);
+  padding: 0;
+  margin: 0;
+}
+
+.arco-slider.arco-slider-vertical .arco-slider-track.arco-slider-track-vertical {
+  width: var(--pro-slider-thumb);
+  max-width: var(--pro-slider-thumb);
+  height: calc(100% - var(--pro-slider-thumb-w));
+  min-height: 0;
+  margin-top: calc(var(--pro-slider-thumb-w) / 2);
+  margin-bottom: calc(var(--pro-slider-thumb-w) / 2);
+  margin-left: 0;
+  margin-right: 0;
+}
+
+.arco-slider.arco-slider-vertical .arco-slider-track.arco-slider-track-vertical::before {
+  top: calc(var(--pro-slider-thumb-w) / -2);
+  left: 50%;
+  width: var(--pro-slider-track);
+  height: calc(100% + var(--pro-slider-thumb-w));
+  transform: translateX(-50%);
+}
+
+.arco-slider.arco-slider-vertical .arco-slider-track-vertical .arco-slider-bar {
+  top: unset;
+  left: 50%;
+  width: var(--pro-slider-track);
+  height: unset;
+  transform: translateX(-50%);
+}
+
+.arco-slider.arco-slider-vertical
+  .arco-slider-track-vertical
+  .arco-slider-bar:not([style*='height: 0']) {
+  box-shadow:
+    0 calc(var(--pro-slider-thumb-w) / -2) 0 rgb(var(--primary-6)),
+    0 calc(var(--pro-slider-thumb-w) / 2) 0 rgb(var(--primary-6));
+}
+
+.arco-slider.arco-slider-vertical .arco-slider-btn {
+  left: 50%;
+  width: var(--pro-slider-thumb);
+  height: var(--pro-slider-thumb-w);
+  transform: translate(-50%, 50%);
+}
+
+.arco-slider.arco-slider-vertical .arco-slider-ticks .arco-slider-tick {
+  width: 6px;
+  height: 1px;
+}
+
+.arco-slider .arco-slider-track-disabled .arco-slider-btn::after {
+  box-shadow: 0 0 0 1px var(--color-fill-3);
+  background: var(--color-bg-2);
+}
+
+body[arco-theme='dark'] .arco-slider .arco-slider-btn::after,
+body.theme-dark .arco-slider .arco-slider-btn::after {
+  background: var(--color-bg-2, #232324);
+  box-shadow:
+    0 0 0 1px rgba(255, 255, 255, 0.14),
+    0 4px 6px -1px rgba(0, 0, 0, 0.35),
+    0 2px 4px -2px rgba(0, 0, 0, 0.3);
+}
+
+/* ── DatePicker 面板专属（字号 / 翻月 / 后缀 / 时间列；回灌 WEB）── */
+.arco-picker-container,
+.arco-picker-range-container {
+  font-size: 12px;
+  background-color: var(--color-bg-popup) !important;
+}
+
+.arco-picker-panel-wrapper,
+.arco-panel-date,
+.arco-panel-date-inner,
+.arco-picker-header,
+.arco-picker-body,
+.arco-picker-week-list {
+  background-color: transparent !important;
+}
+
+.arco-picker-header,
+.arco-picker-header-label,
+.arco-picker-header-title,
+.arco-picker-header-icon,
+.arco-picker-week-list-item,
+.arco-picker-cell,
+.arco-picker-date-value,
+.arco-picker-footer,
+.arco-picker-shortcuts {
+  font-size: 12px;
+}
+
+.arco-timepicker-container,
+.arco-panel-date-timepicker-title,
+.arco-timepicker-cell,
+.arco-timepicker-cell-inner,
+.arco-timepicker-footer-btn-wrapper {
+  font-size: 12px;
+}
+
+.arco-panel-date .arco-picker-header,
+.arco-panel-date-timepicker-title {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  height: 40px;
+  min-height: 40px;
+  padding: 0 16px;
+  line-height: 40px;
+}
+
+.arco-panel-date-timepicker-title {
+  justify-content: center;
+}
+
+.arco-picker-range-container .arco-panel-date-view-tabs {
+  min-height: 40px;
+}
+
+.arco-picker-range-container .arco-panel-date-view-tab-pane {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 40px;
+  padding: 0 10px;
+  font-size: 12px;
+  line-height: 40px;
+  border-right: none;
+}
+
+.arco-picker-range-container .arco-panel-date-footer {
+  border-right: none;
+}
+
+.arco-picker-range-container .arco-panel-date-view-tab-pane .arco-icon,
+.arco-picker-range-container .arco-panel-date-view-tab-pane .pro-fa-icon {
+  width: 12px;
+  height: 12px;
+  font-size: 12px;
+}
+
+.arco-picker-range-container .arco-panel-date-view-tab-pane-text {
+  margin-left: 4px;
+  font-size: 12px;
+}
+
+.arco-picker-header-icon {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  line-height: 1 !important;
+  background-color: transparent !important;
+  border: 1px solid var(--color-border-2) !important;
+  border-radius: 4px !important;
+}
+
+.arco-picker-header-icon .pro-fa-icon,
+.arco-picker-header-icon .arco-icon {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  width: 12px;
+  height: 12px;
+  font-size: 12px;
+  line-height: 1 !important;
+  margin: 0 !important;
+}
+
+.arco-picker-header-icon .pro-fa-icon::before {
+  line-height: 1 !important;
+}
+
+.arco-picker-header-icon svg.arco-icon[data-fa-patched='1'],
+.arco-picker-suffix-icon svg.arco-icon[data-fa-patched='1'],
+.arco-picker-clear-icon svg.arco-icon[data-fa-patched='1'],
+.arco-calendar-header-icon svg.arco-icon[data-fa-patched='1'] {
+  display: none !important;
+}
+
+.arco-calendar-header-icon {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  line-height: 1 !important;
+}
+
+.arco-calendar-header-icon .pro-fa-icon,
+.arco-calendar-header-icon .arco-icon {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  width: 12px;
+  height: 12px;
+  font-size: 12px;
+  line-height: 1 !important;
+  margin: 0 !important;
+}
+
+.arco-picker-header-icon:not(.arco-picker-header-icon-hidden):hover {
+  background-color: transparent !important;
+  border-color: var(--color-border-3) !important;
+  color: var(--color-text-1);
+}
+
+.arco-picker-header-icon-hidden {
+  border-color: transparent !important;
+  background-color: transparent !important;
+  pointer-events: none;
+}
+
+/* 日期选择：固定 suffix 尺寸，悬停切换清除/日历图标时不抖动 */
+.arco-picker-suffix {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  min-width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+}
+
+.arco-picker .arco-picker-clear-icon {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  z-index: 1;
+  margin: 0;
+  transform: translate(-50%, -50%);
+}
+
+.arco-picker:not(.arco-picker-disabled):hover .arco-picker-clear-icon {
+  display: inline-flex !important;
+  align-items: center;
+  justify-content: center;
+}
+
+.arco-picker-clear-icon .pro-fa-icon {
+  position: relative;
+  z-index: 1;
+  font-size: 10px;
+}
+
+.arco-picker-clear-icon.arco-icon-hover::before {
+  z-index: 0;
+  width: 18px;
+  height: 18px;
+}
+
+.arco-picker-suffix > .arco-picker-suffix-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.arco-picker:not(.arco-picker-disabled):hover .arco-picker-suffix .arco-picker-clear-icon + span,
+.arco-picker:not(.arco-picker-disabled):hover .arco-picker-suffix .arco-picker-clear-icon + .arco-picker-suffix-icon {
+  display: none !important;
+}
+
+/* InputNumber 步进：去掉灰底，悬停只加深箭头色 */
+.arco-input-number-step-button,
+.arco-input-number-step-button:hover,
+.arco-input-number-step-button:active,
+.arco-input-number-step-button:not(.arco-input-number-step-button-disabled):hover,
+.arco-input-number-step-button:disabled,
+.arco-input-number-step-button:disabled:hover,
+.arco-input-number-step-button:disabled:active {
+  background-color: transparent !important;
+  border-color: transparent !important;
+}
+
+.arco-input-number-step-button:not(.arco-input-number-step-button-disabled):hover {
+  color: var(--color-text-1);
+}
+
+/* 时间列：始终可滚并预留槽位；默认隐藏滑块，悬停再显示，避免抖动 */
+.arco-timepicker-column,
+.arco-timepicker-column:hover {
+  overflow-x: hidden;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+}
+
+.arco-timepicker-column:hover {
+  scrollbar-color: var(--pro-scrollbar-thumb) transparent;
+}
+
+.arco-timepicker-column::-webkit-scrollbar-thumb {
+  background-color: transparent;
+}
+
+.arco-timepicker-column:hover::-webkit-scrollbar-thumb {
+  background-color: var(--pro-scrollbar-thumb);
+}
+
+.arco-timepicker-column::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.arco-timepicker-column ul::after,
+.arco-panel-date-timepicker .arco-timepicker ul::after {
+  height: 0;
+}
+
+/* 带前后缀的输入：整体描边与浅底统一 */
+.arco-input-outer {
+  display: inline-flex;
+  width: 100%;
+  border: 1px solid var(--color-border-2) !important;
+  border-radius: var(--border-radius-small, 2px);
+  background-color: var(--color-fill-1) !important;
+  overflow: hidden;
+  box-sizing: border-box;
+  box-shadow: none;
+  transition:
+    border-color 0.15s ease,
+    background-color 0.15s ease,
+    box-shadow 0.15s ease;
+}
+
+.arco-input-outer > .arco-input-wrapper,
+.arco-input-outer > .arco-input-wrapper:hover,
+.arco-input-outer > .arco-input-wrapper:focus-within,
+.arco-input-outer > .arco-input-wrapper.arco-input-focus {
+  flex: 1;
+  min-width: 0;
+  border: none !important;
+  background-color: transparent !important;
+  box-shadow: none !important;
+}
+
+.arco-input-outer:hover:not(:focus-within) {
+  border-color: var(--color-border-3) !important;
+  background-color: var(--color-bg-2) !important;
+}
+
+.arco-input-outer:focus-within {
+  border-color: rgb(var(--primary-6)) !important;
+  background-color: var(--color-bg-2) !important;
+  box-shadow: 0 0 0 var(--pro-ctrl-ring) rgba(var(--primary-6), 0.18) !important;
+}
+
+.arco-input-append,
+.arco-input-prepend {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  box-sizing: border-box;
+  padding: 0 12px !important;
+  background-color: transparent !important;
+  color: var(--color-text-2) !important;
+  white-space: nowrap;
+}
+
+.arco-input-append {
+  border: none !important;
+  border-left: 1px solid var(--color-border-2) !important;
+}
+
+.arco-input-prepend {
+  border: none !important;
+  border-right: 1px solid var(--color-border-2) !important;
+}
+
+.arco-input-outer:hover:not(:focus-within) .arco-input-append {
+  border-left-color: var(--color-border-3) !important;
+}
+
+.arco-input-outer:hover:not(:focus-within) .arco-input-prepend {
+  border-right-color: var(--color-border-3) !important;
+}
+
+.arco-input-outer:focus-within .arco-input-append {
+  border-left-color: rgb(var(--primary-6)) !important;
+}
+
+.arco-input-outer:focus-within .arco-input-prepend {
+  border-right-color: rgb(var(--primary-6)) !important;
+}
+
+/* ── 错误反馈：淡红底 + 红描边；获焦恢复选中态（提示视觉隐藏、保留占位）── */
+.arco-input-wrapper.arco-input-error:not(:focus-within):not(.arco-input-focus):not(.arco-input-wrapper-focus),
+.arco-textarea-wrapper.arco-textarea-error:not(:focus-within):not(.arco-textarea-focus),
+.arco-input-tag.arco-input-tag-error:not(:focus-within):not(.arco-input-tag-focus),
+.arco-select-view-single.arco-select-view-error:not(.arco-select-view-focus),
+.arco-select-view-multiple.arco-select-view-error:not(.arco-select-view-focus),
+.arco-cascader-view.arco-cascader-view-error:not(.arco-cascader-view-focus),
+.arco-tree-select-view.arco-tree-select-view-error:not(.arco-tree-select-view-focus),
+.arco-picker.arco-picker-error:not(.arco-picker-focused),
+.arco-form-item-status-error .arco-input-wrapper:not(.arco-input-disabled):not(:focus-within):not(.arco-input-focus):not(.arco-input-wrapper-focus),
+.arco-form-item-status-error .arco-textarea-wrapper:not(.arco-textarea-disabled):not(:focus-within):not(.arco-textarea-focus),
+.arco-form-item-status-error .arco-input-tag:not(.arco-input-tag-disabled):not(:focus-within):not(.arco-input-tag-focus),
+.arco-form-item-status-error .arco-select-view-single:not(.arco-select-view-focus),
+.arco-form-item-status-error .arco-select-view-multiple:not(.arco-select-view-focus),
+.arco-form-item-status-error .arco-cascader-view:not(.arco-cascader-view-focus),
+.arco-form-item-status-error .arco-tree-select-view:not(.arco-tree-select-view-focus),
+.arco-form-item-status-error .arco-picker:not(.arco-picker-focused),
+.arco-form-item-status-error .arco-input-outer:not(:focus-within) {
+  border-color: rgb(var(--danger-6)) !important;
+  background-color: rgba(var(--danger-6), 0.04) !important;
+}
+
+.arco-input-wrapper.arco-input-error:not(:focus-within):not(.arco-input-focus):not(.arco-input-wrapper-focus):hover,
+.arco-textarea-wrapper.arco-textarea-error:not(:focus-within):not(.arco-textarea-focus):hover,
+.arco-input-tag.arco-input-tag-error:not(:focus-within):not(.arco-input-tag-focus):hover,
+.arco-select-view-single.arco-select-view-error:not(.arco-select-view-focus):hover,
+.arco-select-view-multiple.arco-select-view-error:not(.arco-select-view-focus):hover,
+.arco-cascader-view.arco-cascader-view-error:not(.arco-cascader-view-focus):hover,
+.arco-picker.arco-picker-error:not(.arco-picker-focused):hover,
+.arco-form-item-status-error .arco-input-wrapper:not(.arco-input-disabled):not(:focus-within):not(.arco-input-focus):not(.arco-input-wrapper-focus):hover,
+.arco-form-item-status-error .arco-textarea-wrapper:not(.arco-textarea-disabled):not(:focus-within):not(.arco-textarea-focus):hover,
+.arco-form-item-status-error .arco-select-view-single:not(.arco-select-view-focus):hover,
+.arco-form-item-status-error .arco-select-view-multiple:not(.arco-select-view-focus):hover,
+.arco-form-item-status-error .arco-cascader-view:not(.arco-cascader-view-focus):hover,
+.arco-form-item-status-error .arco-picker:not(.arco-picker-focused):hover,
+.arco-form-item-status-error .arco-input-outer:not(:focus-within):hover {
+  border-color: rgb(var(--danger-5)) !important;
+  background-color: rgba(var(--danger-6), 0.06) !important;
+}
+
+/* 获焦：强制恢复正常焦点态（含 error 类仍在时） */
+.arco-input-wrapper.arco-input-error.arco-input-focus,
+.arco-input-wrapper.arco-input-error.arco-input-wrapper-focus,
+.arco-input-wrapper.arco-input-error:focus-within,
+.arco-textarea-wrapper.arco-textarea-error.arco-textarea-focus,
+.arco-textarea-wrapper.arco-textarea-error:focus-within,
+.arco-input-tag.arco-input-tag-error.arco-input-tag-focus,
+.arco-input-tag.arco-input-tag-error:focus-within,
+.arco-select-view-single.arco-select-view-error.arco-select-view-focus,
+.arco-select-view-multiple.arco-select-view-error.arco-select-view-focus,
+.arco-cascader-view.arco-cascader-view-error.arco-cascader-view-focus,
+.arco-picker.arco-picker-error.arco-picker-focused,
+.arco-form-item-status-error .arco-input-wrapper:not(.arco-input-disabled):focus-within,
+.arco-form-item-status-error .arco-input-wrapper:not(.arco-input-disabled).arco-input-focus,
+.arco-form-item-status-error .arco-input-wrapper:not(.arco-input-disabled).arco-input-wrapper-focus,
+.arco-form-item-status-error .arco-textarea-wrapper:not(.arco-textarea-disabled):focus-within,
+.arco-form-item-status-error .arco-select-view-single.arco-select-view-focus,
+.arco-form-item-status-error .arco-select-view-multiple.arco-select-view-focus,
+.arco-form-item-status-error .arco-picker.arco-picker-focused,
+.arco-form-item-status-error .arco-input-outer:focus-within {
+  border-color: rgb(var(--primary-6)) !important;
+  background-color: var(--color-bg-2) !important;
+  background-image: none !important;
+  box-shadow: 0 0 0 var(--pro-ctrl-ring) rgba(var(--primary-6), 0.18) !important;
+}
+
+/* 获焦时视觉隐藏提示，但保留占位，避免表单跳动 */
+.arco-form-item-status-error:focus-within .arco-form-item-message,
+.arco-form-item-status-error:focus-within .arco-form-item-message-help {
+  visibility: hidden;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.arco-form-item-status-error .arco-input-outer > .arco-input-wrapper {
+  border: none !important;
+  background-color: transparent !important;
+  box-shadow: none !important;
+}
+
+.arco-form-item-status-error .arco-form-item-message,
+.arco-form-item-status-error .arco-form-item-message-help {
+  color: rgb(var(--danger-6));
+}
+
+body[arco-theme='dark'] .arco-input-wrapper.arco-input-error:not(:focus-within):not(.arco-input-focus):not(.arco-input-wrapper-focus),
+body[arco-theme='dark'] .arco-textarea-wrapper.arco-textarea-error:not(:focus-within):not(.arco-textarea-focus),
+body[arco-theme='dark'] .arco-input-tag.arco-input-tag-error:not(:focus-within):not(.arco-input-tag-focus),
+body[arco-theme='dark'] .arco-select-view-single.arco-select-view-error:not(.arco-select-view-focus),
+body[arco-theme='dark'] .arco-select-view-multiple.arco-select-view-error:not(.arco-select-view-focus),
+body[arco-theme='dark'] .arco-cascader-view.arco-cascader-view-error:not(.arco-cascader-view-focus),
+body[arco-theme='dark'] .arco-picker.arco-picker-error:not(.arco-picker-focused),
+body[arco-theme='dark'] .arco-form-item-status-error .arco-input-wrapper:not(.arco-input-disabled):not(:focus-within):not(.arco-input-focus):not(.arco-input-wrapper-focus),
+body[arco-theme='dark'] .arco-form-item-status-error .arco-textarea-wrapper:not(.arco-textarea-disabled):not(:focus-within):not(.arco-textarea-focus),
+body[arco-theme='dark'] .arco-form-item-status-error .arco-select-view-single:not(.arco-select-view-focus),
+body[arco-theme='dark'] .arco-form-item-status-error .arco-select-view-multiple:not(.arco-select-view-focus),
+body[arco-theme='dark'] .arco-form-item-status-error .arco-cascader-view:not(.arco-cascader-view-focus),
+body[arco-theme='dark'] .arco-form-item-status-error .arco-picker:not(.arco-picker-focused),
+body[arco-theme='dark'] .arco-form-item-status-error .arco-input-outer:not(:focus-within),
+body.theme-dark .arco-input-wrapper.arco-input-error:not(:focus-within):not(.arco-input-focus):not(.arco-input-wrapper-focus),
+body.theme-dark .arco-form-item-status-error .arco-input-wrapper:not(.arco-input-disabled):not(:focus-within):not(.arco-input-focus):not(.arco-input-wrapper-focus),
+body.theme-dark .arco-form-item-status-error .arco-select-view-single:not(.arco-select-view-focus),
+body.theme-dark .arco-form-item-status-error .arco-input-outer:not(:focus-within) {
+  border-color: rgb(var(--danger-6)) !important;
+  background-color: rgba(var(--danger-6), 0.08) !important;
+}
+
+body[arco-theme='dark'] .arco-input-wrapper.arco-input-error:not(:focus-within):not(.arco-input-focus):not(.arco-input-wrapper-focus):hover,
+body[arco-theme='dark'] .arco-form-item-status-error .arco-input-wrapper:not(:focus-within):not(.arco-input-focus):not(.arco-input-wrapper-focus):hover,
+body[arco-theme='dark'] .arco-form-item-status-error .arco-select-view-single:not(.arco-select-view-focus):hover,
+body[arco-theme='dark'] .arco-form-item-status-error .arco-input-outer:not(:focus-within):hover,
+body.theme-dark .arco-input-wrapper.arco-input-error:not(:focus-within):not(.arco-input-focus):not(.arco-input-wrapper-focus):hover,
+body.theme-dark .arco-form-item-status-error .arco-input-wrapper:not(:focus-within):not(.arco-input-focus):not(.arco-input-wrapper-focus):hover {
+  border-color: rgb(var(--danger-5)) !important;
+  background-color: rgba(var(--danger-6), 0.12) !important;
+}
+
+body[arco-theme='dark'] .arco-input-wrapper.arco-input-error.arco-input-focus,
+body[arco-theme='dark'] .arco-input-wrapper.arco-input-error.arco-input-wrapper-focus,
+body[arco-theme='dark'] .arco-input-wrapper.arco-input-error:focus-within,
+body[arco-theme='dark'] .arco-form-item-status-error .arco-input-wrapper:not(.arco-input-disabled):focus-within,
+body[arco-theme='dark'] .arco-form-item-status-error .arco-input-wrapper:not(.arco-input-disabled).arco-input-focus,
+body[arco-theme='dark'] .arco-form-item-status-error .arco-input-wrapper:not(.arco-input-disabled).arco-input-wrapper-focus,
+body[arco-theme='dark'] .arco-form-item-status-error .arco-select-view-single.arco-select-view-focus,
+body[arco-theme='dark'] .arco-form-item-status-error .arco-input-outer:focus-within,
+body.theme-dark .arco-input-wrapper.arco-input-error:focus-within,
+body.theme-dark .arco-form-item-status-error .arco-input-wrapper:not(.arco-input-disabled):focus-within {
+  border-color: rgb(var(--primary-6)) !important;
+  background-color: var(--color-bg-2, #232324) !important;
+  background-image: none !important;
+  box-shadow: 0 0 0 var(--pro-ctrl-ring) rgba(var(--primary-6), 0.22) !important;
+}
+
+/* ── 成功反馈：绿描边；帮助文案成功色（回灌 WEB）── */
+.arco-form-item-status-success .arco-input-wrapper:not(.arco-input-disabled),
+.arco-form-item-status-success .arco-textarea-wrapper:not(.arco-textarea-disabled),
+.arco-form-item-status-success .arco-input-tag:not(.arco-input-tag-disabled),
+.arco-form-item-status-success .arco-input-outer {
+  border-color: rgb(var(--success-6)) !important;
+}
+
+.arco-form-item-status-success .arco-input-wrapper:not(.arco-input-disabled):hover,
+.arco-form-item-status-success .arco-textarea-wrapper:not(.arco-textarea-disabled):hover,
+.arco-form-item-status-success .arco-input-outer:hover {
+  border-color: rgb(var(--success-5)) !important;
+}
+
+.arco-form-item-status-success .arco-input-wrapper:not(.arco-input-disabled):focus-within,
+.arco-form-item-status-success .arco-input-wrapper:not(.arco-input-disabled).arco-input-focus,
+.arco-form-item-status-success .arco-textarea-wrapper:not(.arco-textarea-disabled):focus-within,
+.arco-form-item-status-success .arco-input-outer:focus-within {
+  border-color: rgb(var(--success-6)) !important;
+  box-shadow: 0 0 0 var(--pro-ctrl-ring) rgba(var(--success-6), 0.18) !important;
+}
+
+.arco-form-item-status-success .arco-form-item-message,
+.arco-form-item-status-success .arco-form-item-message-help {
+  color: rgb(var(--success-6));
+}
+
+.arco-form-item-status-success .arco-input-outer > .arco-input-wrapper {
+  border: none !important;
+  background-color: transparent !important;
+  box-shadow: none !important;
+}
+
+/* ── Divider：线色对齐边框 token ── */
+.arco-divider-horizontal {
+  border-bottom-color: var(--pro-divider, var(--color-border-1));
+}
+
+.arco-divider-vertical {
+  border-left-color: var(--pro-divider, var(--color-border-1));
+}
+
+/* ── Tag：无预设/自定义色时灰边无底（含 small / closable / loading / checkable 未选中）── */
+.arco-tag:not(.arco-tag-red):not(.arco-tag-orangered):not(.arco-tag-orange):not(.arco-tag-gold):not(.arco-tag-lime):not(.arco-tag-green):not(.arco-tag-cyan):not(.arco-tag-arcoblue):not(.arco-tag-purple):not(.arco-tag-pinkpurple):not(.arco-tag-magenta):not(.arco-tag-gray):not(.arco-tag-custom-color) {
+  background-color: transparent;
+  border-color: var(--color-border-2);
+  color: var(--color-text-2);
+}
+
+.arco-tag.arco-tag-checkable.arco-tag-checked:not(.arco-tag-red):not(.arco-tag-orangered):not(.arco-tag-orange):not(.arco-tag-gold):not(.arco-tag-lime):not(.arco-tag-green):not(.arco-tag-cyan):not(.arco-tag-arcoblue):not(.arco-tag-purple):not(.arco-tag-pinkpurple):not(.arco-tag-magenta):not(.arco-tag-gray):not(.arco-tag-custom-color) {
+  background-color: rgb(var(--primary-6));
+  border-color: rgb(var(--primary-6));
+  color: var(--color-white, #fff);
+}
+
+.arco-tag.arco-tag-checkable.arco-tag-checked:not(.arco-tag-red):not(.arco-tag-orangered):not(.arco-tag-orange):not(.arco-tag-gold):not(.arco-tag-lime):not(.arco-tag-green):not(.arco-tag-cyan):not(.arco-tag-arcoblue):not(.arco-tag-purple):not(.arco-tag-pinkpurple):not(.arco-tag-magenta):not(.arco-tag-gray):not(.arco-tag-custom-color):hover {
+  background-color: rgb(var(--primary-5));
+  border-color: rgb(var(--primary-5));
+  color: var(--color-white, #fff);
+}
+
+.arco-tag .arco-tag-icon,
+.arco-tag .arco-tag-icon .pro-fa-icon,
+.arco-tag .arco-tag-loading-icon {
+  color: inherit;
+}
+
+/* ── 全局分页（回灌 WEB 交互；圆角保持 4px）──
+ * 页码加边框与圆角；悬停中性浅底；激活用主色浅底；跳页输入框描边、去灰底
+ */
+.arco-pagination-item {
+  border: 1px solid var(--color-border-2) !important;
+  border-radius: var(--pro-input-radius) !important;
+  background-color: transparent !important;
+  box-shadow: none !important;
+  height: var(--pro-ctrl-h-small);
+  line-height: calc(var(--pro-ctrl-h-small) - 2px);
+}
+
+.arco-pagination-item:hover {
+  color: var(--color-text-1) !important;
+  background-color: var(--color-fill-1) !important;
+  border-color: var(--color-border-3) !important;
+  box-shadow: none !important;
+}
+
+.arco-pagination-item-previous:not(.arco-pagination-item-disabled):hover,
+.arco-pagination-item-next:not(.arco-pagination-item-disabled):hover,
+.arco-pagination-simple .arco-pagination-item-previous:not(.arco-pagination-item-disabled):hover,
+.arco-pagination-simple .arco-pagination-item-next:not(.arco-pagination-item-disabled):hover {
+  color: var(--color-text-1) !important;
+  background-color: var(--color-fill-1) !important;
+  border-color: var(--color-border-3) !important;
+  box-shadow: none !important;
+}
+
+.arco-pagination-item-active,
+.arco-pagination-item-active:hover {
+  color: rgb(var(--primary-6));
+  background-color: var(--pro-theme-color-soft) !important;
+  border-color: rgb(var(--primary-6)) !important;
+}
+
+.arco-pagination-item-disabled,
+.arco-pagination-item-disabled:hover {
+  color: var(--color-text-4);
+  background-color: transparent !important;
+  border-color: var(--color-border-2) !important;
+  cursor: not-allowed;
+}
+
+.arco-pagination-total {
+  display: inline-flex;
+  align-items: center;
+  height: var(--pro-ctrl-h-small);
+  line-height: 1;
+}
+
+.arco-pagination-jumper .arco-pagination-jumper-input.arco-input-wrapper,
+.arco-pagination-jumper .arco-pagination-jumper-input .arco-input-wrapper {
+  background-color: transparent !important;
+  border: 1px solid var(--color-border-2) !important;
+  border-radius: var(--pro-input-radius) !important;
+  height: var(--pro-ctrl-h-small) !important;
+  min-height: var(--pro-ctrl-h-small) !important;
+}
+
+.arco-pagination-jumper .arco-pagination-jumper-input.arco-input-wrapper:hover,
+.arco-pagination-jumper .arco-pagination-jumper-input .arco-input-wrapper:hover {
+  background-color: transparent !important;
+  border-color: var(--color-border-3) !important;
+}
+
+.arco-pagination-jumper .arco-pagination-jumper-input.arco-input-wrapper:focus-within,
+.arco-pagination-jumper .arco-pagination-jumper-input.arco-input-focus,
+.arco-pagination-jumper .arco-pagination-jumper-input .arco-input-wrapper:focus-within,
+.arco-pagination-jumper .arco-pagination-jumper-input .arco-input-wrapper.arco-input-focus {
+  background-color: transparent !important;
+  border-color: rgb(var(--primary-6)) !important;
+  box-shadow: 0 0 0 var(--pro-ctrl-ring) rgba(var(--primary-6), 0.18) !important;
+}
+
+.arco-pagination-options .arco-select-view-single,
+.arco-pagination-options .arco-select-view-multiple {
+  height: var(--pro-ctrl-h-small) !important;
+  min-height: var(--pro-ctrl-h-small) !important;
+  padding: 0 8px !important;
+  border-radius: var(--pro-input-radius) !important;
+  font-size: 14px;
+  line-height: calc(var(--pro-ctrl-h-small) - 2px);
+}
+
+.arco-pagination-options .arco-select-view-single .arco-select-view-value,
+.arco-pagination-options .arco-select-view-single .arco-select-view-input {
+  line-height: calc(var(--pro-ctrl-h-small) - 2px);
+}
+
+/* ── Spin / Message / Notification（属性规则回灌 WEB；圆角用 Admin 4px）── */
+
+.arco-spin-with-tip {
+  display: inline-grid;
+  justify-items: center;
+  justify-content: center;
+  align-items: center;
+  row-gap: 16px;
+  text-align: center;
+}
+
+.arco-spin-mask-icon {
+  display: inline-grid;
+  justify-items: center;
+  align-items: center;
+  row-gap: 16px;
+  text-align: center;
+}
+
+.arco-spin-icon {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  justify-self: center;
+  line-height: 0;
+  color: rgb(var(--primary-6));
+}
+
+.arco-spin-tip {
+  margin-top: 0;
+  justify-self: center;
+  width: max-content;
+  max-width: none;
+  text-align: center;
+  color: rgb(var(--primary-6));
+}
+
+.arco-message {
+  align-items: center;
+  border: none;
+  border-radius: 4px;
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.1);
+  line-height: 1.5715;
+}
+
+.arco-message-info,
+.arco-message-success,
+.arco-message-warning,
+.arco-message-error,
+.arco-message-loading {
+  border-color: transparent;
+}
+
+.arco-message-info .arco-message-icon,
+.arco-message-success .arco-message-icon,
+.arco-message-warning .arco-message-icon,
+.arco-message-error .arco-message-icon,
+.arco-message-loading .arco-message-icon {
+  color: var(--color-text-2);
+}
+
+.arco-message-info .arco-message-content,
+.arco-message-success .arco-message-content,
+.arco-message-warning .arco-message-content,
+.arco-message-error .arco-message-content,
+.arco-message-loading .arco-message-content {
+  color: var(--color-text-1);
+}
+
+.arco-message-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  box-sizing: border-box;
+  height: calc(1em * 1.5715);
+  margin-right: 8px;
+  font-size: inherit;
+  line-height: 1;
+  vertical-align: unset;
+}
+
+.arco-message-icon .arco-icon,
+.arco-message-icon .pro-fa-icon,
+.arco-message-icon svg {
+  display: block;
+  box-sizing: border-box;
+  width: 1em;
+  height: 1em;
+  margin: 0;
+  font-size: 16px !important;
+  line-height: 1;
+  vertical-align: unset;
+}
+
+.arco-message-content {
+  font-size: 14px;
+  line-height: 1.5715;
+  vertical-align: unset;
+}
+
+.arco-message-close-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  margin-left: 8px;
+  color: var(--color-text-3);
+}
+
+.arco-notification {
+  border: none;
+  border-radius: 4px;
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.1);
+  padding: 16px 20px;
+  align-items: flex-start;
+}
+
+.arco-notification-info,
+.arco-notification-success,
+.arco-notification-warning,
+.arco-notification-error {
+  border-color: transparent;
+}
+
+.arco-notification-left {
+  padding-right: 12px;
+}
+
+.arco-notification-icon {
+  display: inline-flex;
+  align-items: flex-start;
+  justify-content: center;
+  flex-shrink: 0;
+  box-sizing: border-box;
+  margin-top: 2px;
+  line-height: 1;
+}
+
+.arco-notification-icon .arco-icon,
+.arco-notification-icon .pro-fa-icon,
+.arco-notification-icon svg {
+  display: block;
+  box-sizing: border-box;
+  width: 1em;
+  height: 1em;
+  margin: 0;
+  font-size: 20px !important;
+  line-height: 1;
+  vertical-align: unset;
+}
+
+.arco-notification-title {
+  font-weight: 600;
+  font-size: 14px;
+  line-height: 1.4;
+  color: var(--color-text-1);
+}
+
+.arco-notification-content,
+.arco-notification-info .arco-notification-content,
+.arco-notification-success .arco-notification-content,
+.arco-notification-warning .arco-notification-content,
+.arco-notification-error .arco-notification-content {
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--color-text-3);
+}
+
+.arco-notification-title + .arco-notification-content,
+.arco-notification-info .arco-notification-title + .arco-notification-content,
+.arco-notification-success .arco-notification-title + .arco-notification-content,
+.arco-notification-warning .arco-notification-title + .arco-notification-content,
+.arco-notification-error .arco-notification-title + .arco-notification-content {
+  margin-top: 6px;
+}
+
+.arco-notification-close-btn {
+  top: 14px;
+  right: 14px;
+  color: var(--color-text-3);
+}
+
+body[arco-theme='dark'] .arco-message,
+body[arco-theme='dark'] .arco-notification,
+body.theme-dark .arco-message,
+body.theme-dark .arco-notification {
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+}
+
+/* ── Tooltip / Popover / Popconfirm（属性规则；圆角 4px，无胶囊营销皮）── */
+
+.arco-tooltip-content {
+  border-radius: 4px;
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.1);
+}
+
+.arco-tooltip-content.arco-tooltip-mini {
+  padding: 2px 8px;
+  font-size: 12px;
+  line-height: 1.4;
+  border-radius: 4px;
+  max-width: 200px;
+}
+
+.arco-popover-popup-content {
+  border: none;
+  border-radius: 4px;
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.1);
+  padding: 12px 14px;
+}
+
+.arco-popover-popup-arrow {
+  border-color: transparent;
+}
+
+.arco-popover-title {
+  font-weight: 600;
+  font-size: 14px;
+  line-height: 1.4;
+  color: var(--color-text-1);
+}
+
+.arco-popconfirm-popup-content {
+  border: none;
+  border-radius: 4px;
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.1);
+  padding: 12px 14px;
+}
+
+.arco-popconfirm-popup-arrow {
+  border-color: transparent;
+  background-color: var(--color-bg-popup, #fff);
+}
+
+.arco-popconfirm-body {
+  margin-bottom: 12px;
+  align-items: center;
+  color: var(--color-text-1);
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+.arco-popconfirm-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  margin-right: 8px;
+  margin-top: 0;
+  font-size: 16px;
+  height: auto;
+  line-height: 1;
+  color: var(--color-text-2) !important;
+}
+
+.arco-popconfirm-icon .arco-icon,
+.arco-popconfirm-icon .pro-fa-icon,
+.arco-popconfirm-icon i {
+  color: var(--color-text-2) !important;
+  font-size: 16px !important;
+  line-height: 1;
+}
+
+.arco-popconfirm-content {
+  flex: 1;
+  min-width: 0;
+  color: var(--color-text-1);
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+/* ── Breadcrumb：可点项悬停 ── */
+
+.arco-breadcrumb-item a {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--color-text-2);
+  text-decoration: none;
+  background-color: transparent;
+  border-radius: 0;
+  transition: color 0.15s ease;
+}
+
+.arco-breadcrumb-item a:hover {
+  color: var(--color-text-1);
+  background-color: transparent;
+}
+
+.arco-breadcrumb-item a:focus-visible {
+  outline: 2px solid rgba(var(--primary-6), 0.45);
+  outline-offset: 1px;
+}
+
+/* ── Tabs：卡片贴齐底线 / 线条悬停无灰底（胶囊/圆角营销皮不回灌）── */
+
+.arco-tabs-type-card > .arco-tabs-nav:not(.arco-tabs-nav-vertical) {
+  position: relative;
+  z-index: 2;
+  overflow: visible;
+}
+
+.arco-tabs-type-card > .arco-tabs-nav:not(.arco-tabs-nav-vertical) .arco-tabs-nav-tab,
+.arco-tabs-type-card > .arco-tabs-nav:not(.arco-tabs-nav-vertical) .arco-tabs-nav-tab-list {
+  overflow: visible;
+}
+
+.arco-tabs-type-card > .arco-tabs-nav:not(.arco-tabs-nav-vertical) .arco-tabs-nav-tab {
+  align-items: flex-end;
+}
+
+.arco-tabs-type-card > .arco-tabs-nav:not(.arco-tabs-nav-vertical)::before {
+  display: none !important;
+  content: none !important;
+  height: 0 !important;
+  background: none !important;
+}
+
+.arco-tabs-nav-type-card:not(.arco-tabs-nav-vertical) .arco-tabs-tab {
+  position: relative;
+  margin-bottom: -1px;
+  z-index: 1;
+  padding: 6px 16px;
+  border: 1px solid var(--color-border-2, #e5e6eb);
+  border-right: none;
+  border-bottom-color: transparent;
+  box-shadow: none;
+  outline: none;
+}
+
+.arco-tabs-nav-type-card:not(.arco-tabs-nav-vertical) .arco-tabs-tab:last-child {
+  border-right: 1px solid var(--color-border-2, #e5e6eb);
+}
+
+.arco-tabs-nav-type-card:not(.arco-tabs-nav-vertical) .arco-tabs-tab-active,
+.arco-tabs-nav-type-card:not(.arco-tabs-nav-vertical) .arco-tabs-tab-active:hover {
+  z-index: 3;
+  border-bottom-color: var(--color-bg-2, #fff);
+  background-color: var(--color-bg-2, #fff);
+  box-shadow: 0 1px 0 0 var(--color-bg-2, #fff);
+}
+
+.arco-tabs-nav-type-card:not(.arco-tabs-nav-vertical) .arco-tabs-tab-active::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -2px;
+  height: 3px;
+  background-color: var(--color-bg-2, #fff);
+  pointer-events: none;
+}
+
+.arco-tabs-nav-type-card .arco-tabs-tab:focus-visible,
+.arco-tabs-nav-type-card-gutter .arco-tabs-tab:focus-visible {
+  border-color: var(--color-border-2, #e5e6eb);
+  border-right-color: transparent;
+  outline: none;
+}
+
+.arco-tabs-nav-type-card:not(.arco-tabs-nav-vertical) .arco-tabs-tab:last-child:focus-visible {
+  border-right-color: var(--color-border-2, #e5e6eb);
+}
+
+.arco-tabs-nav-type-card .arco-tabs-tab:focus-visible::before,
+.arco-tabs-nav-type-card-gutter .arco-tabs-tab:focus-visible::before {
+  display: none;
+  content: none;
+}
+
+.arco-tabs-type-card > .arco-tabs-content {
+  position: relative;
+  z-index: 1;
+  padding: 16px;
+  border: 1px solid var(--color-border-2, #e5e6eb) !important;
+  background-color: var(--color-bg-2, #fff);
+  box-shadow: none;
+  border-radius: 0 0 4px 4px;
+}
+
+.arco-tabs-tab-title .pro-fa-icon {
+  font-size: 14px;
+  width: 14px;
+  height: 14px;
+  margin-inline-end: 8px;
+}
+
+.arco-tabs-nav-type-line .arco-tabs-tab:hover:not(.arco-tabs-tab-disabled),
+.arco-tabs-nav-type-card .arco-tabs-tab:hover:not(.arco-tabs-tab-disabled),
+.arco-tabs-nav-type-card-gutter .arco-tabs-tab:hover:not(.arco-tabs-tab-disabled),
+.arco-tabs-nav-vertical .arco-tabs-tab:hover:not(.arco-tabs-tab-disabled) {
+  background-color: transparent !important;
+  color: rgb(var(--primary-6));
+}
+
+.arco-tabs-nav-type-line .arco-tabs-tab:hover:not(.arco-tabs-tab-disabled) .arco-tabs-tab-title,
+.arco-tabs-nav-type-line .arco-tabs-tab:hover:not(.arco-tabs-tab-disabled) .pro-fa-icon,
+.arco-tabs-nav-type-card .arco-tabs-tab:hover:not(.arco-tabs-tab-disabled) .arco-tabs-tab-title,
+.arco-tabs-nav-type-card .arco-tabs-tab:hover:not(.arco-tabs-tab-disabled) .pro-fa-icon,
+.arco-tabs-nav-type-card-gutter .arco-tabs-tab:hover:not(.arco-tabs-tab-disabled) .arco-tabs-tab-title,
+.arco-tabs-nav-type-card-gutter .arco-tabs-tab:hover:not(.arco-tabs-tab-disabled) .pro-fa-icon,
+.arco-tabs-nav-vertical .arco-tabs-tab:hover:not(.arco-tabs-tab-disabled) .arco-tabs-tab-title,
+.arco-tabs-nav-vertical .arco-tabs-tab:hover:not(.arco-tabs-tab-disabled) .pro-fa-icon {
+  color: rgb(var(--primary-6));
+}
+
+.arco-tabs-nav-type-line .arco-tabs-tab:hover .arco-tabs-tab-title::before,
+.arco-tabs-nav-type-line .arco-tabs-tab .arco-tabs-tab-title::before,
+.arco-tabs-nav-vertical .arco-tabs-tab:hover .arco-tabs-tab-title::before,
+.arco-tabs-nav-vertical .arco-tabs-tab .arco-tabs-tab-title::before {
+  background-color: transparent !important;
+}
+
+.arco-tabs-nav-type-card .arco-tabs-tab-active:hover,
+.arco-tabs-nav-type-card-gutter .arco-tabs-tab-active:hover {
+  background-color: var(--color-bg-2, #fff) !important;
+}
+
+.arco-tabs-nav-type-line.arco-tabs-nav-horizontal
+  .arco-tabs-nav-tab-list
+  > .arco-tabs-tab:first-of-type,
+.arco-tabs-nav-type-line.arco-tabs-nav-horizontal > .arco-tabs-tab:first-of-type {
+  margin-left: 0;
+}
+
+/* ── Dropdown（属性规则；面板/选项圆角 4px，行高跟 Admin 32 密排）── */
+
+.arco-dropdown {
+  min-width: 7.5rem;
+  padding: 4px;
+  border: 1px solid var(--color-border-2);
+  border-radius: 4px;
+  background-color: var(--color-bg-popup);
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.1);
+}
+
+.arco-dropdown-list-wrapper {
+  max-height: 320px;
+}
+
+.arco-dropdown-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.arco-dropdown-option {
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  min-height: var(--pro-ctrl-h-medium);
+  padding: 0 12px;
+  border: 1px solid transparent;
+  border-radius: var(--pro-input-radius);
+  color: var(--color-text-1);
+  font-size: 14px;
+  line-height: 1.2;
+}
+
+.arco-dropdown-option:not(.arco-dropdown-option-disabled):hover,
+.arco-dropdown-option-active {
+  color: var(--color-text-1);
+  background-color: var(--color-fill-2) !important;
+}
+
+.arco-dropdown-option-icon {
+  display: inline-flex;
+  flex: 0 0 16px;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  margin-right: 8px;
+  color: var(--color-text-3);
+  font-size: 14px;
+  line-height: 0;
+}
+
+.arco-dropdown-option-icon .pro-fa-icon {
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  font-size: 14px;
+  vertical-align: unset;
+}
+
+.arco-dropdown-option-content {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  min-width: 0;
+  line-height: 22px;
+}
+
+.arco-dropdown-option:not(.arco-dropdown-option-disabled):hover .arco-dropdown-option-icon,
+.arco-dropdown-option-active .arco-dropdown-option-icon {
+  color: var(--color-text-1);
+}
+
+.arco-dropdown-option-suffix {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  margin-left: 16px;
+  line-height: 1;
+}
+
+.arco-dropdown-group-title {
+  margin-top: 4px;
+  margin-bottom: 2px;
+  padding: 4px 8px;
+  color: var(--color-text-3);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 20px;
+}
+
+.arco-dropdown-group:first-child .arco-dropdown-group-title {
+  margin-top: 0;
+}
+
+.arco-btn:not(.arco-btn-only-icon) .pro-fa-icon.fa-chevron-down:last-child {
+  margin-inline-start: 6px;
+  width: 12px;
+  height: 12px;
+  font-size: 12px;
+}
+
+/* 连体按钮组：中缝只留后一颗的 1px 左边框 */
+.arco-btn-group {
+  display: inline-flex;
+  align-items: stretch;
+  gap: 0;
+}
+
+.arco-btn-group .arco-btn.arco-btn-outline,
+.arco-btn-group .arco-btn.arco-btn-dashed,
+.arco-btn-group .arco-btn.arco-btn-secondary {
+  position: relative;
+  margin-left: 0 !important;
+  box-shadow: none !important;
+}
+
+.arco-btn-group .arco-btn.arco-btn-outline:not(:last-child),
+.arco-btn-group .arco-btn.arco-btn-dashed:not(:last-child),
+.arco-btn-group .arco-btn.arco-btn-secondary:not(:last-child) {
+  border-right: none !important;
+}
+
+.arco-btn-group .arco-btn.arco-btn-outline + .arco-btn.arco-btn-outline,
+.arco-btn-group .arco-btn.arco-btn-dashed + .arco-btn.arco-btn-dashed {
+  border-left-width: 1px !important;
+  border-left-style: solid !important;
+  border-left-color: currentColor !important;
+}
+
+.arco-btn-group .arco-btn.arco-btn-secondary + .arco-btn.arco-btn-secondary {
+  border-left-width: 1px !important;
+  border-left-style: solid !important;
+  border-left-color: var(--color-border-2) !important;
+}
+
+.arco-btn-group .arco-btn.arco-btn-secondary:hover + .arco-btn.arco-btn-secondary,
+.arco-btn-group .arco-btn.arco-btn-secondary + .arco-btn.arco-btn-secondary:hover {
+  border-left-color: var(--color-border-3) !important;
+}
+
+/* ── Steps：图标居中 / 完成态浅底描边 / 点状连线 ── */
+
+.arco-steps-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+  font-size: 12px;
+}
+
+.arco-steps-icon .arco-icon,
+.arco-steps-icon .pro-fa-icon {
+  display: block;
+  line-height: 1;
+  font-size: 14px;
+  width: 14px;
+  height: 14px;
+}
+
+.arco-steps-item-finish .arco-steps-icon {
+  color: rgb(var(--primary-6));
+  background-color: rgba(var(--primary-6), 0.08);
+  border: 1px solid rgb(var(--primary-6));
+}
+
+.arco-steps-label-vertical .arco-steps-item-title {
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.5715;
+  margin-top: 8px;
+}
+
+.arco-steps-label-vertical .arco-steps-item-description {
+  font-size: 12px;
+}
+
+.arco-steps-vertical .arco-steps-item-title {
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 24px;
+}
+
+.arco-steps-vertical .arco-steps-item-description {
+  font-size: 12px;
+  line-height: 1.667;
+}
+
+.arco-steps-mode-dot .arco-steps-item:not(:last-child) .arco-steps-item-tail {
+  height: 2px;
+}
+
+/* Transfer：中间箭头略小于按钮默认字号 */
+.arco-transfer-operations .arco-btn-icon .pro-fa-icon,
+.arco-transfer-operations .pro-fa-icon {
+  font-size: 10px !important;
+}
+
+/* 图片卡片：方格固定比例铺满 */
+.arco-upload-list-picture img {
+  object-fit: cover;
+  object-position: center;
+}
+
