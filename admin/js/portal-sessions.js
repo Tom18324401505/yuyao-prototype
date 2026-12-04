@@ -35,7 +35,6 @@
     data() {
       return {
         statusMap: SESSION_STATUS,
-        activeTab: 'sessions',
         sessionForm: emptySessionForm(),
         statusOptions: [
           { label: '有效', value: 'active' },
@@ -138,118 +137,107 @@
     },
     template: `
       <div class="list-search-table-page">
-        <a-card class="general-card">
-          <div class="ps-page-head">
-            <h2 class="pro-menu-title">认证与安全</h2>
-            <p class="ps-page-desc">不展示令牌、Cookie 与凭证内容。</p>
-          </div>
-          <a-tabs v-model:active-key="activeTab" type="rounded" class="ps-tabs">
-            <a-tab-pane key="sessions" title="会话管理">
-              <a-alert class="ps-tab-alert" type="warning" show-icon :closable="false">
-                退出、用户禁用或全部角色组失效须失效相关权限；认证协议与安全参数待 UP-01。
-              </a-alert>
-              <div class="ps-filter-row">
-                <a-row class="pro-search-panel">
-                  <a-col :flex="isMobile ? '100%' : 1">
-                    <a-form
-                      class="pro-search-form ps-filter-form"
-                      :model="sessionForm"
-                      :layout="isMobile ? 'vertical' : 'horizontal'"
-                      :label-col-props="isMobile ? undefined : { flex: '6em' }"
-                      :wrapper-col-props="isMobile ? undefined : { flex: 1 }"
-                      label-align="left"
-                    >
-                      <a-row :gutter="16">
-                        <a-col :xs="24" :sm="isMobile ? 24 : 12" :md="8">
-                          <a-form-item field="keyword" label="账号/姓名">
-                            <a-input v-model="sessionForm.keyword" placeholder="用户账号或姓名" allow-clear @press-enter="onSearchSessions" />
-                          </a-form-item>
-                        </a-col>
-                        <a-col :xs="24" :sm="isMobile ? 24 : 12" :md="8">
-                          <a-form-item field="status" label="状态">
-                            <a-select v-model="sessionForm.status" :options="statusOptions" placeholder="全部" allow-clear />
-                          </a-form-item>
-                        </a-col>
-                        <a-col :xs="24" :sm="isMobile ? 24 : 12" :md="8">
-                          <a-form-item field="issuedRange" label="签发时间">
-                            <a-range-picker v-model="sessionForm.issuedRange" class="pro-field-block" />
-                          </a-form-item>
-                        </a-col>
-                      </a-row>
-                    </a-form>
+        <a-card class="general-card pro-page-card">
+          <a-row class="pro-search-panel">
+            <a-col :flex="isMobile ? '100%' : 1">
+              <a-form
+                class="pro-search-form ps-filter-form"
+                :model="sessionForm"
+                :layout="isMobile ? 'vertical' : 'horizontal'"
+                :label-col-props="isMobile ? undefined : { flex: '6em' }"
+                :wrapper-col-props="isMobile ? undefined : { flex: 1 }"
+                label-align="left"
+              >
+                <a-row :gutter="16">
+                  <a-col :xs="24" :sm="isMobile ? 24 : 12" :md="8">
+                    <a-form-item field="keyword" label="账号/姓名">
+                      <a-input v-model="sessionForm.keyword" placeholder="用户账号或姓名" allow-clear @press-enter="onSearchSessions" />
+                    </a-form-item>
                   </a-col>
-                  <a-divider v-if="!isMobile" class="pro-search-divider" direction="vertical" />
-                  <a-col
-                    :flex="isMobile ? '100%' : 'none'"
-                    class="pro-search-actions is-collapsed"
-                    :class="{ 'is-mobile': isMobile }"
-                  >
-                    <a-button type="primary" @click="onSearchSessions">
-                      <template #icon><icon-search /></template>查询
-                    </a-button>
-                    <a-button @click="onResetSessions">
-                      <template #icon><icon-refresh /></template>重置
-                    </a-button>
+                  <a-col :xs="24" :sm="isMobile ? 24 : 12" :md="8">
+                    <a-form-item field="status" label="状态">
+                      <a-select v-model="sessionForm.status" :options="statusOptions" placeholder="全部" allow-clear />
+                    </a-form-item>
+                  </a-col>
+                  <a-col :xs="24" :sm="isMobile ? 24 : 12" :md="8">
+                    <a-form-item field="issuedRange" label="签发时间">
+                      <a-range-picker v-model="sessionForm.issuedRange" class="pro-field-block" />
+                    </a-form-item>
                   </a-col>
                 </a-row>
-              </div>
-              <div class="pro-toolbar">
-                <h2 class="pro-menu-title">会话管理</h2>
-                <div class="pro-toolbar-right">
-                  <span class="ps-toolbar-hint">会话 ID 已截断展示</span>
-                  <a-button @click="onRefreshSessions">
-                    <template #icon><icon-refresh /></template>刷新
-                  </a-button>
-                </div>
-              </div>
-              <a-table
-                :columns="sessionColumns"
-                :data="pagedSessions"
-                :bordered="false"
-                :pagination="false"
-                :scroll="{ x: 1490 }"
-                row-key="id"
-              >
-                <template #sessionId="{ record }">
-                  <span class="ps-id-cell">{{ shortId(record.id) }}</span>
-                </template>
-                <template #user="{ record }">
-                  <div class="ps-user-cell">
-                    <span class="ps-user-name">{{ record.name }}</span>
-                    <span class="ps-user-account">{{ record.account }}</span>
-                  </div>
-                </template>
-                <template #status="{ record }">
-                  <a-tag :color="statusMap[record.status].color" size="small">{{ statusMap[record.status].label }}</a-tag>
-                </template>
-                <template #revokedAt="{ record }">{{ record.revokedAt || '—' }}</template>
-                <template #operations="{ record }">
-                  <a-button
-                    v-if="record.status === 'active'"
-                    type="text"
-                    status="danger"
-                    size="small"
-                    @click="onRevoke(record)"
-                  >撤销</a-button>
-                  <span v-else class="ps-muted">—</span>
-                </template>
-              </a-table>
-              <div class="pro-table-footer">
-                <div class="pro-table-note">共 {{ filteredSessions.length }} 条 · 数据为原型示意</div>
-                <a-pagination
-                  v-model:current="sessionPage.current"
-                  :total="filteredSessions.length"
-                  :page-size="sessionPage.pageSize"
-                  show-total
-                  show-page-size
-                  @change="onSessionPageChange"
-                  @page-size-change="onSessionPageSizeChange"
-                />
-              </div>
-            </a-tab-pane>
-          </a-tabs>
+              </a-form>
+            </a-col>
+            <a-divider v-if="!isMobile" class="pro-search-divider" direction="vertical" />
+            <a-col
+              :flex="isMobile ? '100%' : 'none'"
+              class="pro-search-actions is-collapsed"
+              :class="{ 'is-mobile': isMobile }"
+            >
+              <a-button type="primary" @click="onSearchSessions">
+                <template #icon><icon-search /></template>查询
+              </a-button>
+              <a-button @click="onResetSessions">
+                <template #icon><icon-refresh /></template>重置
+              </a-button>
+            </a-col>
+          </a-row>
         </a-card>
-        <p class="ps-page-note">注：数据为原型示意；不展示令牌、Cookie、凭证与认证参数。</p>
+
+        <a-card class="general-card">
+          <div class="pro-toolbar">
+            <h2 class="pro-menu-title">会话管理</h2>
+            <div class="pro-toolbar-right">
+              <span class="ps-toolbar-hint">会话 ID 已截断展示 · 不展示令牌、Cookie 与凭证</span>
+              <a-button @click="onRefreshSessions">
+                <template #icon><icon-refresh /></template>刷新
+              </a-button>
+            </div>
+          </div>
+          <a-table
+            :columns="sessionColumns"
+            :data="pagedSessions"
+            :bordered="false"
+            :pagination="false"
+            :scroll="{ x: 1490 }"
+            row-key="id"
+          >
+            <template #sessionId="{ record }">
+              <span class="ps-id-cell">{{ shortId(record.id) }}</span>
+            </template>
+            <template #user="{ record }">
+              <div class="ps-user-cell">
+                <span class="ps-user-name">{{ record.name }}</span>
+                <span class="ps-user-account">{{ record.account }}</span>
+              </div>
+            </template>
+            <template #status="{ record }">
+              <a-tag :color="statusMap[record.status].color" size="small">{{ statusMap[record.status].label }}</a-tag>
+            </template>
+            <template #revokedAt="{ record }">{{ record.revokedAt || '—' }}</template>
+            <template #operations="{ record }">
+              <a-button
+                v-if="record.status === 'active'"
+                type="text"
+                status="danger"
+                size="small"
+                @click="onRevoke(record)"
+              >撤销</a-button>
+              <span v-else class="ps-muted">—</span>
+            </template>
+          </a-table>
+          <div class="pro-table-footer">
+            <div class="pro-table-note">共 {{ filteredSessions.length }} 条 · 数据为原型示意</div>
+            <a-pagination
+              v-model:current="sessionPage.current"
+              :total="filteredSessions.length"
+              :page-size="sessionPage.pageSize"
+              show-total
+              show-page-size
+              @change="onSessionPageChange"
+              @page-size-change="onSessionPageSizeChange"
+            />
+          </div>
+        </a-card>
       </div>
     `,
   }

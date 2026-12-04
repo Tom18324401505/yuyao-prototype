@@ -38,41 +38,7 @@
   display: none !important;
 }
 
-/* ===== 认证与安全：页头 / 页签 / 筛选 / 表格补充 ===== */
-.ps-page-head {
-  margin-bottom: 16px;
-}
-
-.ps-page-title {
-  margin: 0;
-  font-size: 18px;
-  font-weight: 600;
-  line-height: 26px;
-  color: var(--color-text-1);
-}
-
-.ps-page-desc {
-  margin: 4px 0 0;
-  font-size: 12px;
-  line-height: 20px;
-  color: var(--color-text-3);
-}
-
-.ps-tabs .arco-tabs-nav {
-  margin-bottom: 16px;
-}
-
-.ps-tab-alert {
-  margin-bottom: 16px;
-}
-
-/* 页签内筛选：与下方工具栏之间留分隔 */
-.ps-filter-row {
-  padding-bottom: 4px;
-  margin-bottom: 12px;
-  border-bottom: 1px solid var(--pro-divider, var(--color-border-1));
-}
-
+/* ===== 认证与安全：列表补充 ===== */
 .ps-toolbar-hint {
   font-size: 12px;
   color: var(--color-text-3);
@@ -104,20 +70,4 @@
   color: var(--color-text-3);
 }
 
-.ps-page-note {
-  margin: 0;
-  padding: 4px 0 16px;
-  font-size: 12px;
-  line-height: 20px;
-  color: var(--color-text-3);
-}
 
-@media (max-width: 768px) {
-  .ps-filter-row {
-    border-bottom: none;
-  }
-
-  .ps-page-head {
-    margin-bottom: 12px;
-  }
-}

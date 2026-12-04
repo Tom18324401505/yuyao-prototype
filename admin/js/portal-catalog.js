@@ -376,7 +376,7 @@
               <div class="list-md-master-header">
                 <div class="list-md-master-title-row">
                   <div class="cat-master-heading">
-                    <span class="list-md-master-title">菜单</span>
+                    <span class="list-md-master-title">菜单管理</span>
                     <a-tag class="cat-app-tag" size="small" color="arcoblue">统一门户</a-tag>
                   </div>
                   <span class="list-md-master-count">{{ menus.length }} 个</span>
