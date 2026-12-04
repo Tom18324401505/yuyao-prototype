@@ -91,13 +91,13 @@
    beijingNow(){return new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Shanghai',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false}).format(new Date())},
    syncRainCalculation(){if(this.fixedLocked||this.inputMode!=='RAINFALL')return;if(this.stage.timeBasis!=='duration')this.stage.calculationEndTime=this.rainfall.range&&this.rainfall.range[1]||'';this.onPhaseChange()},
    disableFutureDay(date){return new Date(date).getTime()>new Date(this.beijingNow().slice(0,10)+'T23:59:59+08:00').getTime()},
-   validateStartTime(){if(Date.parse(String(this.stage.startTime).replace(' ','T')+'+08:00')>Date.now()){ArcoVue.Message.warning('预报开始时间不得晚于当前时间');this.stage.startTime=this.beijingNow()}this.stageEdited()},
+   validateStartTime(){if(Date.parse(String(this.stage.startTime).replace(' ','T')+'+08:00')>Date.now()){ArcoVue.Message.warning('预报开始时间不得晚于当前时间');this.stage.startTime=this.beijingNow()}if(typeof this.syncConditionByStartTime==='function')this.syncConditionByStartTime();this.stageEdited()},
    editRainValue(record,index,value){if(this.fixedLocked||this.rainfall.source==='forecast')return;if(this.rainfall.source==='design')this.rainfall.adoptedSeries[index]=value;else record.rainfall=value;this.invalidateConfirmations()},
    setupConfigOptions(restored){
     // 洪水场次选项标出可复用数据：降雨看是否保存了可复用的区域数据集，工程参数看条数。
     this.historyOptions=ForecastPreparationData.current('floods').map(record=>{const rain=ReservoirTaskStore.rainReadiness(record),count=(record.parameters||[]).length;return{label:record.code+' · '+record.name+'（'+(rain&&rain.state==='ready'?'降雨可复用':'无可复用降雨')+' · 工程参数 '+count+' 项）',value:record.id,record}})
     this.selectedMembers=(this.periodPlans[this.activePeriod]||this.plans).map(row=>row.key)
-    if(!restored){this.stage.startTime=this.beijingNow();this.basic.event='';this.initialRows.forEach(row=>['wu0','wl0','wd0','s0','fr0'].forEach(key=>row[key]=null));this.initialSoilState='';this.rainfall.region='姚江流域';this.receiveWeather()}
+    if(!restored){this.stage.startTime=this.beijingNow();this.basic.event='';this.initialRows.forEach(row=>['wu0','wl0','wd0','s0','fr0'].forEach(key=>row[key]=null));this.initialSoilState='';this.rainfall.region='姚江流域';this.receiveWeather();if(typeof this.syncConditionByStartTime==='function')this.syncConditionByStartTime()}
     this.initialPool=clone(this.initialRows);this.directPool=clone(this.directRows)
     this.lastInitialMode=this.initialEntryMode
     if(restored&&this.fixedLocked)return

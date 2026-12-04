@@ -111,13 +111,14 @@
       adviceDrafts: { type: Object, default: () => ({}) },
       modelAdvice: { type: Object, default: () => ({}) },
       checkReports: { type: Object, default: () => ({}) },
+      safetyReports: { type: Object, default: () => ({}) },
       demoCheck: Boolean,
       preferredStage: { type: String, default: '' },
       instructionByStage: { type: Object, default: () => ({}) },
       stageProcesses: { type: Object, default: () => ({}) },
       inputSnapshot: { type: Object, default: null },
     },
-    emits: ['save-advice', 'select-stage'],
+    emits: ['save-advice', 'select-stage', 'open-plan'],
     data() {
       return {
         colors: COLORS,
@@ -132,6 +133,7 @@
         adviceError: '',
         sideTab: 'advice',
         checkModalKey: '',
+        safetyModalKey: '',
         adviceFormKey: '',
         panelWidth: 0,
         mainWidth: 0,
@@ -212,8 +214,16 @@
           const recommendation = this.modelAdvice[stage.key]
           const members = stage.segment && stage.segment.reservoirs || []
           const member = members.find((item) => item.name === this.engineering)
+          const plansMap = (this.inputSnapshot && this.inputSnapshot.periodPlans) || {}
+          const stagePlanKey = plansMap[stage.key]
+            ? stage.key
+            : (stage.key === 'incoming' && plansMap.flood
+              ? 'flood'
+              : (this.stages.length === 1 ? Object.keys(plansMap).find((k) => (plansMap[k] || []).length) : ''))
+          const plan = stagePlanKey ? ((plansMap[stagePlanKey] || []).find((p) => p.name === this.engineering) || null) : null
           const check = this.checkReports[stage.key]
-          return [{ key: stage.key, label: stage.label, rows, start: rows[0].time, end: rows[rows.length - 1].time, draft, recommendation, advice: draft || recommendation, mode: member && member.mode, check }]
+          const safety = this.safetyReports[stage.key] || null
+          return [{ key: stage.key, label: stage.label, rows, start: rows[0].time, end: rows[rows.length - 1].time, draft, recommendation, advice: draft || recommendation, mode: member && member.mode, member, plan, check, safety }]
         })
         return list
       },
@@ -222,6 +232,9 @@
       },
       checkModalWindow() {
         return this.adviceWindows.find((item) => item.key === this.checkModalKey) || null
+      },
+      safetyModalWindow() {
+        return this.adviceWindows.find((item) => item.key === this.safetyModalKey) || null
       },
       windowHighlight() {
         const window = this.activeWindow
@@ -232,7 +245,7 @@
       timelineWindows() {
         return this.adviceWindows.map((item) => ({
           ...item,
-          style: this.timelineRangeStyle(item.draft ? item.draft.start : item.start, item.draft ? item.draft.end : item.end),
+          style: this.timelineRangeStyle(item.advice ? item.advice.start : item.start, item.advice ? item.advice.end : item.end),
         })).filter((item) => item.style)
       },
       // 各阶段过程拼成一张表：交界重复时刻只保留后一阶段。
@@ -490,6 +503,12 @@
       closeCheckModal() {
         this.checkModalKey = ''
       },
+      toggleSafety(key) {
+        this.safetyModalKey = this.safetyModalKey === key ? '' : key
+      },
+      closeSafetyModal() {
+        this.safetyModalKey = ''
+      },
       windowRows(window) {
         if (!window) return []
         const { rows, draft } = window
@@ -541,6 +560,56 @@
           item.areal = valid(areal) ? Number(areal).toFixed(1) : '—'
           return item
         })
+      },
+      planBriefText(stage) {
+        const modeLabels = { level: '水位控制', flow: '流量控制', opening: '定开度控制', directive: '流量指令调度', rule: '规则调度' }
+        const plan = stage && stage.plan
+        const member = stage && stage.member
+        const modeText = (plan && modeLabels[plan.mode]) || (stage && stage.mode) || (member && member.mode) || ''
+        let brief = ''
+        if (plan) {
+          if (plan.mode === 'directive') {
+            const rows = plan.directiveRows || []
+            const vals = rows.map((r) => Number(r.value)).filter(Number.isFinite)
+            const range = plan.orderRange || (vals.length ? (Math.min(...vals) === Math.max(...vals) ? String(Math.min(...vals)) : Math.min(...vals) + '–' + Math.max(...vals)) : '')
+            const parts = []
+            if (range) parts.push('指令 ' + range + ' m³/s')
+            else if (rows.length) parts.push('指令过程 ' + rows.length + ' 点')
+            if (valid(plan.warningLevel)) parts.push('预警水位 ' + plan.warningLevel + ' m')
+            brief = parts.join(' · ')
+          } else if (plan.keyParams) {
+            brief = plan.keyParams
+          } else if (plan.mode === 'level') {
+            const parts = []
+            if (valid(plan.controlLevel)) parts.push('控制水位 ' + plan.controlLevel + ' m')
+            if (valid(plan.afterFloodLevel)) parts.push('洪后 ' + plan.afterFloodLevel + ' m')
+            if (valid(plan.allowedMaxFlow)) parts.push('最大流量 ' + plan.allowedMaxFlow + ' m³/s')
+            brief = parts.join(' / ')
+          } else if (plan.mode === 'flow') {
+            const parts = []
+            if (valid(plan.controlFlow)) parts.push('控制流量 ' + plan.controlFlow + ' m³/s')
+            if (valid(plan.afterFloodLevel)) parts.push('后期 ' + plan.afterFloodLevel + ' m')
+            brief = parts.join(' / ')
+          } else if (plan.mode === 'opening') {
+            const rows = plan.openingRows || []
+            const vals = rows.map((r) => Number(r.value)).filter(Number.isFinite)
+            const range = vals.length ? (Math.min(...vals) === Math.max(...vals) ? Math.min(...vals) + ' m' : Math.min(...vals) + '–' + Math.max(...vals) + ' m') : ''
+            const facility = plan.openingTarget && (plan.openingTarget.facilityName || plan.openingTarget.facilityId)
+            brief = [facility, range ? '开度 ' + range : (rows.length ? '开度过程 ' + rows.length + ' 点' : ''), valid(plan.warningLevel) ? '预警水位 ' + plan.warningLevel + ' m' : ''].filter(Boolean).join(' · ')
+          } else if (plan.mode === 'rule') {
+            const rules = plan.ruleRows || []
+            const parts = []
+            if (rules.length) parts.push('规则 ' + rules.length + ' 条')
+            if (valid(plan.warningFlow)) parts.push('预警流量 ' + plan.warningFlow + ' m³/s')
+            brief = parts.join(' · ')
+          }
+        }
+        if (!brief && member && member.key) brief = member.key
+        return [modeText, brief].filter(Boolean).join(' · ') || '未提供'
+      },
+      openPlanModal(stage) {
+        if (!stage) return
+        this.$emit('open-plan', { name: this.engineering, stageKey: stage.key, stageLabel: stage.label })
       },
       simulatedOutflowText(stage) {
         const flows = this.windowRows(stage).filter((row) => valid(row.outflow)).map((row) => Number(row.outflow))
@@ -639,9 +708,18 @@
       editAdvice(window) {
         const target = window || this.activeWindow
         if (!target) return
-        const { draft, start, end, key } = target
+        const { draft, recommendation, rows, start, end, key } = target
+        const base = draft || recommendation
+        const hasTime = (time) => rows.some((row) => row.time === time)
         this.adviceFormKey = key
-        this.adviceForm = draft || target.recommendation ? { ...(draft || target.recommendation), source: 'manual' } : { start, end, action: '', target: '', condition: '', stop: '', basis: '' }
+        this.adviceForm = base
+          ? {
+              ...base,
+              start: hasTime(base.start) ? base.start : start,
+              end: hasTime(base.end) ? base.end : end,
+              source: 'manual',
+            }
+          : { start, end, action: '', target: '', condition: '', stop: '', basis: '' }
         this.adviceError = ''
       },
       saveAdvice() {
@@ -964,8 +1042,8 @@
         <div v-if="timelineWindows.length" class="rftd-advice-timeline" role="group" aria-label="蓄泄时段时间轴">
           <button v-for="item in timelineWindows" :key="item.key" type="button" :style="item.style"
             :aria-pressed="item.key === activeWindow.key"
-            :title="item.label + ' · ' + (item.draft ? item.draft.action : '待研判')"
-            @click="selectAdviceWindow(item.key)">{{ item.label }} · {{ item.draft ? item.draft.action : '待研判' }}</button>
+            :title="item.label + ' · ' + (item.advice ? item.advice.action : '待研判')"
+            @click="selectAdviceWindow(item.key)">{{ item.label }} · {{ item.advice ? item.advice.action : '待研判' }}</button>
         </div>
         <div class="rftd-result-legend">
           <span v-for="item in legendItems" :key="item.key"><i :style="{ background: item.color, height: item.line ? '3px' : '10px', width: item.line ? '16px' : '10px' }"></i>{{ item.label }}</span>
@@ -983,33 +1061,38 @@
                 <section v-for="item in adviceWindows" :key="'advice-' + item.key" class="rftd-stage-block rftd-advice">
                   <div class="rftd-advice-head">
                     <span class="rftd-stage-label">{{ item.label }}</span>
-                    <a-tag :color="item.draft ? 'arcoblue' : item.recommendation ? 'green' : 'orange'" size="small">{{ item.draft ? '人工研判草稿' : item.recommendation ? '模型自动建议' : '待人工研判' }}</a-tag>
+                    <a-tag :color="item.draft ? 'green' : 'orange'" size="small">{{ item.draft ? '已人工研判' : '待人工研判' }}</a-tag>
                     <a-button v-if="!adviceForm && item.rows.length > 1" class="rftd-advice-action" type="outline" size="mini" @click="editAdvice(item)">{{ item.draft ? '编辑人工研判' : '人工研判' }}</a-button>
                   </div>
                   <dl class="rftd-advice-summary">
-                    <div class="rftd-advice-field"><dt>{{ item.advice ? '建议动作' : '下一动作' }}</dt><dd>{{ item.advice ? item.advice.action : '待研判' }}</dd></div>
-                    <div class="rftd-advice-field"><dt>{{ item.advice ? '建议时段' : '时段' }}</dt><dd>{{ item.advice ? item.advice.start : item.start }} 至 {{ item.advice ? item.advice.end : item.end }}</dd></div>
-                    <div class="rftd-advice-field"><dt>调度方式 / 出库</dt><dd>{{ item.mode ? item.mode + ' · ' : '' }}{{ simulatedOutflowText(item) }}</dd></div>
-                    <div class="rftd-advice-field"><dt>下游流量约束</dt><dd>{{ downstreamLabel(item) }}</dd></div>
-                    <div v-if="item.check" class="rftd-advice-field"><dt>本阶段校核</dt><dd>
+                    <div class="rftd-advice-field"><dt>建议动作</dt><dd>{{ item.advice ? item.advice.action : '维持现状' }}</dd></div>
+                    <div class="rftd-advice-field"><dt>建议时段</dt><dd>{{ item.advice ? item.advice.start : item.start }} 至 {{ item.advice ? item.advice.end : item.end }}</dd></div>
+                    <div class="rftd-advice-field"><dt>调度方式</dt><dd>
+                      <a-tooltip content="点击查看该库本阶段详细调度参数设置">
+                        <button type="button" class="rftd-plan-trigger"
+                          :aria-label="engineering + ' · ' + item.label + ' · ' + planBriefText(item) + ' · 查看详细调度参数设置'"
+                          @click="openPlanModal(item)">{{ planBriefText(item) }}</button>
+                      </a-tooltip>
+                    </dd></div>
+                    <div v-if="item.check" class="rftd-advice-field"><dt>控运-规程校核</dt><dd>
                       <button type="button" class="rftd-check-jump" :data-check-stage="item.key" :aria-pressed="checkModalKey === item.key" @click="toggleChecks(item.key)">
                         <span v-if="item.check.exceeded" class="rftd-check-fail">超限 {{ item.check.exceeded }}</span>
                         <span v-if="item.check.pending" class="rftd-check-pending">待核对 {{ item.check.pending }}</span>
                         <span v-if="item.check.passed" class="rftd-check-pass">通过 {{ item.check.passed }}</span>
                       </button>
                     </dd></div>
-                  </dl>
-                  <dl v-if="item.advice" class="rftd-advice-summary rftd-advice-basis">
-                    <div class="rftd-advice-field"><dt>控制目标 / 主要约束</dt><dd>{{ item.advice.target || '待补充' }}</dd></div>
-                    <div class="rftd-advice-field"><dt>启动条件</dt><dd>{{ item.advice.condition || '待补充' }}</dd></div>
-                    <div class="rftd-advice-field"><dt>退出条件</dt><dd>{{ item.advice.stop || '待补充' }}</dd></div>
-                    <div class="rftd-advice-field"><dt>研判依据</dt><dd>{{ item.advice.basis }}</dd></div>
-                    <div v-if="!item.draft && item.recommendation" class="rftd-advice-field"><dt>采用条件</dt><dd>{{ item.recommendation.review }}</dd></div>
+                    <div v-if="item.safety" class="rftd-advice-field"><dt>防洪安全约束</dt><dd>
+                      <button type="button" class="rftd-check-jump" :data-safety-stage="item.key" :aria-pressed="safetyModalKey === item.key" @click="toggleSafety(item.key)">
+                        <span v-if="item.safety.riskText" :class="item.safety.riskTone ? ('rftd-tone-' + item.safety.riskTone) : ''">{{ item.safety.riskText }}</span>
+                        <span v-if="item.safety.exceeded" class="rftd-check-fail">超限 {{ item.safety.exceeded }}</span>
+                        <span v-if="item.safety.normal" class="rftd-check-pass">正常 {{ item.safety.normal }}</span>
+                      </button>
+                    </dd></div>
                   </dl>
                 </section>
                 <a-modal
                   :visible="Boolean(checkModalWindow && checkModalWindow.check)"
-                  :title="engineering + ' · ' + ((checkModalWindow && checkModalWindow.label) || '') + ' · 校核明细'"
+                  :title="engineering + ' · ' + ((checkModalWindow && checkModalWindow.label) || '') + ' · 控运-规程校核明细'"
                   :width="'min(960px, 96vw)'"
                   :footer="false"
                   title-align="start"
@@ -1045,6 +1128,45 @@
                     </div>
                   </div>
                 </a-modal>
+                <a-modal
+                  :visible="Boolean(safetyModalWindow && safetyModalWindow.safety)"
+                  :title="engineering + ' · ' + ((safetyModalWindow && safetyModalWindow.label) || '') + ' · 防洪安全约束统计'"
+                  :width="'min(960px, 96vw)'"
+                  :footer="false"
+                  title-align="start"
+                  modal-class="rftd-safety-modal"
+                  unmount-on-close
+                  @cancel="closeSafetyModal"
+                >
+                  <div v-if="safetyModalWindow && safetyModalWindow.safety" class="rftd-check-modal-body">
+                    <div v-if="safetyModalWindow.safety.rangeText" class="rftd-check-note">统计时段：{{ safetyModalWindow.safety.rangeText }}（与「统计分析」页签同口径）</div>
+                    <div v-if="safetyModalWindow.safety.archiveSummary.length" class="rftd-safety-refs">
+                      <span v-for="ref in safetyModalWindow.safety.archiveSummary" :key="ref">{{ ref }}</span>
+                    </div>
+                    <div class="rftd-advice-table">
+                      <table>
+                        <thead>
+                          <tr>
+                            <th scope="col">指标项</th>
+                            <th scope="col">档案 / 入参限值</th>
+                            <th scope="col">本阶段统计值</th>
+                            <th scope="col">状态</th>
+                            <th scope="col">说明与时刻</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          <tr v-for="row in safetyModalWindow.safety.rows" :key="row.name">
+                            <td>{{ row.name }}</td>
+                            <td>{{ row.limit }}</td>
+                            <td>{{ row.actual }}</td>
+                            <td :class="row.tone ? ('rftd-tone-' + row.tone) : ''">{{ row.status }}</td>
+                            <td>{{ row.note }}</td>
+                          </tr>
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                </a-modal>
                 <a-modal :visible="Boolean(adviceForm)" :title="engineering + ' · ' + ((adviceWindows.find(item => item.key === adviceFormKey) || {}).label || '') + ' · 人工研判'"
                   :width="'min(760px, 96vw)'" :footer="false" title-align="start"
                   modal-class="rftd-advice-modal" unmount-on-close @cancel="adviceForm = null; adviceFormKey = ''">
@@ -1057,7 +1179,7 @@
                     <label>退出条件<input v-model="adviceForm.stop" maxlength="160" /></label>
                     <label>研判依据<input v-model="adviceForm.basis" maxlength="300" /></label>
                     <div class="rftd-advice-form-actions">
-                      <a-button size="small" type="primary" html-type="submit">保存本页草稿</a-button>
+                      <a-button size="small" type="primary" html-type="submit">提交人工研判</a-button>
                       <a-button size="small" @click="adviceForm = null; adviceFormKey = ''">取消</a-button>
                       <span v-if="adviceError" role="alert">{{ adviceError }}</span>
                     </div>

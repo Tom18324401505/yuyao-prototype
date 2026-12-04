@@ -81,6 +81,7 @@
         ],
         planVisible: false,
         planReservoir: '',
+        planStageLabel: '',
         activePlan: null,
         // 统计分析「校核比对」汇总按钮：本页弹窗展示逐项明细，不跳转成果页。
         checkModal: null,
@@ -125,6 +126,16 @@
         if (this.weatherRain) return this.weatherSourceLabel
         if (this.task.demoCheck) return this.task.driver
         return ({forecast:'天气预报',manual:'人工填报',design:'设计暴雨',historical:'历史暴雨',history:'历史暴雨',event:'历史洪水资料'})[snapshot.rainfall && snapshot.rainfall.source] || '降雨驱动'
+      },
+      conditionLabel() {
+        const snapshot = this.inputSnapshot
+        const fromSnapshot = snapshot && snapshot.basic && snapshot.basic.condition
+        if (fromSnapshot) return fromSnapshot
+        const start = this.task && this.task.startTime
+        if (start && window.EngineeringArchive && EngineeringArchive.matchConditionNameByTime) {
+          return EngineeringArchive.matchConditionNameByTime(start) || '—'
+        }
+        return '—'
       },
       weatherRain() {
         const snapshot = this.inputSnapshot
@@ -282,6 +293,18 @@
       },
       selectedChecks() {
         return Object.fromEntries(this.checkComparison.map(stage => [stage.key, stage.members.find(member => member.name === this.resultName)]))
+      },
+      // 当前水库各阶段「防洪安全与约束」详情（与统计分析页签 100% 同源）
+      selectedSafety() {
+        const analysis = window.ReservoirAnalysis
+        if (!analysis) return {}
+        const archiveList = window.EngineeringArchive ? EngineeringArchive.load() : []
+        const record = archiveList.find((item) => item.type === 'reservoir' && item.name === this.resultName) || null
+        const stageRangeByKey = Object.fromEntries(this.analysisStages.map((s) => [s.key, s.startText && s.endText ? (s.startText + ' ~ ' + s.endText + (s.hours ? '（' + s.hours + ' h）' : '')) : (s.range || '')]))
+        return Object.fromEntries(this.analysisStages.map((stage) => {
+          const entry = this.analysisMembers.find((m) => !m.isSummary && m.stageKey === stage.key && m.name === this.resultName)
+          return [stage.key, entry && entry.stats ? analysis.buildSafetyDetail(entry.stats, record, stageRangeByKey[stage.key]) : null]
+        }))
       },
       generatedAdvice() {
         return window.ReservoirAdviceData ? ReservoirAdviceData.generate(this.task, this.selectedDispatch) : {}
@@ -470,41 +493,12 @@
         const analysis = window.ReservoirAnalysis
         if (!analysis) return []
         const rows=[]
-        if(this.task.demoCheck && this.analysisMembers.some(member=>member.check)){
-          rows.push({key:'group:校核比对',group:'校核比对'})
-          rows.push({
-            key:'checkSummary',
-            label:'四库校核比对',
-            kind:'check',
-            note:'按阶段比对控运计划、调度规程、工程特征与下游约束，点击单库可弹窗查看逐项校核明细',
-            values:Object.fromEntries(this.analysisMembers.map(member=>{
-              const check=member.check
-              if(!check)return [member.key,{text:'—',reason:'暂无校核比对结果'}]
-              if(check.isSummary){
-                return [member.key,{
-                  kind:'check',
-                  isSummary:true,
-                  exceeded:check.exceeded,
-                  pending:check.pending,
-                  passed:check.passed,
-                }]
-              }
-              const failed=(check.rows||[]).filter(item=>item.status==='超限').map(item=>item.name)
-              const pending=(check.rows||[]).filter(item=>item.status==='待核对').map(item=>item.name)
-              const formatNames=(list,prefix)=>list.length?(prefix+'：'+(list.length>2?list.slice(0,2).join('、')+'等'+list.length+'项':list.join('、'))):''
-              return [member.key,{
-                kind:'check',
-                name:member.name,
-                stageKey:member.stageKey,
-                stageLabel:member.stageLabel,
-                exceeded:check.exceeded,
-                pending:check.pending,
-                passed:check.passed,
-                issueText:failed.length?formatNames(failed,'超限'):formatNames(pending,'待核对'),
-                issueType:failed.length?'fail':(pending.length?'pending':''),
-              }]
-            })),
-          })
+        if(this.task.demoCheck && this.analysisMembers.some(member=>!member.isSummary && member.check)){
+          const checkRows = analysis.buildCheckRows(this.analysisMembers)
+          if(checkRows.length){
+            rows.push({key:'group:控运-规程校核',group:'控运-规程校核'})
+            rows.push(...checkRows)
+          }
         }
         return rows.concat(analysis.METRICS.flatMap(group=>[{key:'group:'+group.label,group:group.label},...group.metrics.map(metric=>({
           key:metric.key,label:metric.label,note:metric.note||'',
@@ -980,7 +974,21 @@
       },
       openPlan(record) {
         this.planReservoir = record.name
+        this.planStageLabel = ''
         this.activePlan = this.stagePlans.find((p) => p.name === record.name) || null
+        this.planVisible = true
+      },
+      openStagePlan({ name, stageKey, stageLabel }) {
+        const plansMap = (this.inputSnapshot && this.inputSnapshot.periodPlans) || {}
+        const key = plansMap[stageKey]
+          ? stageKey
+          : (stageKey === 'incoming' && plansMap.flood
+            ? 'flood'
+            : (this.stageList.length === 1 ? Object.keys(plansMap).find((k) => (plansMap[k] || []).length) : ''))
+        const list = key ? (plansMap[key] || []) : this.stagePlans
+        this.planReservoir = name || ''
+        this.planStageLabel = stageLabel || ''
+        this.activePlan = list.find((p) => p.name === name) || null
         this.planVisible = true
       },
       planFields(p) {
@@ -1046,6 +1054,7 @@
           <a-descriptions :column="descCols" size="medium" class="rftd-summary-desc" :label-style="{ width: '96px' }">
             <a-descriptions-item label="预报模型">{{ modelLabel }}</a-descriptions-item>
             <a-descriptions-item label="输入来源">{{ inputSourceLabel }}</a-descriptions-item>
+            <a-descriptions-item label="工况">{{ conditionLabel }}</a-descriptions-item>
             <a-descriptions-item label="计算开始阶段">{{ task.stage }}</a-descriptions-item>
             <a-descriptions-item label="阶段时段" :span="descCols">{{ stageRange }}</a-descriptions-item>
             <a-descriptions-item label="降雨时段" :span="descCols">{{ rainRange }}</a-descriptions-item>
@@ -1099,40 +1108,6 @@
             </a-table>
           </a-card>
 
-          <a-modal
-            v-model:visible="planVisible"
-            :title="planReservoir + ' · 调度入参方案'"
-            :width="narrow ? '96%' : 680"
-            :footer="false"
-            unmount-on-close
-            modal-class="rftd-plan-modal"
-          >
-            <template v-if="activePlan">
-                <a-descriptions :column="narrow ? 1 : 2" bordered>
-                <a-descriptions-item label="调度参数方案名称">{{ activePlan.schemeName || '—' }}</a-descriptions-item>
-                <a-descriptions-item v-for="f in planFields(activePlan)" :key="f.label" :label="f.label">{{ f.value }}</a-descriptions-item>
-              </a-descriptions>
-              <a-descriptions v-if="activePlan.mode === 'opening'" :column="1" bordered>
-                <a-descriptions-item label="开度设施">{{ activePlan.openingTarget ? (activePlan.openingTarget.facilityName || activePlan.openingTarget.facilityId) : '—' }}</a-descriptions-item>
-              </a-descriptions>
-              <a-table
-                v-if="activePlan.mode === 'rule' && (activePlan.ruleRows || []).length"
-                :data="activePlan.ruleRows"
-                :columns="planRuleColumns"
-                :pagination="false"
-                :scroll="{ x: 600 }"
-              />
-              <a-table
-                v-if="planProcessRows.length"
-                :data="planProcessRows"
-                :columns="activePlan.mode === 'opening' ? planOpeningColumns : planDirectiveColumns"
-                :pagination="{ pageSize: 6 }"
-                :scroll="{ x: 400 }"
-              />
-            </template>
-            <a-empty v-else description="该阶段未保存逐库调度参数" />
-          </a-modal>
-
           <a-card v-if="inputSnapshot && inputSnapshot.inputMode === 'DIRECT_INFLOW'" class="general-card pro-page-card">
             <div class="rftd-card-head">
               <h3 class="rftd-card-title">逐库入流过程</h3>
@@ -1177,12 +1152,13 @@
                     :observed-points="mergedObservedPoints"
                     :observed-rainfall-series="mergedObservedRainfall"
                     :forecast-start="task.startTime" :engineering="member.name" :start-time="task.startTime"
-                    :check-reports="selectedChecks" :demo-check="Boolean(task.demoCheck)"
+                    :check-reports="selectedChecks" :safety-reports="selectedSafety" :demo-check="Boolean(task.demoCheck)"
                     :instruction-by-stage="instructionByStage"
                     :stage-processes="resultProcesses"
                     :input-snapshot="inputSnapshot"
                     :preferred-stage="selectedSegmentKey"
                     @select-stage="selectedSegmentKey = $event"
+                    @open-plan="openStagePlan"
                     :advice-drafts="dispatchAdviceDrafts[JSON.stringify([selectedDispatchId, member.name])]"
                     :model-advice="generatedAdvice[member.name]"
                     @save-advice="dispatchAdviceDrafts[JSON.stringify([selectedDispatchId, member.name])] = $event" />
@@ -1195,7 +1171,7 @@
           <a-tab-pane key="analysis" title="统计分析">
             <a-card class="general-card pro-page-card">
               <div class="rftd-card-head">
-                <span class="rftd-card-title">{{ task.demoCheck ? '统计分析与校核比对' : '统计分析' }}</span>
+                <span class="rftd-card-title">{{ task.demoCheck ? '统计分析与控运-规程校核' : '统计分析' }}</span>
                 <div class="rftd-analysis-head-right">
                   <span class="rftd-card-meta rftd-analysis-range">统计时段 {{ analysisRangeText }}</span>
                   <a-button size="small" :disabled="!analysisReady" @click="exportAnalysisCsv">导出统计表</a-button>
@@ -1314,6 +1290,39 @@
                 </table>
               </div>
             </div>
+          </a-modal>
+          <a-modal
+            v-model:visible="planVisible"
+            :title="planReservoir + (planStageLabel ? ' · ' + planStageLabel : '') + ' · 调度入参方案'"
+            :width="narrow ? '96%' : 680"
+            :footer="false"
+            unmount-on-close
+            modal-class="rftd-plan-modal"
+          >
+            <template v-if="activePlan">
+              <a-descriptions :column="narrow ? 1 : 2" bordered>
+                <a-descriptions-item label="调度参数方案名称">{{ activePlan.schemeName || '—' }}</a-descriptions-item>
+                <a-descriptions-item v-for="f in planFields(activePlan)" :key="f.label" :label="f.label">{{ f.value }}</a-descriptions-item>
+              </a-descriptions>
+              <a-descriptions v-if="activePlan.mode === 'opening'" :column="1" bordered>
+                <a-descriptions-item label="开度设施">{{ activePlan.openingTarget ? (activePlan.openingTarget.facilityName || activePlan.openingTarget.facilityId) : '—' }}</a-descriptions-item>
+              </a-descriptions>
+              <a-table
+                v-if="activePlan.mode === 'rule' && (activePlan.ruleRows || []).length"
+                :data="activePlan.ruleRows"
+                :columns="planRuleColumns"
+                :pagination="false"
+                :scroll="{ x: 600 }"
+              />
+              <a-table
+                v-if="planProcessRows.length"
+                :data="planProcessRows"
+                :columns="activePlan.mode === 'opening' ? planOpeningColumns : planDirectiveColumns"
+                :pagination="{ pageSize: 6 }"
+                :scroll="{ x: 400 }"
+              />
+            </template>
+            <a-empty v-else description="该阶段未保存逐库调度参数" />
           </a-modal>
         </template>
       </div>

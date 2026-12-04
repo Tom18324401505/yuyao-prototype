@@ -51,14 +51,8 @@
       + ' ' + pad(date.getHours()) + ':' + pad(date.getMinutes())
   }
 
-  // 控运计划示意数据：主汛期取档案汛限水位 15.28 m，非汛期取正常蓄水位 16.28 m，其余为示意值。
-  const waterLevelData = [
-    { condition: '前汛期（汛限水位）', level: 15.58, upLimit: '+0.10', downLimit: '-0.10', start: '04-15', end: '06-14', source: '调度规程' },
-    { condition: '主汛期（汛限水位）', level: 15.28, upLimit: '+0.10', downLimit: '-0.10', start: '06-15', end: '09-14', source: '调度规程' },
-    { condition: '后汛期（汛限水位）', level: 15.88, upLimit: '+0.10', downLimit: '-0.10', start: '09-15', end: '10-15', source: '调度规程' },
-    { condition: '非汛期 / 蓄水期', level: 16.28, upLimit: '+0.10', downLimit: '-0.10', start: '10-16', end: '次年 03-31', source: '设计参数' },
-    { condition: '枯水期 / 供水期', level: 14.0, upLimit: '+0.10', downLimit: '-0.10', start: '11-01', end: '03-31', source: '调度规程' },
-  ]
+  // 控运计划：工况名称固定（EngineeringArchive.OPERATION_CONDITIONS），水位/适用期可按库维护。
+  const OPERATION_CONDITIONS = store.OPERATION_CONDITIONS || []
 
   // 泵站机械电气台账，不含安全等级评定。
   const pumpDevices = [
@@ -298,11 +292,12 @@
         spatialEditorSaving: false,
         structureConfigs: store.structureConfigs,
         runStatusMap: store.runStatusMap,
-        waterLevelData: info.sourceFile ? [] : waterLevelData.map((item, index) => ({ ...item, key: 'water-' + (index + 1) })),
+        waterLevelData: info.sourceFile || currentType !== 'reservoir' ? [] : store.waterLevelPlansOf(info.id),
         waterLevelModalVisible: false,
         waterLevelMode: 'create',
         waterLevelEditingKey: '',
         waterLevelForm: {},
+        operationConditions: OPERATION_CONDITIONS,
         waterLevelColumns: [
           { title: '工况', dataIndex: 'condition', width: 230 },
           { title: '控制水位（m）', dataIndex: 'level', width: 145 },
@@ -695,6 +690,17 @@
       },
       pumpIotRows() {
         return this.currentType === 'pump' ? buildPumpIot(this.info) : []
+      },
+      usedConditionNames() {
+        return new Set((this.waterLevelData || []).map((item) => item.condition))
+      },
+      availableConditionOptions() {
+        return (this.operationConditions || [])
+          .filter((item) => !this.usedConditionNames.has(item.name) || this.waterLevelForm.condition === item.name)
+          .map((item) => ({ label: item.name, value: item.name, key: item.key, start: item.start, end: item.end, source: item.source }))
+      },
+      canAddWaterLevel() {
+        return this.currentType === 'reservoir' && this.availableConditionOptions.some((item) => !this.usedConditionNames.has(item.value))
       },
     },
     watch: {
@@ -1100,10 +1106,40 @@
           ArcoVue.Message.success('基础信息已保存')
         }, 220)
       },
+      persistWaterLevels() {
+        if (this.currentType === 'reservoir' && this.info && this.info.id) {
+          store.saveWaterLevelPlans(this.info.id, this.waterLevelData)
+        }
+      },
+      applyConditionTemplate(name) {
+        const recipe = (this.operationConditions || []).find((item) => item.name === name)
+        if (!recipe) return
+        this.waterLevelForm.conditionKey = recipe.key
+        this.waterLevelForm.condition = recipe.name
+        if (this.waterLevelMode === 'create') {
+          this.waterLevelForm.start = recipe.start
+          this.waterLevelForm.end = recipe.end
+          this.waterLevelForm.source = recipe.source
+        }
+      },
       openWaterLevelCreate() {
+        if (!this.canAddWaterLevel) {
+          ArcoVue.Message.warning('固定工况均已录入')
+          return
+        }
+        const first = this.availableConditionOptions.find((item) => !this.usedConditionNames.has(item.value))
         this.waterLevelMode = 'create'
         this.waterLevelEditingKey = ''
-        this.waterLevelForm = { condition: '', level: null, upLimit: '+0.10', downLimit: '-0.10', start: '', end: '', source: '' }
+        this.waterLevelForm = {
+          conditionKey: first ? first.key : '',
+          condition: first ? first.value : '',
+          level: null,
+          upLimit: '+0.10',
+          downLimit: '-0.10',
+          start: first ? first.start : '',
+          end: first ? first.end : '',
+          source: first ? first.source : '',
+        }
         this.waterLevelModalVisible = true
       },
       openWaterLevelEdit(record) {
@@ -1114,15 +1150,32 @@
       },
       saveWaterLevel() {
         if (!this.waterLevelForm.condition || this.waterLevelForm.level === null || this.waterLevelForm.level === '') {
-          ArcoVue.Message.warning('请填写工况和控制水位')
+          ArcoVue.Message.warning('请选择工况并填写控制水位')
           return
         }
+        const fixed = (this.operationConditions || []).some((item) => item.name === this.waterLevelForm.condition)
+        if (!fixed) {
+          ArcoVue.Message.warning('工况名称须为固定枚举项，不可自定义')
+          return
+        }
+        const duplicate = this.waterLevelData.some((item) => item.condition === this.waterLevelForm.condition && item.key !== this.waterLevelEditingKey)
+        if (duplicate) {
+          ArcoVue.Message.warning('该工况已存在，不可重复')
+          return
+        }
+        const recipe = (this.operationConditions || []).find((item) => item.name === this.waterLevelForm.condition)
+        const next = {
+          ...this.waterLevelForm,
+          conditionKey: recipe ? recipe.key : this.waterLevelForm.conditionKey,
+          condition: recipe ? recipe.name : this.waterLevelForm.condition,
+        }
         if (this.waterLevelMode === 'create') {
-          this.waterLevelData.push({ ...this.waterLevelForm, key: 'water-' + Date.now() })
+          this.waterLevelData.push({ ...next, key: 'water-' + (recipe ? recipe.key : Date.now()) })
         } else {
           const index = this.waterLevelData.findIndex((item) => item.key === this.waterLevelEditingKey)
-          if (index !== -1) this.waterLevelData.splice(index, 1, { ...this.waterLevelForm })
+          if (index !== -1) this.waterLevelData.splice(index, 1, { ...next, key: this.waterLevelEditingKey })
         }
+        this.persistWaterLevels()
         this.waterLevelModalVisible = false
         ArcoVue.Message.success(this.waterLevelMode === 'create' ? '控运计划已新增' : '控运计划已保存')
       },
@@ -1130,6 +1183,7 @@
         const index = this.waterLevelData.findIndex((item) => item.key === record.key)
         if (index !== -1) {
           this.waterLevelData.splice(index, 1)
+          this.persistWaterLevels()
           ArcoVue.Message.success('控运计划已删除')
         }
       },
@@ -1342,7 +1396,7 @@
               <a-button v-else-if="activeTab === 'curves'" type="primary" @click="openCurveUpload()"><template #icon><icon-upload /></template>上传曲线</a-button>
               <a-button v-else-if="activeTab === 'dam'" type="primary" @click="onEditMaster('dam')">编辑挡水建筑物</a-button>
               <a-button v-else-if="activeTab === 'discharge'" type="primary" @click="onEditMaster('discharge')">编辑泄水建筑物</a-button>
-              <a-button v-else-if="activeTab === 'special' && currentType === 'reservoir'" type="primary" @click="openWaterLevelCreate">新增控运计划</a-button>
+              <a-button v-else-if="activeTab === 'special' && currentType === 'reservoir'" type="primary" :disabled="!canAddWaterLevel" @click="openWaterLevelCreate">新增控运计划</a-button>
               <a-button v-else-if="activeTab === 'special' && currentType === 'sluice'" type="primary" @click="onEditMaster('gates')">编辑闸孔明细</a-button>
               <a-button v-else-if="activeTab === 'special' && currentType === 'levee'" type="primary" @click="openSegmentCreate">新增堤段</a-button>
               <a-button v-else-if="activeTab === 'documents'" type="primary" @click="openDocumentCreate">新增资料文档</a-button>
@@ -1481,7 +1535,7 @@
                     </a-space>
                   </template>
                 </a-table>
-                <div class="eng-hint"><icon-info-circle />当前档案控运计划与调度实际入参分开；调度调整不回写本档案。</div>
+                <div class="eng-hint"><icon-info-circle />工况名称为固定枚举，不可修改；预报按起报时间匹配适用工况，控运-规程校核取关联工况水位。</div>
               </template>
               <template v-else-if="currentType === 'sluice'">
                 <a-alert :type="gateDetailComplete ? 'success' : 'warning'" class="engineering-detail-alert">
@@ -1604,7 +1658,18 @@
         >
           <a-form :model="waterLevelForm" layout="vertical">
             <a-row :gutter="16">
-              <a-col :span="12"><a-form-item label="工况" required><a-input v-model="waterLevelForm.condition" placeholder="请输入工况" /></a-form-item></a-col>
+              <a-col :span="12">
+                <a-form-item label="工况" required>
+                  <a-select
+                    v-if="waterLevelMode === 'create'"
+                    v-model="waterLevelForm.condition"
+                    :options="availableConditionOptions"
+                    placeholder="请选择固定工况"
+                    @change="applyConditionTemplate"
+                  />
+                  <a-input v-else :model-value="waterLevelForm.condition" disabled />
+                </a-form-item>
+              </a-col>
               <a-col :span="12"><a-form-item label="控制水位（m）" required><a-input-number v-model="waterLevelForm.level" :precision="2" style="width: 100%" placeholder="请输入控制水位" /></a-form-item></a-col>
               <a-col :span="12"><a-form-item label="升限"><a-input v-model="waterLevelForm.upLimit" placeholder="如 +0.10" /></a-form-item></a-col>
               <a-col :span="12"><a-form-item label="降限"><a-input v-model="waterLevelForm.downLimit" placeholder="如 -0.10" /></a-form-item></a-col>

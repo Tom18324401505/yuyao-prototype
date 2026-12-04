@@ -106,7 +106,7 @@
           name: '姚江流域 2026 年第 9 号洪水场次预报',
           event: 'E2026-09',
           model: 'experience',
-          condition: '主汛期（汛限水位）',
+          condition: '',
           scheme: '',
           scenario: '设计情景 A（P=5%）',
         },
@@ -259,6 +259,7 @@
         this.onPhaseChange()
         if (!this.editingTaskKey && !copyKey) this.rainfall.range = [this.stage.startTime, this.stageEndTime]
         this.setupConfigOptions(!!this.editingTaskKey||!!copyKey)
+        if (!this.fixedLocked) this.syncConditionByStartTime()
       } catch (error) { this.storageError = error.message }
     },
     computed: {
@@ -412,7 +413,14 @@
         input.inputProcesses=ForecastInputProcesses.build(input);return input
       },
       invalidateConfirmations() { Object.values(this.periodPlans).flat().forEach(plan=>{plan.confirmed=false}) },
-      stageEdited() { if(this.fixedLocked)return;this.stage.timeBasis='duration';delete this.stage.calculationEndTime;this.onPhaseChange(); this.invalidateConfirmations();this.receiveWeather();if(this.rainfall.source==='manual'){this.rainfall.range=[this.stage.startTime,this.stageEndTime];this.syncManualRain()} },
+      syncConditionByStartTime() {
+        if (this.fixedLocked) return
+        const name = window.EngineeringArchive && EngineeringArchive.matchConditionNameByTime
+          ? EngineeringArchive.matchConditionNameByTime(this.stage.startTime)
+          : ''
+        this.basic.condition = name || '未匹配到适用工况'
+      },
+      stageEdited() { if(this.fixedLocked)return;this.stage.timeBasis='duration';delete this.stage.calculationEndTime;this.syncConditionByStartTime();this.onPhaseChange(); this.invalidateConfirmations();this.receiveWeather();if(this.rainfall.source==='manual'){this.rainfall.range=[this.stage.startTime,this.stageEndTime];this.syncManualRain()} },
       onPhaseChange() {
         const key = this.periods.some(part=>part.key===this.activePeriod) ? this.activePeriod : this.periods[0] && this.periods[0].key || this.stage.phase
         this.activePeriod = key
@@ -829,7 +837,7 @@
                 <a-select v-model="basic.model" :disabled="fixedLocked" :options="modelOptions" placeholder="请选择模型" />
               </a-form-item>
               <a-form-item label="工况">
-                <a-input v-model="basic.condition" :disabled="fixedLocked" placeholder="主汛期（汛限水位）" />
+                <a-input :model-value="basic.condition || '按起报时间自动匹配'" disabled />
               </a-form-item>
             </a-form>
 

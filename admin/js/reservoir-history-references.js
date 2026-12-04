@@ -93,8 +93,11 @@
       return { key: first.reservoirs[i].key, name: result.name, adoption: adoption(record, 'inflow', range, result.name) }
     }) : []
     if (!direct) put(rainRecord.id, rainRecord)
+    const matchedCondition = window.EngineeringArchive && EngineeringArchive.matchConditionNameByTime
+      ? (EngineeringArchive.matchConditionNameByTime(first.start) || '未匹配到适用工况')
+      : '未匹配到适用工况'
     return { schema: 1, provenance: 'prototype-fixture', basic: { name: task.name, event: task.event || '',
-      model: 'experience', condition: '本批起调工况' }, stage, inputMode: direct ? 'DIRECT_INFLOW' : 'RAINFALL',
+      model: 'experience', condition: matchedCondition }, stage, inputMode: direct ? 'DIRECT_INFLOW' : 'RAINFALL',
       rainfall: { source, range, region: '余姚市', adoption: direct ? null : copy, editedPoints: direct ? [] : clone(city),
         regionalMode: false, manualTotal: manual ? sum(city) : null },
       directRows, initialRows, initialEntryMode: 'manual', initialSoilState: '',

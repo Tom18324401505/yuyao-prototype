@@ -517,6 +517,171 @@
     return curve && Array.isArray(curve.points) && curve.points.length ? curve.points : null
   }
 
+  // 控运工况名称固定枚举：档案页不可改名；预报按起报时间匹配；校核取关联工况水位。
+  const WATER_PLAN_STORAGE_KEY = 'yy.engineering.waterPlans.v1'
+  const OPERATION_CONDITIONS = [
+    { key: 'pre-flood', name: '前汛期（汛限水位）', start: '04-15', end: '06-14', source: '调度规程', levelFrom: 'floodLimit', offset: 0.3 },
+    { key: 'main-flood', name: '主汛期（汛限水位）', start: '06-15', end: '09-14', source: '调度规程', levelFrom: 'floodLimit', offset: 0 },
+    { key: 'post-flood', name: '后汛期（汛限水位）', start: '09-15', end: '10-15', source: '调度规程', levelFrom: 'floodLimit', offset: 0.6 },
+    { key: 'non-flood', name: '非汛期 / 蓄水期', start: '10-16', end: '次年 03-31', source: '设计参数', levelFrom: 'normalPool', offset: 0 },
+    { key: 'dry', name: '枯水期 / 供水期', start: '11-01', end: '03-31', source: '调度规程', levelFrom: 'dry', offset: 0 },
+  ]
+  const MEMBER_ARCHIVE_IDS = { R1: '1', R2: '2', R3: '4', 'sample-SXK': '13' }
+
+  function toMonthDay(text) {
+    const match = String(text || '').match(/(\d{1,2})-(\d{1,2})/)
+    return match ? Number(match[1]) * 100 + Number(match[2]) : null
+  }
+
+  function seasonSpan(startText, endText) {
+    const start = toMonthDay(startText)
+    const end = toMonthDay(endText)
+    if (start == null || end == null) return 9999
+    return start <= end ? end - start : (1231 - start) + (end - 101)
+  }
+
+  function inSeasonRange(monthDay, startText, endText) {
+    const start = toMonthDay(startText)
+    const end = toMonthDay(endText)
+    if (monthDay == null || start == null || end == null) return false
+    return start <= end ? monthDay >= start && monthDay <= end : monthDay >= start || monthDay <= end
+  }
+
+  function parseLimitOffset(text) {
+    const value = Number(String(text || '').replace(/^\+/, ''))
+    return Number.isFinite(value) ? value : 0
+  }
+
+  function roundLevel(value) {
+    return Number.isFinite(Number(value)) ? Math.round(Number(value) * 100) / 100 : null
+  }
+
+  function seedLevelFor(record, recipe) {
+    const flood = Number(record && record.floodLimitLevel)
+    const normal = Number(record && record.normalPoolLevel)
+    const dead = Number(record && record.deadWaterLevel)
+    if (recipe.levelFrom === 'floodLimit' && Number.isFinite(flood)) return roundLevel(flood + recipe.offset)
+    if (recipe.levelFrom === 'normalPool' && Number.isFinite(normal)) return roundLevel(normal + recipe.offset)
+    if (recipe.levelFrom === 'dry') {
+      if (Number.isFinite(flood)) return roundLevel(flood - 1.28)
+      if (Number.isFinite(dead) && Number.isFinite(normal)) return roundLevel(dead + (normal - dead) * 0.4)
+    }
+    return null
+  }
+
+  function readStoredWaterPlans() {
+    try {
+      return JSON.parse(window.localStorage.getItem(WATER_PLAN_STORAGE_KEY) || '{}') || {}
+    } catch (error) {
+      return {}
+    }
+  }
+
+  function writeStoredWaterPlans(all) {
+    try {
+      window.localStorage.setItem(WATER_PLAN_STORAGE_KEY, JSON.stringify(all || {}))
+    } catch (error) {
+      // 存储不可用时仅保留内存结果。
+    }
+  }
+
+  function seedWaterLevelPlans(record) {
+    return OPERATION_CONDITIONS.map((item, index) => ({
+      key: 'water-' + item.key,
+      conditionKey: item.key,
+      condition: item.name,
+      level: seedLevelFor(record, item),
+      upLimit: '+0.10',
+      downLimit: '-0.10',
+      start: item.start,
+      end: item.end,
+      source: item.source,
+      order: index,
+    }))
+  }
+
+  // 按工程读取控运计划：本地编辑优先，否则按固定工况 + 档案特征水位生成。
+  function waterLevelPlansOf(engineeringId) {
+    const id = String(engineeringId || '')
+    const stored = readStoredWaterPlans()[id]
+    if (Array.isArray(stored) && stored.length) {
+      return stored.map((item, index) => ({ ...item, key: item.key || ('water-' + index), order: index }))
+    }
+    const record = load().find((item) => item.type === 'reservoir' && String(item.id) === id) || {}
+    return seedWaterLevelPlans(record)
+  }
+
+  function saveWaterLevelPlans(engineeringId, plans) {
+    const id = String(engineeringId || '')
+    if (!id) return
+    const all = readStoredWaterPlans()
+    all[id] = (plans || []).map((item, index) => ({
+      key: item.key || ('water-' + index),
+      conditionKey: item.conditionKey || '',
+      condition: item.condition,
+      level: item.level,
+      upLimit: item.upLimit,
+      downLimit: item.downLimit,
+      start: item.start,
+      end: item.end,
+      source: item.source,
+      order: index,
+    }))
+    writeStoredWaterPlans(all)
+  }
+
+  // 按起报时间匹配工况：重叠时取适用时段更短的一条（如枯水期优先于非汛期）。
+  function matchConditionByTime(datetime, plans) {
+    const list = Array.isArray(plans) && plans.length ? plans : OPERATION_CONDITIONS.map((item) => ({
+      conditionKey: item.key,
+      condition: item.name,
+      start: item.start,
+      end: item.end,
+    }))
+    const date = new Date(String(datetime || '').replace(' ', 'T') + '+08:00')
+    if (!Number.isFinite(date.getTime())) return null
+    const monthDay = (date.getMonth() + 1) * 100 + date.getDate()
+    const hits = list.filter((item) => inSeasonRange(monthDay, item.start, item.end))
+    if (!hits.length) return null
+    hits.sort((a, b) => seasonSpan(a.start, a.end) - seasonSpan(b.start, b.end))
+    return hits[0]
+  }
+
+  function matchConditionNameByTime(datetime) {
+    const hit = matchConditionByTime(datetime)
+    return hit ? (hit.condition || hit.name || '') : ''
+  }
+
+  // 按成员键 / 档案 id / 库名取关联工况，供控运-规程校核取控制水位。
+  function resolveWaterPlan(memberKeyOrId, datetime) {
+    const archiveId = MEMBER_ARCHIVE_IDS[memberKeyOrId] || String(memberKeyOrId || '')
+    const byId = archiveId ? waterLevelPlansOf(archiveId) : []
+    let plans = byId
+    if (!plans.length) {
+      const record = load().find((item) => item.type === 'reservoir' && (item.id === memberKeyOrId || item.name === memberKeyOrId))
+      plans = record ? waterLevelPlansOf(record.id) : OPERATION_CONDITIONS.map((item) => ({
+        conditionKey: item.key,
+        condition: item.name,
+        start: item.start,
+        end: item.end,
+        level: null,
+        upLimit: '+0.10',
+        downLimit: '-0.10',
+      }))
+    }
+    const matched = matchConditionByTime(datetime, plans)
+    if (!matched) return null
+    const high = roundLevel(Number(matched.level) + parseLimitOffset(matched.upLimit))
+    const low = roundLevel(Number(matched.level) + parseLimitOffset(matched.downLimit))
+    return {
+      ...matched,
+      archiveId,
+      high: Number.isFinite(high) ? high : null,
+      low: Number.isFinite(low) ? low : null,
+      controlLevel: roundLevel(matched.level),
+    }
+  }
+
   window.EngineeringArchive = {
     STORAGE_KEY,
     typeConfig,
@@ -540,5 +705,12 @@
     curvesOf,
     capacityCurve,
     curveSeed: CURVE_SEED,
+    OPERATION_CONDITIONS,
+    MEMBER_ARCHIVE_IDS,
+    waterLevelPlansOf,
+    saveWaterLevelPlans,
+    matchConditionByTime,
+    matchConditionNameByTime,
+    resolveWaterPlan,
   }
 })()

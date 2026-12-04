@@ -57,13 +57,25 @@
       reservoirs.push({ key: member.id, name: member.name, mode, start: firstLevel.toFixed(2) + ' m', state: '已采用' })
       const suffix = numberId + '/' + key + '/' + member.id
       const source = (label) => ({ label, version: 'v1', ref: numberId + '/' + label + '/' + suffix, start, end, verified: true })
+      // 控运计划上限取起报时间匹配到的关联工况控制水位（含升限）；无档案匹配时回退合成值。
+      const linked = window.EngineeringArchive && EngineeringArchive.resolveWaterPlan
+        ? EngineeringArchive.resolveWaterPlan(member.id, start)
+        : null
+      const planHigh = linked && linked.high != null ? linked.high : round(member.level + spec.maxOffset)
+      const planTarget = linked && linked.controlLevel != null && spec.target != null
+        ? linked.controlLevel
+        : (spec.target == null ? null : round(member.level + spec.target))
+      const planLabel = linked && linked.condition
+        ? ('控运计划·' + linked.condition)
+        : '控运计划'
       checkBasis[member.id] = {
         plan: {
-          ...source('控运计划'), high: round(member.level + spec.maxOffset),
-          target: spec.target == null ? null : round(member.level + spec.target),
+          ...source(planLabel), high: planHigh,
+          target: planTarget,
           tolerance: key === 'post' ? 0.12 : null,
+          condition: linked ? linked.condition : '',
         },
-        regulation: { ...source('调度规程'), min: round(5 * member.scale), fall: 0.075, warning: round(member.level + spec.maxOffset) },
+        regulation: { ...source('调度规程'), min: round(5 * member.scale), fall: 0.075, warning: planHigh },
         engineering: key === 'post' && index === 3 ? null : {
           ...source('工程特征'),
           curve: [[member.level - 0.6, round(24 * member.scale)], [member.level + 0.4, round(37 * member.scale)], [member.level + 1.4, round(52 * member.scale)]],

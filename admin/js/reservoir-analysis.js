@@ -830,12 +830,227 @@
     return '\uFEFF' + lines.join('\r\n')
   }
 
+  const CHECK_ORDER = [
+    '库水位上限',
+    '期末控制水位上限',
+    '期末控制水位下限',
+    '最小下泄流量',
+    '库水位下降速率',
+    '泄流曲线能力',
+    '库容与水位曲线偏差',
+    '水量平衡残差',
+    '下游允许下泄',
+  ]
+
+  const CHECK_NOTES = {
+    '库水位上限': '依据起报时间匹配的关联工况控运水位（含升限）：全阶段库水位不得超过该上限',
+    '期末控制水位上限': '依据关联工况控制水位：预泄期/退水期期末水位不得超过目标上限',
+    '期末控制水位下限': '依据关联工况控制水位：退水期期末水位不得低于目标下限',
+    '最小下泄流量': '依据本批调度规程：出库流量须满足最小生态/调度下泄要求',
+    '库水位下降速率': '依据本批调度规程：相邻时段水位降率不得超过规程上限',
+    '泄流曲线能力': '依据工程特征泄流曲线：出库流量不得超出当前水位对应泄流能力',
+    '库容与水位曲线偏差': '依据工程特征水位—库容曲线：成果库容与插值库容偏差不得超容差',
+    '水量平衡残差': '依据水量平衡校核：时段入出库水量差与库容变化残差不得超容差',
+    '下游允许下泄': '依据本批下游承泄情景：出库流量不得超过分时段下游允许下泄限值',
+  }
+
+  function formatCheckItemCell(row) {
+    if (!row) return { text: '不适用', subText: '', time: '', tone: 'muted', tip: '本阶段未设置该项校核目标' }
+    const srcText = row.source ? (row.source.label + '（' + row.source.ref + ' · ' + row.source.version + '）') : '依据待核对'
+    if (row.status === '通过') {
+      return {
+        text: '通过',
+        subText: row.actual && row.actual !== '—' ? row.actual : '',
+        time: '',
+        tone: 'success',
+        tip: srcText + ' · 限值 ' + row.expected + ' · 预报值 ' + row.actual + (row.note ? ' · ' + row.note : ''),
+      }
+    }
+    if (row.status === '超限') {
+      return {
+        text: '超限',
+        subText: (row.actual && row.actual !== '—' ? row.actual : '') + (row.expected && row.expected !== '—' ? '（' + row.expected + '）' : ''),
+        time: '',
+        tone: 'danger',
+        tip: srcText + ' · 限值 ' + row.expected + ' · 预报值 ' + row.actual + (row.note ? ' · ' + row.note : ''),
+      }
+    }
+    return {
+      text: '待核对',
+      subText: row.actual && row.actual !== '—' ? row.actual : '依据待核对',
+      time: '',
+      tone: 'warning',
+      tip: srcText + (row.note ? ' · ' + row.note : ''),
+    }
+  }
+
+  function buildCheckRows(members) {
+    const seen = new Set()
+    members.forEach((m) => {
+      if (m.isSummary || !m.check || !Array.isArray(m.check.rows)) return
+      m.check.rows.forEach((r) => seen.add(r.name))
+    })
+    if (!seen.size) return []
+    const ordered = CHECK_ORDER.filter((name) => seen.has(name)).concat([...seen].filter((name) => !CHECK_ORDER.includes(name)))
+    return ordered.map((name) => ({
+      key: 'check:' + name,
+      label: name,
+      note: CHECK_NOTES[name] || '按本批绑定核验依据逐项比对',
+      values: Object.fromEntries(members.map((member) => {
+        if (member.isSummary) {
+          const peers = members.filter((p) => !p.isSummary && p.stageKey === member.stageKey && p.check && Array.isArray(p.check.rows))
+          const matched = peers.map((p) => ({ name: p.name, row: p.check.rows.find((r) => r.name === name) })).filter((item) => item.row)
+          if (!matched.length) return [member.key, { text: '不适用', subText: '', time: '', tone: 'muted', tip: '本阶段未设置该项校核目标' }]
+          const failed = matched.filter((item) => item.row.status === '超限')
+          const pending = matched.filter((item) => item.row.status === '待核对')
+          const total = matched.length
+          if (failed.length) {
+            return [member.key, {
+              text: failed.length + '/' + total + ' 库超限',
+              subText: pending.length ? ('待核对 ' + pending.length + ' 库') : '',
+              time: '',
+              tone: 'danger',
+              tip: '超限水库：' + failed.map((item) => item.name).join('、') + (pending.length ? '；待核对：' + pending.map((item) => item.name).join('、') : ''),
+            }]
+          }
+          if (pending.length) {
+            return [member.key, {
+              text: pending.length + '/' + total + ' 库待核对',
+              subText: '',
+              time: '',
+              tone: 'warning',
+              tip: '待核对水库：' + pending.map((item) => item.name).join('、'),
+            }]
+          }
+          return [member.key, {
+            text: '均通过',
+            subText: total + ' 库达标',
+            time: '',
+            tone: 'success',
+            tip: '全部 ' + total + ' 座水库均通过「' + name + '」校核',
+          }]
+        }
+        if (!member.check || !Array.isArray(member.check.rows)) {
+          return [member.key, { text: '—', reason: '暂无控运-规程校核结果' }]
+        }
+        const hit = member.check.rows.find((r) => r.name === name)
+        return [member.key, formatCheckItemCell(hit)]
+      })),
+    }))
+  }
+
+  // 生成「水库预报成果」右侧「防洪安全与约束」入口摘要及弹窗逐项明细（与统计分析 100% 同源）
+  function buildSafetyDetail(stats, record, rangeText) {
+    if (!stats) return null
+    const rows = []
+    let exceeded = 0
+    let normal = 0
+    let missing = 0
+    const pushItem = (name, limit, actual, status, tone, note, countAsConstraint) => {
+      rows.push({ name, limit, actual, status, tone, note })
+      if (!countAsConstraint) return
+      if (tone === 'danger' || tone === 'warning') exceeded += 1
+      else if (tone === 'success') normal += 1
+      else missing += 1
+    }
+
+    const fl = record ? toNumber(record.floodLimitLevel) : null
+    const fh = record ? toNumber(record.floodControlHighLevel) : null
+    const ds = record ? toNumber(record.designFloodLevel) : null
+    const ch = record ? toNumber(record.checkFloodLevel) : null
+    const safeQ = record ? toNumber(record.downstreamSafeDischarge) : null
+    const rateLim = record ? toNumber(record.levelChangeRateLimit) : null
+
+    // 1. 水库风险状态
+    if (stats.riskStatus) {
+      const maxStr = stats.maxLevel ? stats.maxLevel.value.toFixed(2) + ' m（' + shortTime(stats.maxLevel.time) + '）' : '—'
+      const refStr = [fl !== null ? '汛限 ' + fl.toFixed(2) : '', fh !== null ? '防洪高 ' + fh.toFixed(2) : '', ds !== null ? '设计 ' + ds.toFixed(2) : ''].filter(Boolean).join(' / ') + ' m'
+      pushItem('水库风险状态', refStr, maxStr, stats.riskStatus.text, stats.riskStatus.tone, stats.riskStatus.tip, false)
+    }
+
+    // 2. 超汛限幅度 / 历时
+    if (stats.overFloodLimit) {
+      const actual = stats.overFloodLimit.exceeded
+        ? stats.overFloodLimit.text + ' · ' + stats.overFloodLimit.subText
+        : stats.overFloodLimit.text + (stats.overFloodLimit.subText ? '（' + stats.overFloodLimit.subText + '）' : '')
+      pushItem('超汛限幅度 / 历时', fl !== null ? '汛限 ' + fl.toFixed(2) + ' m' : '—', actual, stats.overFloodLimit.exceeded ? '超限' : '正常', stats.overFloodLimit.tone, stats.overFloodLimit.tip, true)
+    }
+
+    // 3. 距防洪高水位余量
+    if (stats.marginToFloodHigh) {
+      const v = stats.marginToFloodHigh.value
+      const isOver = v < -1e-9
+      pushItem('距防洪高水位余量', fh !== null ? '防洪高 ' + fh.toFixed(2) + ' m' : '—', (v > 0 ? '+' : '') + v.toFixed(2) + ' m', isOver ? '超防洪高' : '正常', isOver ? 'danger' : 'success', stats.marginToFloodHigh.tip, true)
+    }
+
+    // 4. 超下游安全泄量 / 历时
+    if (stats.overSafeDischarge) {
+      const actual = stats.overSafeDischarge.exceeded
+        ? stats.overSafeDischarge.text + ' · ' + stats.overSafeDischarge.subText
+        : stats.overSafeDischarge.text
+      pushItem('超下游安全泄量 / 历时', safeQ !== null ? '安全泄量 ' + safeQ.toFixed(1) + ' m³/s' : '—', actual, stats.overSafeDischarge.exceeded ? '超限' : '正常', stats.overSafeDischarge.tone, stats.overSafeDischarge.tip, true)
+    }
+
+    // 5. 本批控制目标对照
+    if (stats.controlTargetCheck) {
+      const actual = stats.controlTargetCheck.text + (stats.controlTargetCheck.subText ? ' · ' + stats.controlTargetCheck.subText : '')
+      pushItem('本批控制目标对照', '本批调度入参', actual, stats.controlTargetCheck.exceeded ? '超标' : '满足', stats.controlTargetCheck.tone, stats.controlTargetCheck.tip, true)
+    }
+
+    // 6. 水位升降速率（大坝安全）
+    if (positive(rateLim) && (stats.maxFallRate || stats.maxRiseRate)) {
+      const fallVal = stats.maxFallRate && typeof stats.maxFallRate.value === 'number' ? stats.maxFallRate.value : 0
+      const riseVal = stats.maxRiseRate && typeof stats.maxRiseRate.value === 'number' ? stats.maxRiseRate.value : 0
+      const isOver = fallVal > rateLim + 1e-9 || riseVal > rateLim + 1e-9
+      const actualParts = []
+      actualParts.push('最大降率 ' + (fallVal > 0 ? fallVal.toFixed(3) + ' m/h' : '无降落'))
+      actualParts.push('最大涨率 ' + (riseVal > 0 ? riseVal.toFixed(3) + ' m/h' : '无涨水'))
+      const noteParts = []
+      if (stats.maxFallRate && stats.maxFallRate.time) noteParts.push('最大降率时刻 ' + shortTime(stats.maxFallRate.time))
+      if (stats.maxRiseRate && stats.maxRiseRate.time) noteParts.push('最大涨率时刻 ' + shortTime(stats.maxRiseRate.time))
+      pushItem('水位升降速率', '≤ ' + rateLim.toFixed(2) + ' m/h', actualParts.join('；'), isOver ? '超限' : '正常', isOver ? 'danger' : 'success', noteParts.join('；') || '本阶段水位无明显涨落', true)
+    }
+
+    // 7. 距超汛限 / 距超设计可纳雨量
+    if (stats.rainToFloodLimit) {
+      const actual = stats.rainToFloodLimit.exceeded ? '已越限' : (stats.rainToFloodLimit.value.toFixed(1) + ' mm')
+      pushItem('距超汛限可纳雨量', fl !== null ? '汛限 ' + fl.toFixed(2) + ' m' : '—', actual, stats.rainToFloodLimit.exceeded ? '已越限' : '有余量', stats.rainToFloodLimit.exceeded ? 'warning' : 'success', stats.rainToFloodLimit.tip, false)
+    }
+    if (stats.rainToDesign) {
+      const actual = stats.rainToDesign.exceeded ? '已越限' : (stats.rainToDesign.value.toFixed(1) + ' mm')
+      pushItem('距超设计可纳雨量', ds !== null ? '设计 ' + ds.toFixed(2) + ' m' : '—', actual, stats.rainToDesign.exceeded ? '已越限' : '有余量', stats.rainToDesign.exceeded ? 'danger' : 'success', stats.rainToDesign.tip, false)
+    }
+
+    if (!rows.length) return null
+    const archiveSummary = [
+      fl !== null ? '汛限 ' + fl.toFixed(2) + ' m' : '',
+      fh !== null ? '防洪高 ' + fh.toFixed(2) + ' m' : '',
+      ds !== null ? '设计 ' + ds.toFixed(2) + ' m' : '',
+      ch !== null ? '校核 ' + ch.toFixed(2) + ' m' : '',
+      safeQ !== null ? '下游安全泄量 ' + safeQ.toFixed(0) + ' m³/s' : '',
+      positive(rateLim) ? '升降速率上限 ' + rateLim.toFixed(2) + ' m/h' : '',
+    ].filter(Boolean)
+
+    return {
+      riskText: stats.riskStatus ? stats.riskStatus.text : '',
+      riskTone: stats.riskStatus ? stats.riskStatus.tone : '',
+      exceeded,
+      normal,
+      missing,
+      rangeText: rangeText || '',
+      archiveSummary,
+      rows,
+    }
+  }
+
   window.ReservoirAnalysis = {
     METRICS,
     flowVolume,
     capacityAt,
     analyseMember,
     buildJointSummary,
+    buildCheckRows,
+    buildSafetyDetail,
     formatCell,
     buildCsv,
   }
