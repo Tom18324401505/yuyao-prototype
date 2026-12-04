@@ -359,10 +359,7 @@
     template: `
       <div class="list-search-table-page pol-page">
         <a-card class="general-card" :bordered="false">
-          <div class="pol-page-head">
-            <h2 class="pro-menu-title">操作记录</h2>
-            <p class="pol-page-desc">统一查看门户各模块与其他系统的操作记录，以及登录记录和模块访问记录；不展示凭证与业务表单原文。</p>
-          </div>
+          <div class="pol-page-head"></div>
 
           <a-tabs v-model:active-key="activeTab" type="rounded" class="pol-tabs">
             <a-tab-pane key="operations" title="操作记录">

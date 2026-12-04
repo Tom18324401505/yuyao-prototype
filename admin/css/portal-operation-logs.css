@@ -37,6 +37,10 @@
   margin-bottom: 16px;
 }
 
+.pol-page-head:empty {
+  display: none;
+}
+
 .pol-page-title {
   margin: 0;
   font-size: 18px;
