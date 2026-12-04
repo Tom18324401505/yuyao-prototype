@@ -1,7 +1,16 @@
 /* 菜单管理（system/menus）
  * 分栏详情布局与右侧信息区沿用 portal-role-groups.css 的类名，这里只写本页私有样式：
- * 应用标签、新增工具条、菜单树节点。
+ * 菜单树面板宽度、应用标签、新增工具条、菜单树节点与下级菜单表。
  */
+
+.list-master-detail-page.sm-page .list-md-master {
+  flex: 0 0 280px;
+  width: 280px;
+}
+
+.list-master-detail-page.sm-page .list-md-list {
+  padding: 8px 12px 12px;
+}
 
 /* 标题：菜单 + 所属应用 */
 .list-master-detail-page .sm-master-heading {
@@ -69,5 +78,20 @@
   font-size: 12px;
   line-height: 22px;
   color: var(--color-text-2);
-  word-break: break-all;
+  overflow-wrap: anywhere;
+}
+
+.list-master-detail-page .list-md-table-wrap .sm-entry-addr {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow-wrap: normal;
+}
+
+@media (max-width: 992px) {
+  .list-master-detail-page.sm-page .list-md-master {
+    flex: none;
+    width: 100%;
+  }
 }

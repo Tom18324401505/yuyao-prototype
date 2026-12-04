@@ -83,7 +83,7 @@
       syncUrl(){history.replaceState(null,'',F.url('./forecast-results.html',this.taskKey,this.dispatchId))},
       format(v){return F.empty(v)?'—':String(v)},
       // 采用入参在任务详情页的入参信息中完整展示
-      goInputs(){if(!this.dispatch)return;location.href=this.task.kind==='plain'?'./plain-forecast-tasks.html?task='+encodeURIComponent(this.taskKey):F.url('./reservoir-forecast-task-detail.html',this.taskKey,this.dispatchId)},
+      goInputs(){if(!this.dispatch)return;location.href=F.url(this.task.kind==='plain'?'./plain-forecast-task-detail.html':'./reservoir-forecast-task-detail.html',this.taskKey,this.dispatchId)},
       goBack(){location.href=F.url(this.task&&this.task.kind==='plain'?'./plain-forecast-tasks.html':'./forecast-tasks.html')},
       openRetry(){if(!this.dispatch||this.dispatch.status!=='failed'||this.retryRequest)return;this.retryReason='';this.retryVisible=true},
       saveRetry(){

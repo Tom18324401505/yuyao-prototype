@@ -186,13 +186,12 @@
       },
       childColumns() {
         return [
-          { title: t.fieldName, dataIndex: 'name', width: 150 },
-          { title: t.fieldType, slotName: 'type', width: 80 },
-          { title: t.fieldRoute, slotName: 'route', minWidth: 160 },
-          { title: t.fieldModule, slotName: 'module', width: 150 },
-          { title: t.fieldSort, dataIndex: 'sort', width: 70 },
-          { title: t.fieldStatus, slotName: 'status', width: 80 },
-          { title: '操作', slotName: 'op', width: 160, fixed: 'right' },
+          { title: t.fieldName, dataIndex: 'name', width: 140, ellipsis: true, tooltip: true },
+          { title: t.fieldType, slotName: 'type', width: 72 },
+          { title: t.fieldRoute, slotName: 'route', ellipsis: true, tooltip: true },
+          { title: t.fieldSort, dataIndex: 'sort', width: 64, align: 'center' },
+          { title: t.fieldStatus, slotName: 'status', width: 76 },
+          { title: '操作', slotName: 'op', width: 148, fixed: 'right' },
         ]
       },
       isEditing() {
@@ -565,7 +564,7 @@
                         :data="childMenus"
                         :pagination="false"
                         :bordered="false"
-                        :scroll="{ x: 760 }"
+                        :scroll="{ x: 640 }"
                       >
                         <template #type="{ record }">
                           <a-tag size="small" :color="typeMap[record.type].color">
@@ -573,10 +572,7 @@
                           </a-tag>
                         </template>
                         <template #route="{ record }">
-                          <span class="sm-entry-addr">{{ record.route || '—' }}</span>
-                        </template>
-                        <template #module="{ record }">
-                          {{ moduleName(record.moduleCode) || '—' }}
+                          <span class="sm-entry-addr" :title="record.route || ''">{{ record.route || '—' }}</span>
                         </template>
                         <template #status="{ record }">
                           <a-tag size="small" :color="record.enabled !== false ? 'green' : 'gray'">

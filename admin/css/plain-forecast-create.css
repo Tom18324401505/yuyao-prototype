@@ -271,3 +271,107 @@
 .pf-process-modal .arco-modal-body { max-height: calc(100vh - 170px); overflow: auto; }
 .pf-process-modal .arco-form-item-content { display: block; }
 .pf-process-modal .arco-alert { margin-bottom: 12px; }
+
+.pf-workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(390px, 42%, 575px);
+  gap: 12px;
+  height: max(540px, calc(100dvh - 180px));
+}
+.pf-settings, .pf-map {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--color-bg-2);
+  border: 1px solid var(--color-border-2);
+  border-radius: 8px;
+}
+.pf-settings-header, .pf-map-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 14px;
+  min-height: 49px;
+  justify-content: space-between;
+}
+.pf-settings-header strong, .pf-map-head strong { white-space: nowrap; color: var(--color-text-1); }
+.pf-step-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 0 10px 8px;
+  border-bottom: 1px solid var(--color-border-2);
+}
+.pf-step-nav button {
+  display: inline-flex;
+  align-items: center;
+  min-height: 34px;
+  padding: 4px 8px;
+  border-radius: 4px;
+  border: 0;
+  cursor: pointer;
+  color: var(--color-text-2);
+  background: transparent;
+  font: inherit;
+}
+.pf-step-nav button:hover { background: var(--color-fill-2); }
+.pf-step-nav button[aria-current] { color: rgb(var(--primary-6)); background: rgb(var(--primary-1)); font-weight: 600; }
+.pf-step-nav button:focus-visible { outline: 2px solid rgb(var(--primary-6)); outline-offset: -2px; }
+.pf-settings-body { flex: 1; min-height: 0; overflow: auto; padding: 12px 14px; }
+.pf-settings .pf-actions { padding: 10px 12px; margin: 0; background: var(--color-bg-2); justify-content: flex-end; }
+.pf-settings .pf-parameter-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 6px 12px; padding: 9px 0; border-top: 1px solid var(--color-border-2); }
+.pf-parameter-row p { grid-column: 1; margin: 0; overflow-wrap: anywhere; color: var(--color-text-2); }
+.pf-parameter-row p + .arco-btn { grid-column: 2; grid-row: 1 / span 2; }
+.pf-parameter-row .arco-input-wrapper { width: 100%; }
+.pf-parameter-row .arco-tag { margin-left: 6px; }
+.pf-parameter-row small { display: block; color: var(--color-text-3); }
+.pf-settings .ppe-water-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.pf-map-head .arco-select { flex: 1; min-width: 0; max-width: 300px; margin-left: auto; }
+.pf-map-stage { flex: 1; min-height: 270px; position: relative; isolation: isolate; overflow: hidden; }
+.pf-map-canvas { position: absolute; inset: 0; background: #e8f0f3; }
+.pf-map-unavailable { position: absolute; inset: 50% 0 auto; text-align: center; }
+.pf-map-pin {
+  background: var(--pin, #236789);
+  border: 2px solid #fff;
+  border-radius: 50%;
+  box-shadow: 0 1px 5px #173f4e80;
+}
+.pf-map-pin.is-selected, .pf-map-pin:focus-visible { outline: 3px solid #183f62; outline-offset: 2px; }
+.pf-map-record {
+  position: absolute;
+  z-index: 450;
+  top: 10px;
+  left: 10px;
+  max-width: min(295px, calc(100% - 24px));
+  max-height: calc(100% - 65px);
+  overflow: auto;
+  background: var(--color-bg-2);
+  color: var(--color-text-1);
+  border: 1px solid var(--color-border-2);
+  border-radius: 6px;
+  box-shadow: 0 4px 16px #2c536326;
+  padding: 10px 12px;
+}
+.pf-map-record header { display: flex; justify-content: space-between; gap: 8px; align-items: flex-start; }
+.pf-map-record header small, .pf-map-record dd small { display: block; color: var(--color-text-3); }
+.pf-map-record dl { margin: 6px 0 0; }
+.pf-map-record dl div { display: flex; justify-content: space-between; gap: 12px; padding: 4px 0; border-top: 1px solid var(--color-border-2); }
+.pf-map-record dd { margin: 0; text-align: right; }
+.pf-map-note, .pf-map-legend small { color: var(--color-text-3); font-size: 12px; margin: 4px 0; }
+.pf-map-time-toggle { color: rgb(var(--primary-6)); background: none; border: 0; padding: 2px 0; font: inherit; cursor: pointer; }
+.pf-map-legend { padding: 8px 12px; }
+.pf-map-legend .arco-checkbox { padding-right: 4px; white-space: nowrap; }
+.pf-map-legend i { display: inline-block; height: 7px; width: 7px; border-radius: 50%; margin-right: 4px; }
+@media (max-width: 900px) {
+  .pf-workspace { height: auto; grid-template-columns: minmax(0, 1fr); }
+  .pf-map { height: min(58dvh, 480px); min-height: 335px; }
+  .pf-map-stage { min-height: 220px; }
+  .pf-settings-body { overflow: visible; }
+}
+@media (max-width: 500px) {
+  .pf-map-head { padding-inline: 8px; gap: 6px; }
+  .pf-map-head strong { font-size: 12px; }
+  .pf-settings .ppe-water-grid { grid-template-columns: minmax(0, 1fr); }
+}

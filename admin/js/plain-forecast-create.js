@@ -2,101 +2,94 @@
   const PLAIN_RAIN_SOURCES = [
     { label: '设计暴雨', value: 'design' },
     { label: '历史暴雨', value: 'history' },
-    { label: '所关联历史洪水事项的降雨序列', value: 'historical-flood' },
+    { label: '历史洪水降雨', value: 'historical-flood' },
   ]
+  const MODE_LABELS = { independent: '独立发起', linked: '关联水库预报调度' }
+  const emptySource = mode => ({ mode, independent: mode === 'independent', task: '', batch: '', resultVersion: '', scenario: '' })
+  const taskOptions = () => [...new Map(PlainForecastData.catalog.map(item => [item.task, { label: item.taskNo + ' · ' + item.name, value: item.task }])).values()]
 
-  const STATION_STATUS = {
-    none: { label: '未发起', color: 'gray', desc: '本平原任务尚未提交，无预测成果' },
-    pending: { label: '未计算', color: 'orange', desc: '任务已提交，计算未完成' },
-    failed: { label: '失败', color: 'red', desc: '计算失败，可原调度重试' },
-    zero: { label: '正常 0', color: 'green', desc: '计算成功，该站水位变化为 0（非缺失）' },
-  }
+  const sections = ['基本设置', '水库出库', '降雨', '水位', '边界设置', '重点闸泵', '片区', '检查提交']
+  const parameterData = window.PlainParameterData
 
   const params = new URLSearchParams(window.location.search)
-  // 截图中的候选成员；真实工程ID和模型入口仍由目录提供，不把本地key当工程ID。
-  function independentRows() {
-    return ['向家弄水库','双溪口水库','陆埠水库','四明湖水库','梁辉水库'].map((name,index)=>({key:'plain-reservoir-'+index,name,engineeringId:null,modelBoundaryRef:null,mode:'constant',hydrograph:'',override:null,points:[],unit:'m³/s',evidence:''}))
+  const independentRows = PlainForecastData.independentRows
+
+  const ReplacementDiff = {
+    props: { rows: { type: Array, required: true } },
+    data: () => ({ columns: [{ title: '入参项', dataIndex: 'field', width: 170, slotName: 'field' }, { title: '当前采用', slotName: 'before' }, { title: '变更后采用', slotName: 'after' }] }),
+    methods: {
+      display(value) { return value === null || value === undefined || value === '' ? '—' : value },
+      changed(row) { return row.changed || this.display(row.before) !== this.display(row.after) },
+    },
+    template: `
+      <a-table class="pf-source-table" :columns="columns" :data="rows" :pagination="false" :bordered="false" :scroll="{x: 620}" row-key="field">
+        <template #field="{record}">{{record.field}} <a-tag v-if="changed(record)" size="small" color="arcoblue">变更</a-tag></template>
+        <template #before="{record}">{{display(record.before)}}</template><template #after="{record}">{{display(record.after)}}</template>
+      </a-table>
+      <div class="pf-source-diff">
+        <section v-for="row in rows" :key="row.field" class="pf-source-diff-item">
+          <div class="pf-source-diff-title">{{row.field}} <a-tag v-if="changed(row)" size="small" color="arcoblue">变更</a-tag></div>
+          <div class="pf-source-diff-value"><span>当前采用</span><b>{{display(row.before)}}</b></div>
+          <div class="pf-source-diff-value" :class="{'is-changed':changed(row)}"><span>变更后采用</span><b>{{display(row.after)}}</b></div>
+        </section>
+      </div>`,
+  }
+  const RainPointTable = {
+    props: { rows: { type: Array, required: true }, editable: Boolean },
+    emits: ['edit'],
+    data: () => ({ columns: [{ title: '时段开始', dataIndex: 'time', width: 155 }, { title: '时段结束', dataIndex: 'endTime', width: 155 }, { title: '雨量（mm）', slotName: 'rainfall', width: 128 }] }),
+    template: `
+      <a-table :columns="columns" :data="rows" :pagination="rows.length>10?{pageSize:10,simple:true}:false" :bordered="false" :scroll="{x:438}" row-key="time" size="small">
+        <template #rainfall="{record}">
+          <a-input-number v-if="editable" :model-value="record.rainfall" model-event="input" :min="0" :precision="3" size="small" :aria-label="record.time+' 雨量（mm）'" @update:model-value="$emit('edit',record,$event)" />
+          <span v-else>{{record.rainfall ?? '—'}}</span>
+        </template>
+      </a-table>`,
   }
 
   const PlainForecastCreatePage = {
     name: 'PlainForecastCreatePage',
+    components: { ReplacementDiff, RainPointTable, PlainParameterEditor: window.PlainParameterEditor, PlainForecastMap: window.PlainForecastMap },
     mixins: [PlainOutflowEditor],
     data() {
       return {
         step: 1,
+        sections,
+        parameters: parameterData.defaults(),
+        ...parameterData.controls(),
         identity: { name: '', event: '2026-11 第 3 场', startTime: '2026-11-08 08:00', durationHours: null },
         legacyDuration: false,
         editingTaskKey: params.get('plainTask') || '',
         hasSubmittedTask: false,
+        lastBatchSnapshot: null,
         sourceError: '',
         storageError: '',
         sourcePreview: null,
+        switchPreview: null,
         sourceAdoption: null,
         linkedProcess: null,
         directoryRevision: 0,
-        taskOptions: [...new Map(PlainForecastData.catalog.map(item => [item.task, { label: item.taskNo + ' · ' + item.name, value: item.task }])).values()],
+        taskOptions: taskOptions(),
         rainSourceOptions: PLAIN_RAIN_SOURCES,
-        stationStatusMap: STATION_STATUS,
+        rainfall: null,
+        rainType: 'design',
+        rainRecords: [],
+        rainSelectedId: '',
+        rainModalVisible: false,
         prefillNote: '',
-        source: {
-          independent: true,
-          task: '',
-          batch: '',
-          resultVersion: 'v1',
-          scenario: 'actual',
-        },
-        sourceForm: { independent: false, task: '', batch: '', resultVersion: '', scenario: '' },
+        source: emptySource('independent'),
+        sourceForm: emptySource('linked'),
         sourceModalVisible: false,
         outflowRows: independentRows(),
         outflowModalVisible: false,
         outflowForm: null,
         plain: {
-          rainSource: 'design',
-          rainStart: '2026-11-08 08:00',
-          rainEnd: '2026-11-10 08:00',
-          rainRegion: '平原河网区（全域）',
-          rainTotal: 74.6,
-          otherName: '上虞方向区间来水',
-          otherValue: 45,
-          tideStation: '澥浦潮位站',
-          tideMode: '实测 + 天文潮预报',
-          tideHigh: 3.42,
-          riverLevel: 1.86,
-          riverNote: '',
+          ...PlainForecastData.rainSummary(null),
         },
-        gates: [
-          {
-            key: 'G1',
-            name: '蜀山大闸',
-            holes: [
-              { id: 'GK-SS-01', no: 1, max: 2.0, opening: 1.2 },
-              { id: 'GK-SS-02', no: 2, max: 2.0, opening: 1.2 },
-              { id: 'GK-SS-03', no: 3, max: 2.0, opening: 1.0 },
-            ],
-          },
-          {
-            key: 'G2',
-            name: '丈亭闸',
-            holes: [
-              { id: 'GK-ZT-01', no: 1, max: 1.6, opening: 0.8 },
-              { id: 'GK-ZT-02', no: 2, max: 1.6, opening: null },
-            ],
-          },
-        ],
         gateModalVisible: false,
         gateForm: null,
         scenarioRef: '',
         presetSource: { gate: {}, pump: {} },
-        pumps: [
-          { key: 'P1', station: '梁辉泵站', unitName: '1# 机组', flow: 15 },
-          { key: 'P2', station: '梁辉泵站', unitName: '2# 机组', flow: 15 },
-          { key: 'P3', station: '城区泵站', unitName: '1# 机组', flow: 8.5 },
-        ],
-        stations: [
-          { key: 'S1', name: '姚江闸下站', river: '姚江干流', status: 'none' },
-          { key: 'S2', name: '丈亭站', river: '姚江支流', status: 'none' },
-          { key: 'S3', name: '澥浦站', river: '沿海河段', status: 'none' },
-        ],
         checkModalVisible: false,
         submitting: false,
         submitRound:crypto.randomUUID(),lastSubmittedSignature:'',
@@ -110,39 +103,72 @@
         if (this.editingTaskKey || copyKey) {
           const task = PlainForecastData.read().find(item => item.key === (this.editingTaskKey||copyKey)) || PlainForecastData.seedTasks.find(item=>item.key===(this.editingTaskKey||copyKey))
           if (!task) { this.storageError = '未找到该平原任务'; return }
-          if (!task.draft) {
+          const latest = task.batches.filter(batch => batch.snapshot).at(-1)?.snapshot
+          this.hasSubmittedTask = !!this.editingTaskKey && task.batches.length > 0
+          this.lastBatchSnapshot = this.editingTaskKey ? latest || null : null
+          if (!task.draft && !latest) {
             this.identity.name=task.name;this.identity.event=task.event;this.identity.startTime=task.startTime
-            this.outflowRows=this.outflowRows.map(row=>({...row,hydrograph:'',override:null,evidence:''}))
+            if (task.source) {
+              this.source = { ...emptySource('linked'), ...task.source }
+              this.sourceError = '历史任务未保存完整的来源采用副本，请重新选择来源'
+              this.outflowRows = []
+            }
             this.prefillNote='历史任务未保存完整入参，请补充并确认后提交新调度'
+            if (copyKey) this.identity.name += '（复制）'
             return
           }
-          const draft = PlainForecastData.clone(task.draft)
-          this.hasSubmittedTask = !!this.editingTaskKey && task.batches.length > 0
-          ;['identity', 'source', 'outflowRows', 'plain', 'gates', 'pumps'].forEach(key => { this[key] = draft[key] })
+          const draft = PlainForecastData.clone(task.draft || latest)
+          ;['identity', 'source', 'outflowRows', 'plain'].forEach(key => { this[key] = draft[key] })
+          const controls = parameterData.controls(draft.gates, draft.pumps)
+          this.gates = controls.gates
+          this.pumps = controls.pumps
+          if (draft.parameters) this.parameters = { ...this.parameters, ...draft.parameters }
           this.presetSource = draft.presetSource || { gate: {}, pump: {} }
           if (!Object.prototype.hasOwnProperty.call(this.identity,'durationHours')) {const period=PlainForecastData.range(draft);this.identity.durationHours=period?period.hours:null;this.legacyDuration=true}
+          this.source.mode = this.source.independent ? 'independent' : 'linked'
+          if (this.source.independent) {
+            const missing = PlainForecastData.missingIndependentMembers(this.outflowRows)
+            this.outflowRows.push(...independentRows().filter(row => missing.includes(row.name)))
+          }
           this.sourceAdoption = draft.sourceAdoption || null
+          this.rainfall = draft.rainfall || null
           this.sourceError = PlainForecastData.linkedIssue(draft)
+          if (!this.rainfall) this.prefillNote = '历史入参未保存完整降雨过程，请核对后重新采用。本次不按原累计量补造过程。'
           if(copyKey){this.identity.name+='（复制）';this.prefillNote='已复制原任务输入，保存后生成新的平原任务'}
           return
         }
-        this.outflowRows = this.outflowRows.map(row => ({ ...row, hydrograph: '', override: null, evidence: '' }))
         if (params.get('batch')) {
-          const item = PlainForecastData.findSource({ task: params.get('task'), batch: params.get('batch'), resultVersion: params.get('version') || 'v1', scenario: 'actual' })
+          const requested = { task: params.get('task'), batch: params.get('batch'), resultVersion: params.get('version') || params.get('resultVersion'), scenario: params.get('scenario') }
+          const item = PlainForecastData.prefillSource(requested)
+          this.source = { ...emptySource('linked'), ...requested }
+          this.outflowRows = []
           if (!item) { this.sourceError = '所选水库调度没有可用成果，请重新选择来源'; return }
           this.applySource(item)
-          this.prefillNote = '已带入所选水库调度 ' + item.batch
+          if (!this.sourceError) this.prefillNote = '已带入所选水库调度 ' + item.batch
         }
       } catch (error) { this.storageError = error.message }
     },
     computed: {
-      calculationRange() { return PlainForecastData.range(this.payload()) },
+      calculationRange() { return PlainForecastData.range({ identity: this.identity, plain: this.plain }) },
+      modeLabel() { return MODE_LABELS[this.source.mode] },
       linkedSource() { return !this.source.independent && PlainForecastData.sameSource(this.source, this.sourceAdoption) ? this.sourceAdoption : null },
+      rainLocked() { return !this.source.independent && this.linkedSource?.rainfallPolicy !== 'separate' },
+      localRainFixed() {
+        const previous = this.lastBatchSnapshot
+        if (!previous?.rainfall) return false
+        const fields = ['independent', 'task', 'batch', 'resultVersion', 'scenario', 'adoptionRef', 'adoptionSignature']
+        return fields.every(key => previous.source[key] === this.source[key])
+      },
+      rainIssues() { return PlainForecastData.rainIssues(this.rainfall, this.calculationRange) },
+      rainLibraryOptions() { return this.rainRecords.map(record => ({ value: record.id, label: [record.code, record.name].filter(Boolean).join(' · ') })) },
+      rainCandidate() {
+        const record = this.rainRecords.find(row => row.id === this.rainSelectedId)
+        return record ? PlainForecastData.libraryRain(this.rainType, record, this.calculationRange) : null
+      },
       currentSource() {
         this.directoryRevision
         const item = this.source.independent ? null : PlainForecastData.findSource(this.source)
-        // 每次主动读取生成当前资料快照，确保提供器原地更新也能触发差异反馈。
-        return item ? PlainForecastData.clone(item) : null
+        return item
       },
       sourceUpdateAvailable() { return !!this.linkedSource && (!this.currentSource || PlainForecastData.signature(this.currentSource) !== PlainForecastData.signature(this.linkedSource)) },
       resultOptions() { this.directoryRevision; return [...new Set(PlainForecastData.catalog.filter(item => item.task === this.sourceForm.task && item.batch === this.sourceForm.batch).map(item => item.resultVersion))].map(value => ({ label: '成果 ' + value, value })) },
@@ -153,59 +179,21 @@
         PlainForecastData.catalog.filter(item => item.task === this.sourceForm.task).forEach(item => {
           if (!batches.has(item.batch) || !item.unavailableReason) batches.set(item.batch, item)
         })
-        return [...batches.values()].map(item => ({ label: item.batch + (item.unavailableReason ? ' · ' + item.unavailableReason : ''), value: item.batch, disabled: !!item.unavailableReason }))
+        return [...batches.values()].map(item => ({ label: item.batch + (item.unavailableReason ? ' · ' + item.unavailableReason : ''), value: item.batch }))
       },
+      sourcePreviewIssue() { return this.sourcePreview ? PlainForecastData.sourceCoverageIssue(this.sourcePreview) : '' },
       sourcePreviewRows() {
         const item = this.sourcePreview
         if (!item) return []
-        return [
-          { field: '起报时间', before: this.identity.startTime, after: item.start },
-          { field: '计算结束时间', before: this.calculationRange && this.calculationRange.end, after: item.end },
-          { field: '降雨资料', before: this.plain.rainName || this.plain.rainSource, after: item.rainName },
-          { field: '降雨时段', before: this.plain.rainStart + ' — ' + this.plain.rainEnd, after: item.start + ' — ' + item.end },
-          { field: '降雨空间范围', before: this.plain.rainRegion, after: item.rainRegion },
-          { field: '累计面雨量（mm）', before: this.plain.rainTotal, after: item.rainTotal },
-          { field: '水库出库来源', before: this.source.independent ? '人工配置' : this.source.batch, after: item.batch },
-          { field: '成果版本', before: this.source.resultVersion, after: item.resultVersion },
-          { field: '关联水库', before: this.outflowRows.map(row => row.name).join('、'), after: item.members.join('、') },
-          { field: '采用依据', before: this.source.adoptionRef, after: item.adoptionRef },
-        ]
+        return this.sourceDiff('linked', item, item.rainfall, PlainForecastData.sourceRows(item))
       },
-      plainRange: {
-        get() {
-          return [this.plain.rainStart, this.plain.rainEnd]
-        },
-        set(value) {
-          if (!this.source.independent) return
-          const range = value || []
-          this.plain.rainStart = range[0] || ''
-          this.plain.rainEnd = range[1] || ''
-        },
+      switchPreviewRows() {
+        if (!this.switchPreview) return []
+        if (this.switchPreview.kind === 'independent') return this.sourceDiff('independent', null, null, independentRows())
+        return this.rainDiff(this.switchPreview.rainfall)
       },
-      gateRows() {
-        return this.gates.map((g) => {
-          const total = g.holes.reduce((sum, h) => sum + (Number(h.opening) || 0), 0)
-          return {
-            key: g.key,
-            name: g.name,
-            holeCount: g.holes.length,
-            total: Math.round(total * 100) / 100,
-            complete: g.holes.every((h) => h.opening !== null && h.opening !== ''),
-            holes: g.holes,
-          }
-        })
-      },
-      pumpTotal() {
-        const total = this.pumps.reduce((sum, p) => sum + (Number(p.flow) || 0), 0)
-        return Math.round(total * 10) / 10
-      },
-      stationRows() {
-        return this.stations.map((s) => ({
-          ...s,
-          level: '—',
-          desc: STATION_STATUS[s.status].desc,
-        }))
-      },
+      parameterIssues() { return parameterData.issues(this.parameters, this.calculationRange, this.gates, this.pumps) },
+      waterIsFixed() { return !!this.lastBatchSnapshot?.parameters?.waterLevels },
       selectedTaskLabel() {
         return this.linkedSource ? this.linkedSource.taskNo + ' · ' + this.linkedSource.name : this.source.task ? (this.source.taskName || this.source.task) + '（原记录）' : '未选择'
       },
@@ -219,21 +207,7 @@
         return this.linkedSource ? this.linkedSource.scenarioLabel : this.source.scenario === 'actual' ? '现状工况（原记录）' : this.source.scenario || '—'
       },
       outflowMissingRows() {
-        return this.source.independent ? this.outflowRows.filter(row=>PlainForecastData.outflowIssues(row,this.calculationRange).length) : this.outflowRows.filter(row=>!row.hydrograph)
-      },
-      gateOpeningTotal() {
-        return this.gates.reduce((sum, g) => {
-          return sum + g.holes.reduce((s, h) => s + (Number(h.opening) || 0), 0)
-        }, 0)
-      },
-      gateIncomplete() {
-        return this.gates.some((g) => g.holes.some((h) => h.opening === null || h.opening === ''))
-      },
-      gateOverLimit() {
-        return this.gates.some((g) => g.holes.some((h) => Number(h.opening) > Number(h.max)))
-      },
-      pumpIncomplete() {
-        return this.pumps.some((p) => p.flow === null || p.flow === '')
+        return this.outflowRows.filter(row => (this.source.independent ? PlainForecastData.outflowIssues(row, this.calculationRange) : PlainForecastData.linkedOutflowIssues(row, this.calculationRange)).length)
       },
       checks() {
         const list = []
@@ -242,7 +216,6 @@
         if (!this.source.independent) {
           const issue = PlainForecastData.linkedIssue(this.payload())
           list.push({ label: '引用输入一致性', status: issue ? 'fail' : 'pass', detail: issue || '引用输入与本次采用副本一致' })
-          if (this.linkedSource) list.push({ label: '来源过程质量', status: 'warn', detail: '引用已配置，完整出库过程与覆盖情况待模型核验' })
         }
         const srcMissing = !this.linkedSource
         list.push({
@@ -254,45 +227,23 @@
         })
         list.push({
           label: '逐库出库',
-          status: this.outflowMissingRows.length ? 'fail' : 'pass',
+          status: !this.outflowRows.length || this.outflowMissingRows.length ? 'fail' : 'pass',
           detail: this.outflowMissingRows.length
             ? '待补充：' + this.outflowMissingRows.map((r) => r.name).join('、')
             : this.outflowRows.length + ' 座水库出库输入已配置',
         })
         list.push({
           label: '本地降雨',
-          status: this.linkedSource && this.plain.rainRef ? (this.plain.rainTotal === null ? 'warn' : 'pass') : this.plain.rainSource && this.plain.rainStart && this.plain.rainEnd && this.plain.rainStart < this.plain.rainEnd && this.plain.rainTotal !== null && this.plain.rainTotal !== '' && Number.isFinite(Number(this.plain.rainTotal)) && Number(this.plain.rainTotal) >= 0 ? 'pass' : 'fail',
-          detail: this.plain.rainTotal !== null ? '累计面雨量 ' + this.plain.rainTotal + ' mm' : this.linkedSource && this.plain.rainRef ? '已引用降雨副本，累计量待模型提供' : '缺少本地降雨过程',
+          status: this.rainIssues.length ? 'fail' : 'pass',
+          detail: this.rainIssues.join('；') || '累计面雨量 ' + this.rainfall?.total + ' mm',
         })
-        if(this.source.independent&&list[list.length-1].status==='pass'){list[list.length-1].status='warn';list[list.length-1].detail+='；完整降雨过程与空间分布待资料接入'}
-        list.push({
-          label: '其他来水',
-          status: this.plain.otherValue === null || this.plain.otherValue === '' ? 'fail' : 'pass',
-          detail: this.plain.otherValue === null || this.plain.otherValue === '' ? '缺少其他来水' : this.plain.otherName + ' ' + this.plain.otherValue + ' m³/s',
+        const groups = [['waterLevels', '河网水位', 4], ['tideBoundaries', '潮位边界', 5], ['gates', '闸孔开度', 6], ['pumps', '泵站排水', 6], ['districts', '片区来水', 7]]
+        groups.forEach(([key, label, step]) => {
+          const errors = this.parameterIssues[key]
+          list.push({ label, step, status: errors.length ? 'fail' : 'pass', detail: errors.length ? errors.slice(0, 3).join('；') + (errors.length > 3 ? '；另有 ' + (errors.length - 3) + ' 项' : '') : '本地校验通过' })
         })
-        list.push({
-          label: '潮位',
-          status: this.plain.tideHigh === null || this.plain.tideHigh === '' ? 'fail' : 'warn',
-          detail: this.plain.tideHigh === null || this.plain.tideHigh === '' ? '缺少潮位边界' : this.plain.tideStation + ' 高潮位 ' + this.plain.tideHigh + ' m；逐时边界、站点映射与修正算法待接入',
-        })
-        list.push({
-          label: '河网初态',
-          status: this.plain.riverLevel === null || this.plain.riverLevel === '' ? 'fail' : 'pass',
-          detail: this.plain.riverLevel === null || this.plain.riverLevel === '' ? '缺少河网初始水位' : '初始水位 ' + this.plain.riverLevel + ' m',
-        })
-        list.push({
-          label: '闸孔开度',
-          status: this.gateIncomplete || this.gateOverLimit ? 'fail' : 'pass',
-          detail: this.gateIncomplete ? '存在未填写的闸孔开度' : this.gateOverLimit ? '存在开度超过最大开度的闸孔，请复核' : '闸孔开度已按孔填写（单位 m）',
-        })
-        list.push({
-          label: '泵站排水',
-          status: this.pumpIncomplete ? 'fail' : 'pass',
-          detail: this.pumpIncomplete ? '存在未填写的泵站排水流量' : '泵站排水流量已填写（单位 m³/s）',
-        })
-        const issues=PlainForecastData.inputIssues(this.payload())
-        list.push({label:'已配置字段校验',status:issues.length?'fail':'pass',detail:issues.length?issues.join('；'):'本地格式、单位与时段检查通过；不代表模型全部输入已齐备'})
-        if(this.source.independent)list.push({label:'模型入口映射',status:'warn',detail:'人工分配已按水库区分，真实工程ID与模型入口映射待平台提供'})
+        const mapping = parameterData.mappingPending(this.parameters)
+        if (mapping.length) list.push({ label: '模型入口映射', status: 'warn', detail: mapping.join('；') })
         return list
       },
       failedChecks() {
@@ -308,9 +259,16 @@
       gateModalTitle() {
         return this.gateForm ? '闸孔开度编辑 · ' + this.gateForm.name : '闸孔开度编辑'
       },
-      scenarioOptions() {
+      presetScenarioOptions() {
         if (!window.DispatchPreset) return []
         return DispatchPreset.load().scenarios.map((scenario) => ({ label: scenario.name, value: scenario.id, scenario }))
+      },
+    },
+    watch: {
+      calculationRange(next, previous) {
+        if (!this.rainLocked && this.rainfall?.kind === 'manual' && (next?.start !== previous?.start || next?.end !== previous?.end)) {
+          this.rainfall = PlainForecastData.manualRain(next, this.rainfall.rows)
+        }
       },
     },
     methods: {
@@ -322,20 +280,60 @@
         if (value && !this.source.independent) return '上游出库引用 ' + this.source.resultVersion
         return ''
       },
-      statusMeta(status) {
-        return STATION_STATUS[status] || STATION_STATUS.none
+      requestMode(mode) {
+        if (mode === this.source.mode) return
+        if (mode === 'linked') this.openSourceModal()
+        else if (!this.lastBatchSnapshot || this.lastBatchSnapshot.source.independent) this.switchPreview = { kind: 'independent' }
       },
-      onIndependentChange(value) {
-        this.sourceAdoption = null
-        this.source = { independent: value, task: '', batch: '', resultVersion: '', scenario: '' }
-        this.sourceError = ''
-        this.outflowRows = independentRows()
-        this.plain.rainName = ''
-        this.plain.rainRef = ''
-        this.plain.rainSource = 'design'
+      applySwitch() {
+        const preview = this.switchPreview
+        if (!preview) return
+        if (preview.kind === 'independent') {
+          this.source = emptySource('independent')
+          this.sourceAdoption = null
+          this.outflowRows = independentRows()
+          this.sourceError = ''
+          this.prefillNote = ''
+          this.rainfall = null
+          this.plain = { ...this.plain, ...PlainForecastData.rainSummary(null) }
+        } else if (!this.rainLocked && !this.localRainFixed) {
+          this.rainfall = PlainForecastData.clone(preview.rainfall)
+          this.rainModalVisible = false
+        }
+        this.switchPreview = null
+      },
+      rainDiff(next) {
+        const old = this.rainfall
+        const period = rain => rain?.start && rain?.end ? rain.start + ' — ' + rain.end : ''
+        return [
+          { field: '降雨资料', before: old?.name, after: next?.name },
+          { field: '降雨时段', before: period(old), after: period(next) },
+          { field: '降雨空间范围', before: old?.region, after: next?.region },
+          { field: '累计面雨量（mm）', before: old?.total, after: next?.total },
+          { field: '降雨过程', before: old?.rows.length ? old.rows.length + ' 个时段' : '', after: next?.rows.length ? next.rows.length + ' 个时段' : '', changed: PlainForecastData.signature(old?.rows) !== PlainForecastData.signature(next?.rows) },
+        ]
+      },
+      sourceDiff(mode, item, rain, rows) {
+        const outflow = row => row?.hydrograph || row?.mode === 'series' ? (row.points?.length || 0) + ' 个时刻' : row?.override != null ? row.override + ' m³/s' : ''
+        const members = [...new Set([...this.outflowRows, ...rows].map(row => row.name))]
+        const byName = (list, name) => list.find(row => row.name === name)
+        const identity = item ? item.batch + ' / ' + item.resultVersion + ' / ' + item.scenarioLabel : ''
+        const current = this.source.batch ? this.source.batch + ' / ' + this.selectedResultLabel + ' / ' + this.selectedScenarioLabel : ''
+        return [
+          { field: '计算工况', before: this.modeLabel, after: MODE_LABELS[mode] },
+          { field: '起报时间', before: this.identity.startTime, after: item?.start || this.identity.startTime },
+          { field: '计算结束时间', before: this.calculationRange?.end, after: item?.end || this.calculationRange?.end },
+          { field: '来源调度 / 版本 / 情景', before: current, after: identity },
+          ...this.rainDiff(rain),
+          ...members.map(name => {
+            const before = byName(this.outflowRows, name), after = byName(rows, name)
+            return { field: name + '出库', before: outflow(before), after: outflow(after),
+              changed: PlainForecastData.signature(before) !== PlainForecastData.signature(after) }
+          }),
+        ]
       },
       openSourceModal() {
-        this.sourceForm = { ...this.source, independent: false }
+        this.sourceForm = { ...emptySource('linked'), ...(this.source.independent ? {} : this.source) }
         this.sourcePreview = null
         this.sourceModalVisible = true
       },
@@ -343,40 +341,76 @@
       onSourceBatchChange() { this.sourceForm.resultVersion = this.resultOptions.length === 1 ? this.resultOptions[0].value : ''; this.onSourceVersionChange() },
       onSourceVersionChange() { this.sourceForm.scenario = this.scenarioOptions.length === 1 ? this.scenarioOptions[0].value : ''; this.sourcePreview = null },
       display(value) { return value === null || value === undefined || value === '' ? '—' : value },
-      diffChanged(row) { return this.display(row.before) !== this.display(row.after) },
       refreshSourceDirectory() {
         this.directoryRevision += 1
         this.sourcePreview = null
-        this.taskOptions = [...new Map(PlainForecastData.catalog.map(item => [item.task, { label: item.taskNo + ' · ' + item.name, value: item.task }])).values()]
+        this.taskOptions = taskOptions()
         ArcoVue.Message.info('已重新读取来源目录，本次采用副本保持不变')
       },
-      payload() { return PlainForecastData.clone({ identity: this.identity, source: this.source, sourceAdoption: this.sourceAdoption, outflowRows: this.outflowRows, plain: this.plain, gates: this.gates, pumps: this.pumps, presetSource: this.presetSource }) },
+      payload() {
+        const plain = { ...this.plain, ...PlainForecastData.rainSummary(this.rainfall) }
+        return PlainForecastData.clone({ identity: this.identity, source: this.source, sourceAdoption: this.sourceAdoption, outflowRows: this.outflowRows, rainfall: this.rainfall, plain, parameters: parameterData.snapshot(this.parameters), gates: this.gates, pumps: this.pumps, presetSource: this.presetSource })
+      },
       applySource(item) {
         this.sourceAdoption = PlainForecastData.clone(item)
-        this.source = { independent: false, task: item.task, taskName: item.name, batch: item.batch, resultVersion: item.resultVersion, scenario: item.scenario, adoptionRef: item.adoptionRef, adoptionSignature: PlainForecastData.signature(item) }
+        this.source = { mode: 'linked', independent: false, task: item.task, taskName: item.name, batch: item.batch, resultVersion: item.resultVersion, scenario: item.scenario, adoptionRef: item.adoptionRef, adoptionSignature: PlainForecastData.signature(item) }
         this.identity.startTime = item.start
-        this.identity.durationHours = (Date.parse(item.end.replace(' ','T'))-Date.parse(item.start.replace(' ','T')))/3600000
+        this.identity.durationHours = PlainForecastData.sourcePeriod(item)?.hours ?? null
         this.legacyDuration = false
-        this.plain = { ...this.plain, rainSource: item.rainSource, rainName: item.rainName, rainStart: item.start, rainEnd: item.end, rainTotal: item.rainTotal, rainRef: item.rainRef, rainRegion: item.rainRegion }
+        this.rainfall = item.rainfall ? PlainForecastData.clone(item.rainfall) : null
+        this.plain = { ...this.plain, ...PlainForecastData.rainSummary(this.rainfall) }
         this.outflowRows = PlainForecastData.sourceRows(item)
-        this.sourceError = ''
+        this.sourceError = PlainForecastData.sourceCoverageIssue(item)
+        this.prefillNote = ''
       },
       confirmSource() {
         const item = PlainForecastData.findSource(this.sourceForm)
-        if (!item || item.unavailableReason) { ArcoVue.Message.warning(item ? item.unavailableReason : '请选择对应任务下的成功调度及可用成果'); return }
+        if (!item) { ArcoVue.Message.warning('请选择对应任务下的成功调度、成果版本及情景'); return }
         if (!this.sourcePreview || PlainForecastData.signature(this.sourcePreview) !== PlainForecastData.signature(item)) { this.sourcePreview = PlainForecastData.clone(item); return }
+        if (this.sourcePreviewIssue) return
+        if (this.linkedSource && PlainForecastData.signature(item) === PlainForecastData.signature(this.linkedSource)) {
+          this.sourcePreview = null
+          this.sourceModalVisible = false
+          return
+        }
         this.applySource(item)
         this.sourcePreview = null
         this.sourceModalVisible = false
         ArcoVue.Message.success('来源及计算入参已更新')
       },
-      clearSource() {
-        this.sourceAdoption = null
-        this.source = { independent: false, task: '', batch: '', resultVersion: '', scenario: '' }
+      openRainLibrary() {
+        if (this.rainLocked || this.localRainFixed) return
+        this.loadRainLibrary(this.rainSourceOptions.some(option => option.value === this.rainfall?.kind) ? this.rainfall.kind : 'design')
+        this.rainModalVisible = true
+      },
+      loadRainLibrary(type) {
+        this.rainType = type
+        this.rainRecords = []
+        this.rainSelectedId = ''
+        try { this.rainRecords = PlainForecastData.libraryRecords(type) }
+        catch (error) { ArcoVue.Message.error(error.message) }
+      },
+      previewLibraryRain() {
+        const candidate = this.rainCandidate
+        if (!candidate?.rainfall || candidate.issues.length) return
+        this.switchPreview = { kind: 'rain', rainfall: PlainForecastData.clone(candidate.rainfall) }
+        this.rainModalVisible = false
+      },
+      requestManualRain() {
+        if (this.rainLocked || this.localRainFixed || this.rainfall?.kind === 'manual') return
+        const rainfall = PlainForecastData.manualRain(this.calculationRange)
+        if (!rainfall.rows.length) { ArcoVue.Message.warning('无法建立逐时雨量时轴，请核对计算时段'); return }
+        if (this.rainfall) this.switchPreview = { kind: 'rain', rainfall }
+        else this.rainfall = rainfall
+      },
+      updateManualRain(record, value) {
+        if (this.rainLocked || this.localRainFixed || this.rainfall?.kind !== 'manual') return
+        record.rainfall = value ?? null
+        this.rainfall.total = PlainForecastData.rainTotal(this.rainfall.rows)
       },
       validateStep(step) {
         if (step === 1) {
-          if (this.sourceError) { ArcoVue.Message.warning('请重新选择来源，或确认采用无水库关联方式'); return false }
+          if (this.sourceError) { ArcoVue.Message.warning(this.sourceError); return false }
           if (this.storageError || !this.identity.name.trim() || !this.identity.startTime) { ArcoVue.Message.warning(this.storageError || '请填写任务名称与起报时间'); return false }
           if (!this.calculationRange) {ArcoVue.Message.warning('请填写有效的预报开始时间和预报时长');return false}
           if (!this.source.independent) {
@@ -388,53 +422,31 @@
           return true
         }
         if (step === 2) {
-          if (this.outflowMissingRows.length) {
+          if (!this.outflowRows.length || this.outflowMissingRows.length) {
             ArcoVue.Message.warning('逐库出库资料缺失：' + this.outflowMissingRows.map((r) => r.name).join('、') + '，必需来水不能缺失')
             return false
           }
           return true
         }
-        if (step === 3) {
-          const issues=PlainForecastData.inputIssues(this.payload()).filter(issue=>!this.outflowRows.some(row=>issue.startsWith(row.name+'：'))&&!this.gates.some(row=>issue.startsWith(row.name))&&!this.pumps.some(row=>issue.startsWith(row.station)))
-          if(issues.length){ArcoVue.Message.warning(issues[0]);return false}
-          if (!this.plain.rainSource || !this.plain.rainStart || !this.plain.rainEnd || this.plain.rainStart >= this.plain.rainEnd || (!this.linkedSource && this.plain.rainTotal === null)) {
-            ArcoVue.Message.warning('请补齐本地降雨来源、时段与累计量')
-            return false
-          }
-          if (this.plain.otherValue === null || this.plain.tideHigh === null || this.plain.riverLevel === null) {
-            ArcoVue.Message.warning('请补齐其他来水、潮位与河网初态')
-            return false
-          }
-          return true
-        }
-        if (step === 4) {
-          if (this.gateIncomplete) {
-            ArcoVue.Message.warning('请补齐闸孔开度（单位 m）')
-            return false
-          }
-          if (this.gateOverLimit) {
-            ArcoVue.Message.warning('存在开度超过最大开度的闸孔，请复核')
-            return false
-          }
-          if (this.pumpIncomplete) {
-            ArcoVue.Message.warning('请补齐泵站排水流量（单位 m³/s）')
-            return false
-          }
-          return true
-        }
-        return true
+        const issues = { 3: this.rainIssues, 4: this.parameterIssues.waterLevels, 5: this.parameterIssues.tideBoundaries,
+          6: [...this.parameterIssues.gates, ...this.parameterIssues.pumps], 7: this.parameterIssues.districts }[step] || []
+        if (issues.length) ArcoVue.Message.warning(issues[0])
+        return !issues.length
+      },
+      selectStep(step) {
+        this.step = step
+        this.$refs.settingsBody?.scrollTo(0, 0)
       },
       next() {
         if (!this.validateStep(this.step)) return
-        if (this.step < 5) this.step += 1
+        if (this.step < this.sections.length) this.selectStep(this.step + 1)
       },
       prev() {
-        if (this.step > 1) this.step -= 1
+        if (this.step > 1) this.selectStep(this.step - 1)
       },
       showLinkedProcess(record) {
         if (!this.linkedSource) return
-        const member = this.linkedSource.memberRecords.find(item => item.outflowRef === record.hydrograph)
-        if (member) this.linkedProcess = PlainForecastData.clone({ ...member, batch: this.linkedSource.batch, version: this.linkedSource.resultVersion, start: this.linkedSource.start, end: this.linkedSource.end })
+        this.linkedProcess = PlainForecastData.clone({ ...record, batch: this.linkedSource.batch, version: this.linkedSource.resultVersion })
       },
       openOutflowModal(record) {
         if (!this.source.independent) return
@@ -465,24 +477,25 @@
         ArcoVue.Message.success('已保存逐库出库设置')
       },
       openGateModal(record) {
-        this.gateForm = { name: record.name, key: record.key, holes: record.holes.map((h) => ({ ...h })) }
+        this.gateForm = PlainForecastData.clone(record)
+        if (record.holes.length && record.totalCount == null) this.gateForm.totalCount = record.holes.length
         this.gateModalVisible = true
       },
+      setHoleCount(value) {
+        if (!Number.isInteger(value) || value < 1 || value > 100) return
+        const gate = this.gateForm
+        gate.totalCount = value
+        gate.holes = Array.from({ length: value }, (_, i) => gate.holes[i] ||
+          { id: gate.key + '-hole-' + (i + 1), no: i + 1, max: null, opening: null })
+      },
+      openHoleCount(gate) { return gate.holes.filter(hole => Number(hole.opening) > 0).length },
       saveGate() {
         const form = this.gateForm
         if (!form) return
-        const missing = form.holes.some((h) => h.opening === null || h.opening === '')
-        if (missing) {
-          ArcoVue.Message.warning('请补齐该闸所有闸孔的开度')
-          return
-        }
-        const over = form.holes.some((h) => Number(h.opening) > Number(h.max))
-        if (over) {
-          ArcoVue.Message.warning('开度不得超过闸孔最大开度')
-          return
-        }
+        const errors = parameterData.gateIssues([form])
+        if (errors.length) { ArcoVue.Message.warning(errors[0]); return }
         const index = this.gates.findIndex((g) => g.key === form.key)
-        if (index >= 0) this.gates.splice(index, 1, { key: form.key, name: form.name, holes: form.holes.map((h) => ({ ...h })) })
+        if (index >= 0) this.gates.splice(index, 1, PlainForecastData.clone(form))
         this.gateModalVisible = false
         ArcoVue.Message.success('已保存闸孔开度（单位 m）')
       },
@@ -516,7 +529,7 @@
       },
       // 联合调度场景：带入场景内全部水闸、泵站的默认调度参数
       applyScenario() {
-        const option = this.scenarioOptions.find((item) => item.value === this.scenarioRef)
+        const option = this.presetScenarioOptions.find((item) => item.value === this.scenarioRef)
         if (!option) return
         const members = option.scenario.members || []
         let count = 0
@@ -577,7 +590,7 @@
           this.hasSubmittedTask = task.batches.length > 0
           const submitted=submit?(task.batches.find(batch=>batch.triggerRound===this.submitRound)||task.batches[task.batches.length-1]):null
           this.created = { taskNo: task.no, batchNo: submitted?submitted.id:'' }
-          if(submit)this.lastSubmittedSignature=signature
+          if(submit){this.lastSubmittedSignature=signature;this.lastBatchSnapshot=submitted?.snapshot||null}
           history.replaceState(null, '', './plain-forecast-create.html?plainTask=' + encodeURIComponent(task.key))
           this.checkModalVisible = false
           if (submit) this.successVisible = true
@@ -597,17 +610,14 @@
           <a-button v-if="hasSubmittedTask" @click="copyPlainTask">复制为新平原任务</a-button>
         </div>
 
-        <a-card class="general-card pro-page-card pf-steps-card">
-          <a-steps :current="step" small label-placement="vertical" class="pf-steps">
-            <a-step title="来源关联" />
-            <a-step title="逐库出库" />
-            <a-step title="平原输入" />
-            <a-step title="闸泵参数" />
-            <a-step title="检查提交" />
-          </a-steps>
-        </a-card>
-
-        <a-card class="general-card pf-body-card">
+        <div class="pf-workspace">
+          <plain-forecast-map :start-time="identity.startTime" />
+          <section class="pf-settings" aria-label="平原预报设置">
+            <header class="pf-settings-header"><strong>预报参数</strong><a-tag size="small">{{ modeLabel }}</a-tag></header>
+            <nav class="pf-step-nav" aria-label="参数设置分区">
+              <button v-for="(label,index) in sections" :key="label" type="button" :aria-current="step===index+1?'step':null" @click="selectStep(index+1)">{{label}}</button>
+            </nav>
+            <div class="pf-settings-body" ref="settingsBody">
             <a-alert v-if="sourceUpdateAvailable" type="warning" :closable="false" class="pf-alert">来源当前资料已变化，本次采用副本保持不变。<a-link @click="openSourceModal">核对更新</a-link></a-alert>
 
           <div v-if="step === 1" class="pf-step-body">
@@ -616,15 +626,17 @@
             <a-form :model="identity" layout="vertical" class="pf-form-grid">
               <a-form-item label="平原预报任务名称" required><a-input v-model="identity.name" placeholder="请输入任务名称" /></a-form-item>
               <a-form-item label="洪水场次"><a-input v-model="identity.event" :disabled="hasSubmittedTask" /></a-form-item>
-              <a-form-item label="预报开始时间" required><a-date-picker v-model="identity.startTime" show-time format="YYYY-MM-DD HH:mm" :disabled="!source.independent || hasSubmittedTask" style="width:100%" /></a-form-item>
-              <a-form-item label="预报时长（h）" required><a-input-number v-model="identity.durationHours" model-event="input" :min="0.001" :precision="3" :disabled="!source.independent || hasSubmittedTask" style="width:100%" /><div class="pf-note">支持整分钟时长；计算时段与降雨资料时段分开校验。</div></a-form-item>
+              <a-form-item label="预报开始时间" required><a-date-picker v-model="identity.startTime" show-time format="YYYY-MM-DD HH:mm" :disabled="!source.independent || !!lastBatchSnapshot" style="width:100%" /></a-form-item>
+              <a-form-item label="预报时长（h）" required><a-input-number v-model="identity.durationHours" model-event="input" :min="0.001" :precision="6" :disabled="!source.independent || !!lastBatchSnapshot" style="width:100%" /><div class="pf-note">支持整分钟时长；计算时段与降雨资料时段分开校验。</div></a-form-item>
               <a-form-item label="计算结束时间"><span>{{calculationRange?calculationRange.end:'—'}}</span></a-form-item>
             </a-form>
             <a-alert v-if="legacyDuration" type="warning" :closable="false">旧稿未保存独立时长，当前按原起报至降雨结束解释；原调度快照保持不变。</a-alert>
-            <h3 class="pf-section-title pf-sub-gap">水库成果来源</h3>
+            <h3 class="pf-section-title pf-sub-gap">计算工况</h3>
             <div class="pf-switch-row">
-              <a-switch v-model="source.independent" :disabled="!!editingTaskKey && !source.independent" aria-label="不关联水库成果" @change="onIndependentChange" />
-              <span class="pf-switch-label">独立发起（无水库来源）</span>
+              <a-radio-group :model-value="source.mode" aria-label="计算工况" @change="requestMode">
+                <a-radio value="linked">关联水库预报调度</a-radio>
+                <a-radio value="independent" :disabled="!!lastBatchSnapshot && !lastBatchSnapshot.source.independent">独立发起</a-radio>
+              </a-radio-group>
             </div>
             <a-alert v-if="sourceError" type="warning" :closable="false" class="pf-alert">{{ sourceError }}</a-alert>
 
@@ -634,15 +646,15 @@
               <a-descriptions-item label="水库任务">{{ selectedTaskLabel }}</a-descriptions-item>
               <a-descriptions-item label="执行调度">{{ selectedBatchLabel }}</a-descriptions-item>
               <a-descriptions-item label="成果版本">{{ selectedResultLabel }}</a-descriptions-item>
-              <a-descriptions-item label="情 景">{{ selectedScenarioLabel }}</a-descriptions-item>
-              <a-descriptions-item label="关联方式">人工确认，不默认取最新</a-descriptions-item><a-descriptions-item v-if="linkedSource" label="采用依据">{{source.adoptionRef}} <a-tag color="orange" size="small">未审核</a-tag></a-descriptions-item>
+              <a-descriptions-item label="情景">{{ selectedScenarioLabel }}</a-descriptions-item>
+              <a-descriptions-item v-if="linkedSource" label="采用依据">{{source.adoptionRef}} <a-tag color="orange" size="small">未审核</a-tag></a-descriptions-item>
             </a-descriptions>
             <a-alert v-else type="warning" show-icon :closable="false" class="pf-alert">
               未关联水库成果，请在下一步配置逐库出库分配。
             </a-alert>
 
             <div class="pf-inline-actions">
-              <a-button type="primary" :disabled="source.independent" @click="openSourceModal">选择来源</a-button>
+              <a-button v-if="!source.independent" type="primary" @click="openSourceModal">选择来源</a-button>
               <a-button v-if="!source.independent" @click="refreshSourceDirectory">刷新来源目录</a-button>
             </div>
 
@@ -650,184 +662,74 @@
 
           <div v-else-if="step === 2" class="pf-step-body">
             <h3 class="pf-section-title">逐库出库{{ source.independent ? '分配' : '过程' }}<a-tag v-if="!source.independent" color="arcoblue" size="small">来源锁定</a-tag></h3>
-            <a-table
-              :columns="[
-                { title: '水库', dataIndex: 'name', minWidth: 130 },
-                { title: '采用过程线', dataIndex: 'hydrograph', minWidth: 190, slotName: 'hydrograph' },
-                { title: '人工分配（m³/s）', dataIndex: 'override', width: 150, slotName: 'override' },
-                { title: '单位', dataIndex: 'unit', width: 90 },
-                { title: '证据', dataIndex: 'evidence', minWidth: 240 },
-                { title: '状态', dataIndex: 'state', width: 100, slotName: 'state' },
-                { title: '操作', dataIndex: 'operations', width: 90, fixed: 'right', slotName: 'operations' },
-              ]"
-              :data="outflowRows"
-              :pagination="false"
-              :bordered="false"
-              :scroll="{ x: 960 }"
-              row-key="key"
-            >
-              <template #hydrograph="{ record }"><a-link v-if="!source.independent && record.hydrograph" @click="showLinkedProcess(record)">{{hydrographLabel(record.hydrograph)}}</a-link><span v-else>{{record.mode==='series'?'人工过程 · '+record.points.length+' 点':'恒定分配'}}</span></template>
-              <template #override="{ record }">{{ record.override === null ? '—' : record.override }}</template>
-              <template #state="{ record }">
-                <a-tag :color="outflowMissingRows.some(row=>row.key===record.key) ? 'orange' : 'green'" size="small">
-                  {{ outflowMissingRows.some(row=>row.key===record.key) ? '待补充' : record.hydrograph ? '已引用' : '已采用' }}
-                </a-tag>
-              </template>
-              <template #operations="{ record }">
-                <a-link v-if="source.independent" @click="openOutflowModal(record)">编辑</a-link>
-                <span v-else class="pf-readonly-value">只读</span>
-              </template>
-            </a-table>
+            <a-empty v-if="!outflowRows.length" description="请先选择水库预报调度" />
+            <article v-for="record in outflowRows" :key="record.key" class="pf-parameter-row">
+              <div><strong>{{record.name}}</strong><a-tag v-if="outflowMissingRows.includes(record)" size="small" color="orange">待补充</a-tag></div>
+              <p v-if="source.independent">{{record.mode==='series'?'人工过程 · '+record.points.length+' 点':display(record.override)+' m³/s · 恒定'}}<small v-if="record.evidence">{{record.evidence}}</small></p>
+              <p v-else>{{record.hydrograph?hydrographLabel(record.hydrograph):'未提供出库过程'}}</p>
+              <a-button v-if="source.independent" size="small" @click="openOutflowModal(record)">编辑</a-button>
+              <a-button v-else-if="record.hydrograph" size="small" @click="showLinkedProcess(record)">查看过程</a-button>
+            </article>
             <div class="pf-hint">
               <icon-info-circle /> {{ source.independent ? '人工分配值按本次预报时段采用，保留来源说明。' : '出库过程固定引用所选成果；如需改变，请返回来源步骤选择新成果。' }}
             </div>
           </div>
 
           <div v-else-if="step === 3" class="pf-step-body">
-            <h3 class="pf-section-title">平原输入</h3>
-            <h4 class="pf-sub-title">降雨输入<a-tag v-if="linkedSource && linkedSource.rainfallPolicy !== 'separate'" color="arcoblue" size="small">来源锁定</a-tag></h4>
-            <a-descriptions v-if="linkedSource && linkedSource.rainfallPolicy !== 'separate'" :column="1" class="pf-summary" size="medium">
-              <a-descriptions-item label="采用资料">{{ plain.rainName }}</a-descriptions-item>
-              <a-descriptions-item label="采用依据">{{ source.adoptionRef }} <a-tag size="small" color="orange">未审核</a-tag></a-descriptions-item>
-              <a-descriptions-item label="降雨开始">{{ plain.rainStart }}</a-descriptions-item>
-              <a-descriptions-item label="降雨结束">{{ plain.rainEnd }}</a-descriptions-item>
-              <a-descriptions-item label="空间范围">{{ plain.rainRegion }}</a-descriptions-item>
-              <a-descriptions-item label="累计面雨量">{{ display(plain.rainTotal) }} mm</a-descriptions-item>
+            <h3 class="pf-section-title">降雨输入<a-tag v-if="rainLocked" color="arcoblue" size="small">来源锁定</a-tag></h3>
+            <a-alert v-if="linkedSource && !rainLocked" type="info" :closable="false" class="pf-alert">上游为直接入流，平原降雨单独配置，逐库出库仍由所选调度锁定。</a-alert>
+            <div v-if="!rainLocked && !localRainFixed" class="pf-inline-actions pf-process-tools">
+              <a-button @click="openRainLibrary">选择降雨资料</a-button>
+              <a-button :disabled="rainfall?.kind==='manual'" @click="requestManualRain">手工录入逐时降雨</a-button>
+            </div>
+            <a-descriptions v-if="rainfall" :column="1" class="pf-summary" size="medium">
+              <a-descriptions-item label="采用资料">{{ rainfall.name }}</a-descriptions-item>
+              <a-descriptions-item v-if="rainLocked" label="采用依据">{{ source.adoptionRef }}</a-descriptions-item>
+              <a-descriptions-item v-else-if="rainfall.source?.code" label="资料编号">{{ rainfall.source.code }}</a-descriptions-item>
+              <a-descriptions-item label="降雨时段">{{ display(rainfall.start) }} — {{ display(rainfall.end) }}</a-descriptions-item>
+              <a-descriptions-item label="空间范围">{{ rainfall.region }}</a-descriptions-item>
+              <a-descriptions-item label="累计面雨量（mm）">{{ display(rainfall.total) }}</a-descriptions-item>
             </a-descriptions>
-            <a-form v-else :model="plain" layout="vertical" class="pf-form-grid">
-              <a-form-item label="降雨来源" required>
-                <a-select v-model="plain.rainSource" :options="rainSourceOptions" :disabled="hasSubmittedTask" />
-              </a-form-item>
-              <a-form-item label="空间范围">
-                <a-input v-model="plain.rainRegion" :readonly="hasSubmittedTask" />
-              </a-form-item>
-              <a-form-item label="降雨时段" required>
-                <a-range-picker v-model="plainRange" show-time format="YYYY-MM-DD HH:mm" :disabled="hasSubmittedTask" style="width: 100%" />
-              </a-form-item>
-              <a-form-item label="累计面雨量（mm）" required>
-                <a-input-number v-model="plain.rainTotal" :precision="1" :min="0" :disabled="hasSubmittedTask" style="width: 100%" />
-              </a-form-item>
-            </a-form>
+            <a-alert v-if="rainIssues.length" type="warning" :closable="false" class="pf-alert">{{ rainIssues.join('；') }}</a-alert>
+            <rain-point-table v-if="rainfall?.rows.length" :rows="rainfall.rows" :editable="rainfall.kind==='manual' && !rainLocked && !localRainFixed" @edit="updateManualRain" />
 
-            <h4 class="pf-sub-title pf-sub-gap">其他来水</h4>
-            <a-form :model="plain" layout="vertical" class="pf-form-grid">
-              <a-form-item label="来水名称">
-                <a-input v-model="plain.otherName" />
-              </a-form-item>
-              <a-form-item label="流量（m³/s）" required>
-                <a-input-number v-model="plain.otherValue" :precision="1" :min="0" style="width: 100%" />
-              </a-form-item>
-            </a-form>
-
-            <h4 class="pf-sub-title pf-sub-gap">潮位与河网初态</h4>
-            <a-form :model="plain" layout="vertical" class="pf-form-grid">
-              <a-form-item label="潮位站">
-                <a-input v-model="plain.tideStation" />
-              </a-form-item>
-              <a-form-item label="潮位边界方式">
-                <a-input v-model="plain.tideMode" />
-              </a-form-item>
-              <a-form-item label="高潮位（m）" required>
-                <a-input-number v-model="plain.tideHigh" :precision="2" style="width: 100%" />
-              </a-form-item>
-              <a-form-item label="河网初始水位（m）" required>
-                <a-input-number v-model="plain.riverLevel" :precision="2" :disabled="hasSubmittedTask" style="width: 100%" />
-              </a-form-item>
-              <a-form-item label="初态说明">
-                <a-input v-model="plain.riverNote" />
-              </a-form-item>
-            </a-form>
-            <p class="pf-note">平原本地来水与未控区来水在此单独准备，不与水库入库重复计水。</p>
           </div>
-
-          <div v-else-if="step === 4" class="pf-step-body">
-            <h3 class="pf-section-title">闸泵参数</h3>
+          <plain-parameter-editor v-else-if="step === 4" key="water" v-model="parameters" section="water" :range="calculationRange" :read-only="waterIsFixed" />
+          <plain-parameter-editor v-else-if="step === 5" key="tide" v-model="parameters" section="tide" :range="calculationRange" />
+          <div v-else-if="step === 6" class="pf-step-body">
+            <h3 class="pf-section-title">重点闸泵</h3>
             <div class="pf-switch-row">
               <span class="pf-switch-label">联合调度场景</span>
-              <a-select v-model="scenarioRef" :options="scenarioOptions" placeholder="可选，选择场景后带入全部闸泵调度参数" allow-clear style="width: 320px; max-width: 100%" />
+              <a-select v-model="scenarioRef" :options="presetScenarioOptions" placeholder="可选，选择场景后带入全部闸泵调度参数" allow-clear style="width: 320px; max-width: 100%" />
               <a-button type="outline" :disabled="!scenarioRef" @click="applyScenario">带入场景参数</a-button>
             </div>
-            <h4 class="pf-sub-title">水闸逐孔开度（m）</h4>
-            <a-table
-              :columns="[
-                { title: '水闸', dataIndex: 'name', minWidth: 160 },
-                { title: '闸孔数', dataIndex: 'holeCount', width: 100 },
-                { title: '开度合计（m）', dataIndex: 'total', width: 130, align: 'right' },
-                { title: '状态', dataIndex: 'state', width: 110, slotName: 'state' },
-                { title: '操作', dataIndex: 'operations', width: 300, fixed: 'right', slotName: 'operations' },
-              ]"
-              :data="gateRows"
-              :pagination="false"
-              :bordered="false"
-              :scroll="{ x: 920 }"
-              row-key="key"
-            >
-              <template #state="{ record }">
-                <a-tag :color="record.complete ? 'green' : 'orange'" size="small">{{ record.complete ? '已填写' : '待补充' }}</a-tag>
-              </template>
-              <template #operations="{ record }">
-                <a-space :size="8">
-                  <a-select
-                    v-model="presetSource.gate[record.key]"
-                    :options="presetSchemeOptions('sluice', record.name)"
-                    placeholder="复用预设"
-                    allow-clear
-                    size="small"
-                    style="width: 190px"
-                    @change="applyGateScheme(record)"
-                  />
-                  <a-link @click="openGateModal(record)">编辑闸孔</a-link>
-                </a-space>
-              </template>
-            </a-table>
-            <div class="pf-hint">
-              <icon-info-circle /> 逐闸孔配置，按稳定孔标识展示与编辑；开度单位 m，随版本与确认快照保存。
-            </div>
-
-            <h4 class="pf-sub-title pf-sub-gap">泵站排水流量（m³/s）</h4>
-            <a-table
-              :columns="[
-                { title: '泵站', dataIndex: 'station', minWidth: 180 },
-                { title: '机组', dataIndex: 'unitName', minWidth: 160 },
-                { title: '排水流量（m³/s）', dataIndex: 'flow', width: 180, slotName: 'flow' },
-                { title: '复用预设', dataIndex: 'preset', width: 220, slotName: 'preset' },
-              ]"
-              :data="pumps"
-              :pagination="false"
-              :bordered="false"
-              :scroll="{ x: 840 }"
-              row-key="key"
-            >
-              <template #flow="{ record }">
-                <a-input-number v-model="record.flow" :precision="1" :min="0" size="small" />
-              </template>
-              <template #preset="{ record }">
-                <a-select
-                  v-if="isPumpFirst(record)"
-                  v-model="presetSource.pump[record.station]"
-                  :options="presetSchemeOptions('pump', record.station)"
-                  placeholder="复用预设"
-                  allow-clear
-                  size="small"
-                  style="width: 190px"
-                  @change="applyPumpScheme(record)"
-                />
-              </template>
-            </a-table>
-            <p class="pf-note">泵站按排水流量设置，不自动由流量换算机组台数。</p>
+            <h4 class="pf-sub-title">水闸</h4>
+            <article v-for="gate in gates" :key="gate.key" class="pf-parameter-row">
+              <div><strong>{{gate.name}}</strong><a-tag size="small">{{ gate.state==='open'?'开':gate.state==='closed'?'关':'未确认' }}</a-tag></div>
+              <p>{{gate.holes.length ? '开启 ' + openHoleCount(gate) + ' / ' + gate.holes.length + ' 孔' : '未设置孔数及开度'}}</p>
+              <a-select v-if="presetSchemeOptions('sluice',gate.name).length" v-model="presetSource.gate[gate.key]" :options="presetSchemeOptions('sluice',gate.name)" placeholder="复用预设" allow-clear size="small" @change="applyGateScheme(gate)" />
+              <a-button size="small" :aria-label="gate.name+' 编辑闸孔'" @click="openGateModal(gate)">编辑闸孔</a-button>
+            </article>
+            <h4 class="pf-sub-title pf-sub-gap">泵站</h4>
+            <article v-for="pump in pumps" :key="pump.key" class="pf-parameter-row">
+              <div><strong>{{pump.station}}</strong><small v-if="pump.unitName">{{pump.unitName}}</small></div>
+              <a-radio-group v-if="'state' in pump" v-model="pump.state" :aria-label="pump.station+' 启闭'" size="small">
+                <a-radio value="open">开</a-radio><a-radio value="closed">关</a-radio>
+              </a-radio-group>
+              <a-input-number v-model="pump.flow" :aria-label="pump.station+' 排水流量'" :min="0" :precision="3" size="small" placeholder="排水流量"><template #suffix>m³/s</template></a-input-number>
+              <a-select v-if="isPumpFirst(pump) && presetSchemeOptions('pump',pump.station).length" v-model="presetSource.pump[pump.station]" :options="presetSchemeOptions('pump',pump.station)" placeholder="复用预设" allow-clear size="small" @change="applyPumpScheme(pump)" />
+            </article>
           </div>
-
+          <plain-parameter-editor v-else-if="step === 7" key="districts" v-model="parameters" section="districts" :range="calculationRange" />
           <div v-else class="pf-step-body">
             <h3 class="pf-section-title">检查提交</h3>
             <a-descriptions :column="1" size="medium" class="pf-summary" :label-style="{ width: '120px' }">
-              <a-descriptions-item label="来源方式">{{ source.independent ? '独立发起（无关联）' : '关联水库成果' }}</a-descriptions-item>
+              <a-descriptions-item label="计算工况">{{ modeLabel }}</a-descriptions-item>
               <a-descriptions-item label="来源调度">{{ source.independent ? '—' : (source.batch || '—') }}</a-descriptions-item>
               <a-descriptions-item label="成果版本">{{ source.independent ? '—' : (source.resultVersion || '—') }}</a-descriptions-item>
               <a-descriptions-item label="情 景">{{ source.independent ? '—' : selectedScenarioLabel }}</a-descriptions-item>
               <a-descriptions-item label="逐库出库">{{ outflowRows.length }} 座；待补充 {{ outflowMissingRows.length }} 座</a-descriptions-item>
-              <a-descriptions-item label="本地降雨">{{ plain.rainTotal === null ? '—' : plain.rainTotal + ' mm' }}</a-descriptions-item>
-              <a-descriptions-item label="闸孔开度合计">{{ gateOpeningTotal }} m</a-descriptions-item>
-              <a-descriptions-item label="泵站排水合计">{{ pumpTotal }} m³/s</a-descriptions-item>
+              <a-descriptions-item label="降雨">{{ rainfall?.total == null ? '—' : rainfall.name + ' · ' + rainfall.total + ' mm' }}</a-descriptions-item>
             </a-descriptions>
 
             <a-alert :type="!canSubmit || warningChecks.length ? 'warning' : 'success'" show-icon :closable="false" class="pf-alert">
@@ -838,75 +740,70 @@
               <a-button @click="openCheckModal">查看检查结果</a-button>
             </div>
 
-            <h4 class="pf-sub-title pf-sub-gap">下游预测站水位</h4>
-            <a-table
-              :columns="[
-                { title: '预测站', dataIndex: 'name', minWidth: 160 },
-                { title: '河段', dataIndex: 'river', minWidth: 160 },
-                { title: '水位（m）', dataIndex: 'level', width: 120 },
-                { title: '状态', dataIndex: 'status', width: 120, slotName: 'status' },
-                { title: '说明', dataIndex: 'desc', minWidth: 260, slotName: 'desc' },
-              ]"
-              :data="stationRows"
-              :pagination="false"
-              :bordered="false"
-              :scroll="{ x: 760 }"
-              row-key="key"
-            >
-              <template #status="{ record }">
-                <a-tag :color="statusMeta(record.status).color" size="small">{{ statusMeta(record.status).label }}</a-tag>
-              </template>
-              <template #desc="{ record }">{{ statusMeta(record.status).desc }}</template>
-            </a-table>
-            <div class="pf-hint">
-              <icon-info-circle /> 未发起、未计算、失败与正常 0 分别标识，缺结果不以 0 代替。
-            </div>
-            <p class="pf-note">提交后进入平原任务调度；不复用水库任务 ID。只调平原闸泵时，在同一平原任务下新建调度并复用水库成果。</p>
           </div>
-
+          </div>
           <div class="pf-actions">
             <a-button v-if="step > 1" @click="prev">上一步</a-button>
-            <a-button v-if="step < 5" type="primary" @click="next">下一步</a-button>
+            <a-button v-if="step < sections.length" type="primary" @click="next">下一步</a-button>
             <a-button v-else type="primary" :disabled="!canSubmit" :loading="submitting" @click="onSubmit">提交计算</a-button>
             <a-button :disabled="!!storageError" @click="saveInputs(false)">保存草稿</a-button>
-            <a-button @click="goList">返回任务列表</a-button>
           </div>
-        </a-card>
+          </section>
+        </div>
 
         <a-modal v-model:visible="sourceModalVisible" class="pf-source-modal" :title="sourcePreview ? '核对来源变更' : '选择水库成功成果'" width="min(760px, calc(100vw - 32px))" @cancel="sourceModalVisible = false">
           <a-form layout="vertical">
             <a-form-item label="来源水库任务" required>
-              <a-select v-model="sourceForm.task" :options="taskOptions" placeholder="请选择水库任务" allow-clear @change="resetSourceBatch" />
+              <a-select v-model="sourceForm.task" :options="taskOptions" placeholder="请选择水库任务" allow-clear allow-search @change="resetSourceBatch" />
             </a-form-item>
             <a-form-item label="执行调度" required>
-              <a-select v-model="sourceForm.batch" :options="batchOptions" placeholder="请选择计算成功调度" allow-clear @change="onSourceBatchChange" />
+              <a-select v-model="sourceForm.batch" :options="batchOptions" placeholder="请选择计算成功调度" allow-clear allow-search @change="onSourceBatchChange" />
             </a-form-item>
             <a-form-item label="成果版本" required>
               <a-select v-model="sourceForm.resultVersion" :options="resultOptions" placeholder="请选择成果版本" allow-clear @change="onSourceVersionChange" />
             </a-form-item>
-            <a-form-item label="情景">
+            <a-form-item label="情景" required>
               <a-select v-model="sourceForm.scenario" :options="scenarioOptions" placeholder="请选择情景" allow-clear @change="sourcePreview = null" />
             </a-form-item>
           </a-form>
-          <a-tag v-if="sourcePreview" color="orange" class="pf-adoption-tag">未审核 · 用于分析试算</a-tag>
-          <a-table v-if="sourcePreview" class="pf-source-table" :columns="[{ title:'入参项', dataIndex:'field', width:170, slotName:'field' },{ title:'当前采用', dataIndex:'before', slotName:'before' },{ title:'变更后采用', dataIndex:'after', slotName:'after' }]" :data="sourcePreviewRows" :pagination="false" :bordered="false" :scroll="{ x:660 }" row-key="field"><template #field="{record}">{{record.field}} <a-tag v-if="diffChanged(record)" size="small" color="arcoblue">变更</a-tag></template><template #before="{record}">{{display(record.before)}}</template><template #after="{record}">{{display(record.after)}}</template></a-table>
-          <div v-if="sourcePreview" class="pf-source-diff">
-            <section v-for="row in sourcePreviewRows" :key="row.field" class="pf-source-diff-item">
-              <div class="pf-source-diff-title">{{row.field}} <a-tag v-if="diffChanged(row)" size="small" color="arcoblue">变更</a-tag></div>
-              <div class="pf-source-diff-value"><span>当前采用</span><b>{{display(row.before)}}</b></div>
-              <div class="pf-source-diff-value" :class="{'is-changed':diffChanged(row)}"><span>变更后采用</span><b>{{display(row.after)}}</b></div>
-            </section>
-          </div>
+          <a-alert v-if="sourcePreviewIssue" type="warning" :closable="false" class="pf-alert">{{ sourcePreviewIssue }}</a-alert>
+          <a-alert v-else-if="sourcePreview?.rainfallPolicy==='separate'" type="info" :closable="false" class="pf-alert">上游未采用降雨，采用后须单独配置平原降雨。</a-alert>
+          <replacement-diff v-if="sourcePreview" :rows="sourcePreviewRows" />
           <template #footer>
             <a-button @click="sourceModalVisible = false">取消</a-button>
-            <a-button type="primary" @click="confirmSource">{{ sourcePreview ? '确认更新入参' : '预览带入内容' }}</a-button>
+            <a-button type="primary" :disabled="!sourceForm.scenario || !!sourcePreviewIssue" @click="confirmSource">{{ sourcePreview ? '确认更新入参' : '预览带入内容' }}</a-button>
+          </template>
+        </a-modal>
+
+        <a-modal v-model:visible="rainModalVisible" class="pf-source-modal" title="选择降雨资料" width="min(760px, calc(100vw - 32px))">
+          <a-form layout="vertical">
+            <a-form-item label="资料类型"><a-select :model-value="rainType" :options="rainSourceOptions" @change="loadRainLibrary" /></a-form-item>
+            <a-form-item label="降雨资料"><a-select v-model="rainSelectedId" :options="rainLibraryOptions" placeholder="请选择资料" allow-clear allow-search /></a-form-item>
+          </a-form>
+          <a-alert v-if="rainCandidate?.issues.length" type="warning" :closable="false" class="pf-alert">{{rainCandidate.issues.join('；')}}</a-alert>
+          <template v-if="rainCandidate?.rainfall">
+            <div class="pf-process-range">{{rainCandidate.rainfall.region}} · {{rainCandidate.rainfall.start}} — {{rainCandidate.rainfall.end}} · 累计 {{display(rainCandidate.rainfall.total)}} mm</div>
+            <div v-if="rainCandidate.rainfall.timeMapping.type==='shift'" class="pf-process-range">原资料从 {{rainCandidate.rainfall.timeMapping.originalStart}} 起，过程值不变，时轴对齐本次起报。</div>
+            <rain-point-table :rows="rainCandidate.rainfall.rows" />
+          </template>
+          <template #footer>
+            <a-button @click="rainModalVisible=false">取消</a-button>
+            <a-button type="primary" :disabled="!rainCandidate?.rainfall || !!rainCandidate.issues.length" @click="previewLibraryRain">预览采用</a-button>
+          </template>
+        </a-modal>
+
+        <a-modal :visible="!!switchPreview" class="pf-source-modal" :title="switchPreview?.kind==='independent'?'核对工况变更':'核对降雨变更'" width="min(760px, calc(100vw - 32px))" @cancel="switchPreview=null">
+          <replacement-diff v-if="switchPreview" :rows="switchPreviewRows" />
+          <template #footer>
+            <a-button @click="switchPreview=null">取消</a-button>
+            <a-button type="primary" @click="applySwitch">确认替换</a-button>
           </template>
         </a-modal>
 
         <a-drawer v-if="linkedProcess" :visible="true" title="采用副本中的出库过程" width="min(660px,100vw)" :footer="false" @cancel="linkedProcess=null">
           <a-descriptions :column="1" class="pf-process-summary"><a-descriptions-item label="水库">{{linkedProcess.name}}</a-descriptions-item><a-descriptions-item label="来源调度">{{linkedProcess.batch}} / {{linkedProcess.version}}</a-descriptions-item><a-descriptions-item label="时段">{{linkedProcess.start}} — {{linkedProcess.end}}</a-descriptions-item></a-descriptions>
-          <a-table v-if="linkedProcess.outflowPoints.length" :columns="[{title:'时间',dataIndex:'time',width:190},{title:'出库流量（m³/s）',dataIndex:'outflow',width:190}]" :data="linkedProcess.outflowPoints" :pagination="false" :bordered="false" row-key="time" :scroll="{x:380}" />
-          <a-empty v-else description="当前采用副本仅提供引用，完整过程待模型平台提供" />
+          <a-table v-if="linkedProcess.points?.length" :columns="[{title:'时间',dataIndex:'time',width:190},{title:'出库流量（m³/s）',dataIndex:'value',width:190}]" :data="linkedProcess.points" :pagination="{pageSize:10}" :bordered="false" row-key="time" :scroll="{x:380}" />
+          <a-empty v-else description="当前采用副本未保存出库过程" />
         </a-drawer>
         <a-drawer
           v-model:visible="outflowModalVisible"
@@ -954,8 +851,14 @@
           <template #footer><a-button @click="flowImportVisible=false">{{flowOriginalOnly?'关闭':'取消'}}</a-button><a-button v-if="!flowOriginalOnly" type="primary" :disabled="!!flowPreview.errors.length" @click="applyOutflowImport">替换编辑过程</a-button></template>
         </a-modal>
         <a-modal v-model:visible="gateModalVisible" :title="gateModalTitle" width="min(620px, calc(100vw - 32px))" @cancel="gateModalVisible = false">
+          <a-form v-if="gateForm" layout="vertical" class="pf-form-grid">
+            <a-form-item v-if="'state' in gateForm" label="采用启闭状态" required>
+              <a-radio-group v-model="gateForm.state" aria-label="采用启闭状态"><a-radio value="open">开</a-radio><a-radio value="closed">关</a-radio></a-radio-group>
+            </a-form-item>
+            <a-form-item label="闸孔总数" required><a-input-number :model-value="gateForm.totalCount" :min="1" :max="100" :precision="0" aria-label="闸孔总数" @change="setHoleCount" /></a-form-item>
+          </a-form>
           <a-table
-            v-if="gateForm"
+            v-if="gateForm?.holes.length"
             :columns="[
               { title: '稳定孔标识', dataIndex: 'id', minWidth: 150 },
               { title: '孔号', dataIndex: 'no', width: 80 },
@@ -963,8 +866,9 @@
               { title: '开度（m）', dataIndex: 'opening', width: 150, slotName: 'opening' },
             ]"
             :data="gateForm.holes"
-            :pagination="false"
+            :pagination="gateForm.holes.length>8?{pageSize:8}:false"
             :bordered="false"
+            :scroll="{x:500}"
             row-key="id"
           >
             <template #opening="{ record }">
@@ -986,6 +890,7 @@
                 <a-tag :color="checkTagColor(item.status)" size="small">{{ checkTagText(item.status) }}</a-tag>
               </div>
               <div class="pf-check-detail">{{ item.detail }}</div>
+              <a-link v-if="item.step && item.status==='fail'" @click="checkModalVisible=false; selectStep(item.step)">返回设置</a-link>
             </div>
           </div>
           <div class="pf-inline-actions">

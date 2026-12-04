@@ -2,7 +2,6 @@
   const ArcoVue = window.ArcoVue
   const Store = window.PortalSystemStore
   const PAGE_KEY = 'portal/catalog'
-  const PORTAL_OWNER_KEY = '__portal__'
 
   const TYPE_MAP = {
     dir: { label: '目录', color: 'orange' },
@@ -22,16 +21,6 @@
     }
   }
 
-  function emptyModuleEditor() {
-    return {
-      isEdit: false,
-      ownerKey: PORTAL_OWNER_KEY,
-      name: '',
-      code: '',
-      enabled: true,
-    }
-  }
-
   function openConfirm(options) {
     return ArcoVue.Modal.confirm({
       simple: true,
@@ -42,7 +31,7 @@
     })
   }
 
-  /** 按名称 / 编码过滤菜单树，命中子节点时保留其祖先目录 */
+  /** 按名称 / 编码 / 路由过滤菜单树，命中子节点时保留其祖先目录 */
   function filterMenuTree(nodes, keyword) {
     const kw = String(keyword || '')
       .trim()
@@ -70,34 +59,18 @@
     data() {
       return {
         typeMap: TYPE_MAP,
-        activeTab: 'menus',
         loading: false,
-        // 统一门户自身菜单与模块
+        // 仅维护统一门户自身菜单；子应用菜单由各子应用自行维护
         portal: { modules: [], menus: [] },
-        // 已登记平台 / 子应用（供统计模块目录归属筛选）
-        apps: [],
-        appModulesMap: {},
         menuKeyword: '',
         selectedKeys: [],
         expandedKeys: [],
-        // 菜单抽屉
         menuDrawerVisible: false,
         menuDrawerMode: 'edit',
         menuSaving: false,
         menuEditor: emptyMenuEditor(),
         menuRules: {
           name: [{ required: true, message: '请输入菜单名称' }],
-        },
-        // 统计模块目录筛选与抽屉
-        moduleOwnerFilter: 'all',
-        moduleKeyword: '',
-        moduleDrawerVisible: false,
-        moduleSaving: false,
-        moduleEditor: emptyModuleEditor(),
-        moduleRules: {
-          ownerKey: [{ required: true, message: '请选择所属平台' }],
-          name: [{ required: true, message: '请输入模块名称' }],
-          code: [{ required: true, message: '请输入模块编码' }],
         },
         isMobile: typeof window !== 'undefined' ? window.innerWidth <= 768 : false,
       }
@@ -172,78 +145,12 @@
       },
       childColumns() {
         return [
-          { title: '菜单名称', dataIndex: 'name', width: 150 },
-          { title: '类型', slotName: 'type', width: 80 },
-          { title: '页面路由', slotName: 'route', minWidth: 160 },
-          { title: '统计模块', slotName: 'module', width: 150 },
-          { title: '排序', dataIndex: 'sort', width: 70 },
-          { title: '状态', slotName: 'status', width: 80 },
-          { title: '操作', slotName: 'op', width: 160, fixed: 'right' },
-        ]
-      },
-      // 统计模块目录：归属平台选项（统一门户 + 应用授权中登记的各平台）
-      ownerOptions() {
-        const list = [{ label: '统一门户', value: PORTAL_OWNER_KEY }]
-        this.apps.forEach((app) => {
-          list.push({ label: app.name, value: app.key })
-        })
-        return list
-      },
-      ownerFilterOptions() {
-        return [{ label: '全部平台', value: 'all' }].concat(this.ownerOptions)
-      },
-      allModuleRows() {
-        const rows = []
-        ;(this.portal.modules || []).forEach((mod) => {
-          rows.push({
-            rowKey: PORTAL_OWNER_KEY + '|' + mod.code,
-            ownerKey: PORTAL_OWNER_KEY,
-            ownerName: '统一门户',
-            code: mod.code,
-            name: mod.name,
-            enabled: mod.enabled !== false,
-          })
-        })
-        this.apps.forEach((app) => {
-          const mods = this.appModulesMap[app.key] || []
-          mods.forEach((mod) => {
-            rows.push({
-              rowKey: app.key + '|' + mod.code,
-              ownerKey: app.key,
-              ownerName: app.name,
-              code: mod.code,
-              name: mod.name,
-              enabled: mod.enabled !== false,
-            })
-          })
-        })
-        return rows
-      },
-      filteredModuleRows() {
-        let rows = this.allModuleRows
-        if (this.moduleOwnerFilter && this.moduleOwnerFilter !== 'all') {
-          rows = rows.filter((row) => row.ownerKey === this.moduleOwnerFilter)
-        }
-        const kw = String(this.moduleKeyword || '')
-          .trim()
-          .toLowerCase()
-        if (kw) {
-          rows = rows.filter(
-            (row) =>
-              String(row.name || '').toLowerCase().includes(kw) ||
-              String(row.code || '').toLowerCase().includes(kw) ||
-              String(row.ownerName || '').toLowerCase().includes(kw)
-          )
-        }
-        return rows
-      },
-      moduleColumns() {
-        return [
-          { title: '模块名称', dataIndex: 'name', minWidth: 180 },
-          { title: '模块编码', dataIndex: 'code', width: 180 },
-          { title: '所属平台', dataIndex: 'ownerName', width: 180 },
-          { title: '状态', slotName: 'status', width: 90 },
-          { title: '操作', slotName: 'op', width: 130, fixed: 'right' },
+          { title: '菜单名称', dataIndex: 'name', width: 140, ellipsis: true, tooltip: true },
+          { title: '类型', slotName: 'type', width: 72 },
+          { title: '页面路由', slotName: 'route', ellipsis: true, tooltip: true },
+          { title: '排序', dataIndex: 'sort', width: 64, align: 'center' },
+          { title: '状态', slotName: 'status', width: 76 },
+          { title: '操作', slotName: 'op', width: 148, fixed: 'right' },
         ]
       },
       drawerWidth() {
@@ -265,17 +172,6 @@
         this.loading = true
         setTimeout(() => {
           this.portal = Store.loadPortal()
-          this.apps = Store.listApps()
-          const modMap = {}
-          this.apps.forEach((app) => {
-            const mgmt = Store.loadMgmt(app.key)
-            modMap[app.key] = (mgmt.modules || []).map((mod) => ({
-              code: mod.code,
-              name: mod.name,
-              enabled: mod.enabled !== false,
-            }))
-          })
-          this.appModulesMap = modMap
           const current =
             this.menus.find((menu) => menu.id === this.selectedKeys[0]) || this.menus[0] || null
           this.selectedKeys = current ? [current.id] : []
@@ -471,398 +367,199 @@
           },
         })
       },
-      // 统计模块目录维护
-      openCreateModule() {
-        const defaultOwner =
-          this.moduleOwnerFilter && this.moduleOwnerFilter !== 'all'
-            ? this.moduleOwnerFilter
-            : PORTAL_OWNER_KEY
-        this.moduleEditor = {
-          ...emptyModuleEditor(),
-          ownerKey: defaultOwner,
-        }
-        this.moduleDrawerVisible = true
-        this.$nextTick(() => {
-          const formRef = this.$refs.moduleFormRef
-          if (formRef && typeof formRef.clearValidate === 'function') formRef.clearValidate()
-        })
-      },
-      openEditModule(row) {
-        this.moduleEditor = {
-          isEdit: true,
-          ownerKey: row.ownerKey,
-          name: row.name,
-          code: row.code,
-          enabled: row.enabled !== false,
-        }
-        this.moduleDrawerVisible = true
-        this.$nextTick(() => {
-          const formRef = this.$refs.moduleFormRef
-          if (formRef && typeof formRef.clearValidate === 'function') formRef.clearValidate()
-        })
-      },
-      closeModuleEditor() {
-        this.moduleDrawerVisible = false
-        this.moduleSaving = false
-      },
-      persistOwnerModules(ownerKey, mutate) {
-        if (ownerKey === PORTAL_OWNER_KEY) {
-          const data = Store.loadPortal()
-          const res = mutate(data.modules || [])
-          if (res && res.ok === false) return res
-          data.modules = res.modules
-          Store.savePortal(data)
-          this.portal = Store.loadPortal()
-          return { ok: true }
-        }
-        const mgmt = Store.loadMgmt(ownerKey)
-        const res = mutate(mgmt.modules || [])
-        if (res && res.ok === false) return res
-        mgmt.modules = res.modules
-        Store.saveMgmt(ownerKey, mgmt)
-        this.appModulesMap = {
-          ...this.appModulesMap,
-          [ownerKey]: mgmt.modules.map((mod) => ({
-            code: mod.code,
-            name: mod.name,
-            enabled: mod.enabled !== false,
-          })),
-        }
-        return { ok: true }
-      },
-      submitModuleEditor() {
-        const formRef = this.$refs.moduleFormRef
-        const run = () => {
-          const ed = this.moduleEditor
-          const name = String(ed.name || '').trim()
-          const code = String(ed.code || '').trim()
-          if (!ed.ownerKey) {
-            ArcoVue.Message.error('请选择所属平台')
-            return
-          }
-          if (!name) {
-            ArcoVue.Message.error('请输入模块名称')
-            return
-          }
-          if (!code) {
-            ArcoVue.Message.error('请输入模块编码')
-            return
-          }
-          this.moduleSaving = true
-          setTimeout(() => {
-            const res = this.persistOwnerModules(ed.ownerKey, (list) => {
-              const next = list.slice()
-              if (ed.isEdit) {
-                const target = next.find((item) => item.code === ed.code)
-                if (!target) return { ok: false, message: '模块不存在' }
-                target.name = name
-                target.enabled = ed.enabled
-              } else {
-                const duplicated = next.some(
-                  (item) => String(item.code || '').toLowerCase() === code.toLowerCase()
-                )
-                if (duplicated) return { ok: false, message: '该平台下模块编码已存在' }
-                next.push({ code, name, enabled: ed.enabled })
-              }
-              return { ok: true, modules: next }
-            })
-            this.moduleSaving = false
-            if (!res.ok) {
-              ArcoVue.Message.error(res.message)
-              return
-            }
-            this.moduleDrawerVisible = false
-            ArcoVue.Message.success(ed.isEdit ? '保存成功' : '新增成功')
-          }, 180)
-        }
-        if (formRef && typeof formRef.validate === 'function') {
-          formRef.validate((errors) => {
-            if (!errors) run()
-          })
-        } else {
-          run()
-        }
-      },
-      toggleModuleEnabled(row) {
-        const next = !row.enabled
-        openConfirm({
-          title: next ? '启用模块' : '停用模块',
-          content: next
-            ? '确认启用统计模块「' + row.name + '」？'
-            : '停用后保留历史统计编码「' + row.code + '」，新菜单不再绑定该模块。确认停用？',
-          okText: next ? '启用' : '停用',
-          cancelText: '取消',
-          onOk: () => {
-            this.persistOwnerModules(row.ownerKey, (list) => {
-              const updated = list.map((item) =>
-                item.code === row.code ? { ...item, enabled: next } : item
-              )
-              return { ok: true, modules: updated }
-            })
-            ArcoVue.Message.success(next ? '已启用' : '已停用')
-          },
-        })
-      },
     },
     template: `
       <div class="list-master-detail-page cat-page">
-        <a-tabs v-model:active-key="activeTab" class="cat-top-tabs">
-          <a-tab-pane key="menus" title="门户菜单">
-            <div class="list-md-layout">
-              <div class="list-md-master">
-                <a-card class="general-card pro-page-card" :bordered="false">
-                  <div class="list-md-master-header">
-                    <div class="list-md-master-title-row">
-                      <div class="cat-master-heading">
-                        <span class="list-md-master-title">菜单</span>
-                        <a-tag class="cat-app-tag" size="small" color="arcoblue">统一门户</a-tag>
+        <div class="list-md-layout">
+          <div class="list-md-master">
+            <a-card class="general-card pro-page-card" :bordered="false">
+              <div class="list-md-master-header">
+                <div class="list-md-master-title-row">
+                  <div class="cat-master-heading">
+                    <span class="list-md-master-title">菜单</span>
+                    <a-tag class="cat-app-tag" size="small" color="arcoblue">统一门户</a-tag>
+                  </div>
+                  <span class="list-md-master-count">{{ menus.length }} 个</span>
+                </div>
+                <a-input-search v-model="menuKeyword" allow-clear placeholder="搜索菜单名称 / 编码" />
+                <div class="cat-toolbar">
+                  <a-button type="primary" long @click="openCreateDir">
+                    <template #icon><icon-plus /></template>新增目录
+                  </a-button>
+                  <a-button long @click="openCreateEntry()">
+                    <template #icon><icon-plus /></template>新增页面
+                  </a-button>
+                </div>
+              </div>
+              <div class="list-md-list" :class="{ 'is-loading': loading }">
+                <div v-if="loading" class="list-md-list-loading">
+                  <a-spin />
+                </div>
+                <template v-else>
+                  <a-tree
+                    v-if="treeData.length"
+                    block-node
+                    :data="treeData"
+                    v-model:selected-keys="selectedKeys"
+                    v-model:expanded-keys="expandedKeys"
+                  >
+                    <template #title="node">
+                      <div class="cat-tree-row" :class="{ 'is-disabled': node.enabled === false }">
+                        <span class="cat-tree-row-name">{{ node.title }}</span>
+                        <a-tag v-if="node.enabled === false" size="small" color="gray">停用</a-tag>
                       </div>
-                      <span class="list-md-master-count">{{ menus.length }} 个</span>
+                    </template>
+                  </a-tree>
+                  <a-empty v-else description="暂无匹配菜单" />
+                </template>
+              </div>
+            </a-card>
+          </div>
+
+          <div class="list-md-detail">
+            <a-card class="general-card" :bordered="false">
+              <div v-if="!selectedMenu" class="list-md-detail-empty">
+                <a-empty description="请选择左侧菜单查看详情" />
+              </div>
+              <div v-else class="list-md-detail-body">
+                <div class="list-md-detail-header">
+                  <div class="list-md-detail-header-main">
+                    <div class="list-md-detail-heading">
+                      <h3 class="list-md-detail-title">{{ selectedMenu.name }}</h3>
+                      <div class="list-md-detail-tags">
+                        <span class="list-md-detail-id">{{ selectedMenu.code }}</span>
+                        <a-tag size="small" :color="typeMap[selectedMenu.type].color">
+                          {{ typeMap[selectedMenu.type].label }}
+                        </a-tag>
+                        <a-badge
+                          v-if="selectedMenu.enabled !== false"
+                          status="success"
+                          text="启用"
+                        />
+                        <a-badge v-else color="gray" text="停用" />
+                      </div>
                     </div>
-                    <a-input-search v-model="menuKeyword" allow-clear placeholder="搜索菜单名称 / 编码" />
-                    <div class="cat-toolbar">
-                      <a-button type="primary" long @click="openCreateDir">
-                        <template #icon><icon-plus /></template>新增目录
+                    <a-space wrap class="list-md-detail-actions">
+                      <a-button @click="onRefresh">
+                        <template #icon><icon-refresh /></template>刷新
                       </a-button>
-                      <a-button long @click="openCreateEntry()">
+                      <a-button type="primary" @click="openEditMenu(selectedMenu)">编辑</a-button>
+                      <a-button
+                        :status="selectedMenu.enabled !== false ? 'warning' : 'success'"
+                        @click="toggleMenuEnabled(selectedMenu)"
+                      >{{ selectedMenu.enabled !== false ? '停用' : '启用' }}</a-button>
+                      <a-button status="danger" @click="deleteMenu(selectedMenu)">删除</a-button>
+                    </a-space>
+                  </div>
+                </div>
+
+                <div class="list-md-detail-stack">
+                  <section class="list-md-detail-section">
+                    <h4 class="list-md-detail-section-title">菜单信息</h4>
+                    <div class="list-md-field-grid">
+                      <div class="list-md-field">
+                        <div class="list-md-field-label">菜单名称</div>
+                        <div class="list-md-field-value">{{ selectedMenu.name }}</div>
+                      </div>
+                      <div class="list-md-field">
+                        <div class="list-md-field-label">菜单类型</div>
+                        <div class="list-md-field-value">
+                          <a-tag size="small" :color="typeMap[selectedMenu.type].color">
+                            {{ typeMap[selectedMenu.type].label }}
+                          </a-tag>
+                        </div>
+                      </div>
+                      <div class="list-md-field">
+                        <div class="list-md-field-label">上级菜单</div>
+                        <div class="list-md-field-value">{{ parentName || '—' }}</div>
+                      </div>
+                      <div class="list-md-field">
+                        <div class="list-md-field-label">页面路由</div>
+                        <div class="list-md-field-value">
+                          <span v-if="selectedMenu.type === 'entry'" class="cat-entry-addr">{{ selectedMenu.route || '-' }}</span>
+                          <template v-else>—</template>
+                        </div>
+                      </div>
+                      <div class="list-md-field">
+                        <div class="list-md-field-label">统计模块</div>
+                        <div class="list-md-field-value">
+                          {{
+                            selectedMenu.type === 'entry' && moduleName(selectedMenu.moduleCode)
+                              ? moduleName(selectedMenu.moduleCode) + '（' + selectedMenu.moduleCode + '）'
+                              : '—'
+                          }}
+                        </div>
+                      </div>
+                      <div class="list-md-field">
+                        <div class="list-md-field-label">排序</div>
+                        <div class="list-md-field-value">{{ selectedMenu.sort }}</div>
+                      </div>
+                      <div class="list-md-field">
+                        <div class="list-md-field-label">状态</div>
+                        <div class="list-md-field-value">
+                          {{ selectedMenu.enabled !== false ? '启用' : '停用' }}
+                        </div>
+                      </div>
+                      <div class="list-md-field">
+                        <div class="list-md-field-label">菜单编码</div>
+                        <div class="list-md-field-value">{{ selectedMenu.code }}</div>
+                      </div>
+                    </div>
+                  </section>
+
+                  <section v-if="selectedMenu.type === 'dir'" class="list-md-detail-section">
+                    <div class="cat-section-head">
+                      <h4 class="list-md-detail-section-title">下级菜单（{{ childMenus.length }}）</h4>
+                      <a-button type="outline" size="small" @click="openCreateEntry(selectedMenu.id)">
                         <template #icon><icon-plus /></template>新增页面
                       </a-button>
                     </div>
-                  </div>
-                  <div class="list-md-list" :class="{ 'is-loading': loading }">
-                    <div v-if="loading" class="list-md-list-loading">
-                      <a-spin />
-                    </div>
-                    <template v-else>
-                      <a-tree
-                        v-if="treeData.length"
-                        block-node
-                        :data="treeData"
-                        v-model:selected-keys="selectedKeys"
-                        v-model:expanded-keys="expandedKeys"
+                    <div class="list-md-table-wrap">
+                      <a-table
+                        v-if="childMenus.length"
+                        row-key="id"
+                        :columns="childColumns"
+                        :data="childMenus"
+                        :pagination="false"
+                        :bordered="false"
+                        :scroll="{ x: 640 }"
                       >
-                        <template #title="node">
-                          <div class="cat-tree-row" :class="{ 'is-disabled': !node.enabled }">
-                            <span class="cat-tree-row-name">{{ node.title }}</span>
-                            <a-tag v-if="!node.enabled" size="small" color="gray">停用</a-tag>
-                          </div>
+                        <template #type="{ record }">
+                          <a-tag size="small" :color="typeMap[record.type].color">
+                            {{ typeMap[record.type].label }}
+                          </a-tag>
                         </template>
-                      </a-tree>
-                      <a-empty v-else description="暂无匹配菜单" />
-                    </template>
-                  </div>
-                </a-card>
-              </div>
-
-              <div class="list-md-detail">
-                <a-card class="general-card" :bordered="false">
-                  <div v-if="!selectedMenu" class="list-md-detail-empty">
-                    <a-empty description="请选择左侧菜单查看详情" />
-                  </div>
-                  <div v-else class="list-md-detail-body">
-                    <div class="list-md-detail-header">
-                      <div class="list-md-detail-header-main">
-                        <div class="list-md-detail-heading">
-                          <h3 class="list-md-detail-title">{{ selectedMenu.name }}</h3>
-                          <div class="list-md-detail-tags">
-                            <span class="list-md-detail-id">{{ selectedMenu.code }}</span>
-                            <a-tag size="small" :color="typeMap[selectedMenu.type].color">
-                              {{ typeMap[selectedMenu.type].label }}
-                            </a-tag>
-                            <a-badge
-                              v-if="selectedMenu.enabled !== false"
-                              status="success"
-                              text="启用"
-                            />
-                            <a-badge v-else color="gray" text="停用" />
-                          </div>
-                        </div>
-                        <a-space wrap class="list-md-detail-actions">
-                          <a-button @click="onRefresh">
-                            <template #icon><icon-refresh /></template>刷新
-                          </a-button>
-                          <a-button type="primary" @click="openEditMenu(selectedMenu)">编辑</a-button>
-                          <a-button
-                            :status="selectedMenu.enabled !== false ? 'warning' : 'success'"
-                            @click="toggleMenuEnabled(selectedMenu)"
-                          >{{ selectedMenu.enabled !== false ? '停用' : '启用' }}</a-button>
-                          <a-button status="danger" @click="deleteMenu(selectedMenu)">删除</a-button>
-                        </a-space>
+                        <template #route="{ record }">
+                          <span class="cat-entry-addr" :title="record.route || ''">{{ record.route || '—' }}</span>
+                        </template>
+                        <template #status="{ record }">
+                          <a-tag size="small" :color="record.enabled !== false ? 'green' : 'gray'">
+                            {{ record.enabled !== false ? '启用' : '停用' }}
+                          </a-tag>
+                        </template>
+                        <template #op="{ record }">
+                          <a-space class="pro-table-ops">
+                            <a-button type="text" size="mini" @click="openEditMenu(record)">编辑</a-button>
+                            <a-button
+                              type="text"
+                              size="mini"
+                              :status="record.enabled !== false ? 'warning' : 'success'"
+                              @click="toggleMenuEnabled(record)"
+                            >{{ record.enabled !== false ? '停用' : '启用' }}</a-button>
+                            <a-button type="text" size="mini" status="danger" @click="deleteMenu(record)">删除</a-button>
+                          </a-space>
+                        </template>
+                      </a-table>
+                      <div v-else class="cat-empty-tip">
+                        <a-empty description="该目录下暂无下级菜单" />
                       </div>
                     </div>
-
-                    <div class="list-md-detail-stack">
-                      <section class="list-md-detail-section">
-                        <h4 class="list-md-detail-section-title">菜单信息</h4>
-                        <div class="list-md-field-grid">
-                          <div class="list-md-field">
-                            <div class="list-md-field-label">菜单名称</div>
-                            <div class="list-md-field-value">{{ selectedMenu.name }}</div>
-                          </div>
-                          <div class="list-md-field">
-                            <div class="list-md-field-label">菜单类型</div>
-                            <div class="list-md-field-value">
-                              <a-tag size="small" :color="typeMap[selectedMenu.type].color">
-                                {{ typeMap[selectedMenu.type].label }}
-                              </a-tag>
-                            </div>
-                          </div>
-                          <div class="list-md-field">
-                            <div class="list-md-field-label">上级菜单</div>
-                            <div class="list-md-field-value">{{ parentName || '—' }}</div>
-                          </div>
-                          <div class="list-md-field">
-                            <div class="list-md-field-label">页面路由</div>
-                            <div class="list-md-field-value">
-                              <span v-if="selectedMenu.type === 'entry'" class="cat-entry-addr">{{ selectedMenu.route || '-' }}</span>
-                              <template v-else>—</template>
-                            </div>
-                          </div>
-                          <div class="list-md-field">
-                            <div class="list-md-field-label">统计模块</div>
-                            <div class="list-md-field-value">
-                              {{
-                                selectedMenu.type === 'entry' && moduleName(selectedMenu.moduleCode)
-                                  ? moduleName(selectedMenu.moduleCode) + '（' + selectedMenu.moduleCode + '）'
-                                  : '—'
-                              }}
-                            </div>
-                          </div>
-                          <div class="list-md-field">
-                            <div class="list-md-field-label">排序</div>
-                            <div class="list-md-field-value">{{ selectedMenu.sort }}</div>
-                          </div>
-                          <div class="list-md-field">
-                            <div class="list-md-field-label">状态</div>
-                            <div class="list-md-field-value">
-                              {{ selectedMenu.enabled !== false ? '启用' : '停用' }}
-                            </div>
-                          </div>
-                          <div class="list-md-field">
-                            <div class="list-md-field-label">菜单编码</div>
-                            <div class="list-md-field-value">{{ selectedMenu.code }}</div>
-                          </div>
-                        </div>
-                      </section>
-
-                      <section v-if="selectedMenu.type === 'dir'" class="list-md-detail-section">
-                        <div class="cat-section-head">
-                          <h4 class="list-md-detail-section-title">下级菜单（{{ childMenus.length }}）</h4>
-                          <a-button type="outline" size="small" @click="openCreateEntry(selectedMenu.id)">
-                            <template #icon><icon-plus /></template>新增页面
-                          </a-button>
-                        </div>
-                        <div class="list-md-table-wrap">
-                          <a-table
-                            v-if="childMenus.length"
-                            row-key="id"
-                            :columns="childColumns"
-                            :data="childMenus"
-                            :pagination="false"
-                            :bordered="false"
-                            :scroll="{ x: 760 }"
-                          >
-                            <template #type="{ record }">
-                              <a-tag size="small" :color="typeMap[record.type].color">
-                                {{ typeMap[record.type].label }}
-                              </a-tag>
-                            </template>
-                            <template #route="{ record }">
-                              <span class="cat-entry-addr">{{ record.route || '—' }}</span>
-                            </template>
-                            <template #module="{ record }">
-                              {{ moduleName(record.moduleCode) || '—' }}
-                            </template>
-                            <template #status="{ record }">
-                              <a-tag size="small" :color="record.enabled !== false ? 'green' : 'gray'">
-                                {{ record.enabled !== false ? '启用' : '停用' }}
-                              </a-tag>
-                            </template>
-                            <template #op="{ record }">
-                              <a-space class="pro-table-ops">
-                                <a-button type="text" size="mini" @click="openEditMenu(record)">编辑</a-button>
-                                <a-button
-                                  type="text"
-                                  size="mini"
-                                  :status="record.enabled !== false ? 'warning' : 'success'"
-                                  @click="toggleMenuEnabled(record)"
-                                >{{ record.enabled !== false ? '停用' : '启用' }}</a-button>
-                                <a-button type="text" size="mini" status="danger" @click="deleteMenu(record)">删除</a-button>
-                              </a-space>
-                            </template>
-                          </a-table>
-                          <div v-else class="cat-empty-tip">
-                            <a-empty description="该目录下暂无下级菜单" />
-                          </div>
-                        </div>
-                      </section>
-                    </div>
-                  </div>
-                </a-card>
-              </div>
-            </div>
-          </a-tab-pane>
-
-          <a-tab-pane key="modules" title="统计模块目录">
-            <a-card class="general-card pro-page-card" :bordered="false">
-              <div class="cat-mod-toolbar">
-                <a-space wrap>
-                  <a-select
-                    v-model="moduleOwnerFilter"
-                    :options="ownerFilterOptions"
-                    allow-search
-                    style="width: 220px"
-                  />
-                  <a-input-search
-                    v-model="moduleKeyword"
-                    allow-clear
-                    placeholder="搜索模块名称 / 编码"
-                    style="width: 240px"
-                  />
-                </a-space>
-                <a-space>
-                  <a-button @click="onRefresh">
-                    <template #icon><icon-refresh /></template>刷新
-                  </a-button>
-                  <a-button type="primary" @click="openCreateModule">
-                    <template #icon><icon-plus /></template>新增模块
-                  </a-button>
-                </a-space>
-              </div>
-              <div class="list-md-table-wrap">
-                <a-table
-                  v-if="filteredModuleRows.length"
-                  row-key="rowKey"
-                  :columns="moduleColumns"
-                  :data="filteredModuleRows"
-                  :pagination="{ pageSize: 10, showTotal: true }"
-                  :bordered="false"
-                  :scroll="{ x: 740 }"
-                >
-                  <template #status="{ record }">
-                    <a-tag size="small" :color="record.enabled ? 'green' : 'gray'">
-                      {{ record.enabled ? '启用' : '停用' }}
-                    </a-tag>
-                  </template>
-                  <template #op="{ record }">
-                    <a-space class="pro-table-ops">
-                      <a-button type="text" size="mini" @click="openEditModule(record)">编辑</a-button>
-                      <a-button
-                        type="text"
-                        size="mini"
-                        :status="record.enabled ? 'warning' : 'success'"
-                        @click="toggleModuleEnabled(record)"
-                      >{{ record.enabled ? '停用' : '启用' }}</a-button>
-                    </a-space>
-                  </template>
-                </a-table>
-                <div v-else class="cat-empty-tip">
-                  <a-empty description="暂无匹配的统计模块" />
+                  </section>
                 </div>
               </div>
             </a-card>
-          </a-tab-pane>
-        </a-tabs>
+          </div>
+        </div>
 
         <a-drawer
           v-if="menuDrawerVisible"
@@ -924,48 +621,6 @@
           <template #footer>
             <a-button @click="closeMenuEditor">取消</a-button>
             <a-button type="primary" :loading="menuSaving" @click="submitMenuEditor">保存</a-button>
-          </template>
-        </a-drawer>
-
-        <a-drawer
-          v-if="moduleDrawerVisible"
-          :visible="true"
-          :width="drawerWidth"
-          :title="moduleEditor.isEdit ? '编辑统计模块' : '新增统计模块'"
-          unmount-on-close
-          @cancel="closeModuleEditor"
-        >
-          <a-form ref="moduleFormRef" :model="moduleEditor" :rules="moduleRules" layout="vertical">
-            <a-form-item label="所属平台" field="ownerKey" required asterisk-position="end">
-              <a-select
-                v-model="moduleEditor.ownerKey"
-                :options="ownerOptions"
-                :disabled="moduleEditor.isEdit"
-                allow-search
-                placeholder="请选择所属平台"
-              />
-            </a-form-item>
-            <a-form-item label="模块名称" field="name" required asterisk-position="end">
-              <a-input v-model="moduleEditor.name" placeholder="如 防汛调度模块" allow-clear />
-            </a-form-item>
-            <a-form-item label="模块编码" field="code" required asterisk-position="end">
-              <a-input
-                v-model="moduleEditor.code"
-                :disabled="moduleEditor.isEdit"
-                placeholder="如 MOD-FX-NEW"
-                allow-clear
-              />
-            </a-form-item>
-            <a-form-item label="状态" field="enabled">
-              <a-select
-                v-model="moduleEditor.enabled"
-                :options="[{ label: '启用', value: true }, { label: '停用', value: false }]"
-              />
-            </a-form-item>
-          </a-form>
-          <template #footer>
-            <a-button @click="closeModuleEditor">取消</a-button>
-            <a-button type="primary" :loading="moduleSaving" @click="submitModuleEditor">保存</a-button>
           </template>
         </a-drawer>
       </div>

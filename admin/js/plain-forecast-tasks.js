@@ -45,12 +45,6 @@
           { title: '当前采用来源', dataIndex: 'source', width: 220, slotName: 'source' },
           { title: '操作', width: 110, fixed: 'right', slotName: 'taskOps' },
         ],
-        snapshotVisible: false,
-        activeSnapshot: null,
-        // 人工出库过程：原始值 / 采用值对照（原在调度参数确认页，确认页取消后迁至此）
-        processVisible: false,
-        activeProcessRow: null,
-        narrow: innerWidth < 700,
         storageError: '',
         batchColumns: [
           { title: '调度号', dataIndex: 'id', width: 200 },
@@ -61,88 +55,24 @@
         ],
       }
     },
-    computed: {
-      snapshotGateRows() {
-        if (!this.activeSnapshot) return []
-        return this.activeSnapshot.snapshot.gates.flatMap(gate => gate.holes.map(hole => ({ ...hole, name: gate.name })))
-      },
-      processPeriod() {
-        const snapshot = this.activeSnapshot && this.activeSnapshot.snapshot
-        const range = snapshot && PlainForecastData.range(snapshot)
-        return range && range.start && range.end ? range.start + ' — ' + range.end : '未提供'
-      },
-      processBasis() {
-        const row = this.activeProcessRow
-        return row && row.processAdoption || null
-      },
-      // 原始过程与采用过程按时间对齐；只在其中一侧出现的采样点另一侧留空
-      processRows() {
-        const row = this.activeProcessRow
-        if (!row) return []
-        const key = (point) => Date.parse(String(point.time).replace(' ', 'T'))
-        const rows = new Map()
-        const put = (point, side) => {
-          const at = key(point)
-          if (!Number.isFinite(at)) return
-          rows.set(at, { ...(rows.get(at) || { time: point.time, original: null, adopted: null }), [side]: point.value })
-        }
-        ;(this.processBasis && this.processBasis.originalPoints || []).forEach((point) => put(point, 'original'))
-        ;(row.points || []).forEach((point) => put(point, 'adopted'))
-        return [...rows.entries()].sort((a, b) => a[0] - b[0]).map(([, value], index) => ({ ...value, index }))
-      },
-      processHistoryRows() {
-        const row = this.activeProcessRow
-        if (!row) return []
-        const labels = { import: '导入', bulk: '批量赋值', scale: '缩放', step: '调整步长', restore: '恢复原始过程', manual: '逐行修改', 'change-target': '更换控制对象', 'change-mode': '切换分配方式' }
-        const count = (value) => Array.isArray(value) ? value.length : value && Array.isArray(value.points) ? value.points.length : null
-        return (row.processHistory || []).map((item, index) => ({ index, action: labels[item.action] || item.action, time: this.formatTime(item.time), before: count(item.before), after: count(item.after) }))
-      },
-      processColumns() {
-        const narrow = this.narrow
-        return [
-          { title: '时间', dataIndex: 'time', width: narrow ? 150 : 220 },
-          { title: '原始值（m³/s）', slotName: 'original', width: narrow ? 90 : 160 },
-          { title: '采用值（m³/s）', slotName: 'adopted', width: narrow ? 90 : 160 },
-        ]
-      },
-    },
     mounted() {
       this.loadSavedTasks()
       this.fetchData(1, this.pagination.pageSize)
-      addEventListener('resize', this.updateViewport)
     },
-    beforeUnmount() { removeEventListener('resize', this.updateViewport) },
     methods: {
-      updateViewport() { this.narrow = innerWidth < 700 },
       loadSavedTasks() {
         try {
           const saved = PlainForecastData.read()
           this.taskList = saved.concat(SEED_TASKS.filter(seed=>!saved.some(task=>task.key===seed.key)).map(item => ({ ...item, batches: item.batches.map(batch => ({ ...batch, taskKey: item.key })) })))
           this.eventOptions = [...new Set(this.taskList.map(item => item.event))].map(value => ({ label: value, value }))
           const selected = new URLSearchParams(location.search).get('task')
-          if (selected && saved.some(item => item.key === selected)) this.expandedRowKeys = [selected]
+          if (selected && this.taskList.some(item => item.key === selected)) this.expandedRowKeys = [selected]
           this.storageError = ''
         } catch (error) { this.storageError = error.message }
       },
       editTask(task) { window.location.href = './plain-forecast-create.html?plainTask=' + encodeURIComponent(task.key) },
-      showSnapshot(batch) {
-        if (!batch.snapshot) { ArcoVue.Message.warning('该历史调度未提供采用入参'); return }
-        this.activeSnapshot = PlainForecastData.clone(batch)
-        this.snapshotVisible = true
-      },
-      showProcess(row) {
-        this.activeProcessRow = PlainForecastData.clone(row)
-        this.processVisible = true
-      },
-      formatValue(value) { return value === null || value === undefined || value === '' ? '—' : String(value) },
-      formatTime(value) {
-        if (!value || !String(value).includes('T')) return value || '—'
-        const date = new Date(value)
-        if (!Number.isFinite(date.getTime())) return '—'
-        const pad = (number) => String(number).padStart(2, '0')
-        return date.getFullYear() + '-' + pad(date.getMonth() + 1) + '-' + pad(date.getDate()) + ' ' + pad(date.getHours()) + ':' + pad(date.getMinutes()) + ':' + pad(date.getSeconds())
-      },
-      snapshotCalculationRange() {const range=this.activeSnapshot&&PlainForecastData.range(this.activeSnapshot.snapshot);return range?range.start+' — '+range.end+' / '+range.hours+' h'+(range.legacy?'（旧记录解释）':''):'未提供'},
+      detailHref(task, batch) { return ForecastContext.url('./plain-forecast-task-detail.html', task.key, batch?.id) },
+      goDetail(task, batch) { location.href = this.detailHref(task, batch) },
       taskProgress(task) { return ForecastContext.taskProgress(task) },
       filterRows() {
         const f = this.form
@@ -208,8 +138,8 @@
       goCreate() {
         window.location.href = './plain-forecast-create.html'
       },
-      goResults(batch) {
-        window.location.href = './forecast-results.html?task=' + encodeURIComponent(batch.taskKey) + '&dispatch=' + encodeURIComponent(batch.id)
+      goResults(task, batch) {
+        window.location.href = ForecastContext.url('./forecast-results.html', task.key, batch.id)
       },
       linkStatus(batch) {
         const store = window.FieldForecastStore
@@ -311,7 +241,7 @@
             @row-click="onRowClick"
             @expanded-change="onExpandedChange"
           >
-            <template #taskName="{ record }"><div class="pft-task-name">{{ record.name }}</div><div class="pft-task-code">{{ record.no || record.key }}</div></template>
+            <template #taskName="{ record }"><a-link class="pft-task-name" :href="detailHref(record)" @click.stop>{{ record.name }}</a-link><div class="pft-task-code">{{ record.no || record.key }}</div></template>
             <template #taskOps="{ record }"><a-button type="text" size="small" @click.stop="editTask(record)">{{record.batches.length ? '配置新调度' : '继续编辑'}}</a-button></template>
             <template #taskType>
               <a-tag color="lime" size="small">平原</a-tag>
@@ -347,16 +277,15 @@
                       {{ batchStatusMap[record.calcStatus].label }}
                     </a-tag>
                   </template>
-                  <template #batchSource="{ record }">{{ record.snapshot ? (record.snapshot.source.independent ? '未关联' : record.snapshot.source.batch) : '—' }}</template>
+                  <template #batchSource="{ record }">{{ record.snapshot?.source?.independent === true ? '未关联' : record.snapshot?.source?.batch || '—' }}</template>
                   <template #batchOps="{ record: batch }">
                     <a-space class="pro-table-ops" :size="4">
-                      <a-button v-if="batch.snapshot" type="text" size="small" @click.stop="showSnapshot(batch)">查看采用入参</a-button>
-                      <a-button v-else type="text" size="small" disabled>入参未提供</a-button>
+                      <a-button type="text" size="small" @click.stop="goDetail(task, batch)">{{ batch.snapshot ? '查看采用入参' : '查看调度详情' }}</a-button>
                       <a-button
                         v-if="['success','running','failed','prepared'].includes(batch.calcStatus)"
                         type="text"
                         size="small"
-                        @click.stop="goResults(batch)"
+                        @click.stop="goResults(task, batch)"
                       >{{ batch.calcStatus === 'success' ? '计算与成果' : batch.calcStatus === 'failed' ? '查看失败原因' : '查看进度' }}</a-button>
                       <a-button
                         v-if="batch.calcStatus === 'success' && !linkStatus(batch)"
@@ -389,47 +318,6 @@
             />
           </div>
         </a-card>
-        <a-modal v-model:visible="snapshotVisible" title="调度采用入参" width="min(840px, calc(100vw - 32px))" :body-style="{ maxHeight: 'calc(100vh - 180px)', overflowY: 'auto' }" :footer="false" unmount-on-close role="dialog" aria-label="调度采用入参">
-          <template v-if="activeSnapshot">
-            <a-descriptions :column="1" size="medium" class="pft-snapshot-summary">
-              <a-descriptions-item label="调度号">{{ activeSnapshot.id }}</a-descriptions-item>
-              <a-descriptions-item label="任务名称">{{ activeSnapshot.snapshot.identity.name }}</a-descriptions-item>
-              <a-descriptions-item label="起报时间">{{ activeSnapshot.snapshot.identity.startTime }}</a-descriptions-item>
-              <a-descriptions-item label="计算时段">{{snapshotCalculationRange()}}</a-descriptions-item>
-              <a-descriptions-item label="来源水库调度">{{ activeSnapshot.snapshot.source.independent ? '未关联' : activeSnapshot.snapshot.source.batch }}</a-descriptions-item>
-              <a-descriptions-item label="成果版本与情景">{{ activeSnapshot.snapshot.source.independent ? '—' : activeSnapshot.snapshot.source.resultVersion + ' / ' + activeSnapshot.snapshot.source.scenario }}</a-descriptions-item>
-              <a-descriptions-item label="雨量采用">{{ activeSnapshot.snapshot.plain.rainName || activeSnapshot.snapshot.plain.rainSource }} · {{ activeSnapshot.snapshot.plain.rainTotal === null ? '—' : activeSnapshot.snapshot.plain.rainTotal }} mm</a-descriptions-item>
-              <a-descriptions-item v-if="activeSnapshot.snapshot.sourceAdoption" label="采用依据">{{ activeSnapshot.snapshot.sourceAdoption.adoptionRef }} · 未审核</a-descriptions-item>
-              <a-descriptions-item label="降雨时段">{{ activeSnapshot.snapshot.plain.rainStart }} — {{ activeSnapshot.snapshot.plain.rainEnd }}</a-descriptions-item>
-              <a-descriptions-item label="其他来水">{{ activeSnapshot.snapshot.plain.otherName }} · {{ activeSnapshot.snapshot.plain.otherValue }} m³/s</a-descriptions-item>
-              <a-descriptions-item label="潮位边界">{{ activeSnapshot.snapshot.plain.tideStation }} · {{ activeSnapshot.snapshot.plain.tideMode }} · {{ activeSnapshot.snapshot.plain.tideHigh }} m</a-descriptions-item>
-              <a-descriptions-item label="河网初态">{{ activeSnapshot.snapshot.plain.riverLevel }} m · {{ activeSnapshot.snapshot.plain.riverNote }}</a-descriptions-item>
-            </a-descriptions>
-            <a-table :columns="[{ title:'水库', dataIndex:'name' }, { title:'采用过程', slotName:'process' }, { title:'恒定分配（m³/s）', dataIndex:'override' }]" :data="activeSnapshot.snapshot.outflowRows" :pagination="false" :bordered="false" row-key="key" :scroll="{ x:620 }"><template #process="{record}"><a-link v-if="activeSnapshot.snapshot.source.independent && record.mode==='series'" @click="showProcess(record)">查看过程 · {{record.points.length}} 点</a-link><span v-else>{{record.hydrograph || '恒定分配'}}</span></template></a-table>
-            <h3 class="pft-snapshot-title">水闸逐孔开度</h3>
-            <a-table :columns="[{ title:'水闸', dataIndex:'name' }, { title:'闸孔', dataIndex:'no' }, { title:'采用开度（m）', dataIndex:'opening' }]" :data="snapshotGateRows" :pagination="false" :bordered="false" row-key="id" />
-            <h3 class="pft-snapshot-title">泵站排水流量</h3>
-            <a-table :columns="[{ title:'泵站', dataIndex:'station' }, { title:'机组', dataIndex:'unitName' }, { title:'采用流量（m³/s）', dataIndex:'flow' }]" :data="activeSnapshot.snapshot.pumps" :pagination="false" :bordered="false" row-key="key" />
-          </template>
-        </a-modal>
-
-        <a-modal v-model:visible="processVisible" title="出库过程采用值" width="min(800px, calc(100vw - 24px))" :footer="false" unmount-on-close class="pft-process-modal">
-          <template v-if="activeProcessRow">
-            <a-descriptions :column="1" size="small">
-              <a-descriptions-item label="调度">{{ activeSnapshot ? activeSnapshot.id : '—' }}</a-descriptions-item>
-              <a-descriptions-item label="计算时段">{{ processPeriod }}</a-descriptions-item>
-              <a-descriptions-item label="原始来源">{{ processBasis ? (processBasis.fileName || '人工录入') + ' / ' + (processBasis.originalPoints || []).length + ' 点 / ' + (processBasis.unit || 'm³/s') : '未提供原始过程' }}</a-descriptions>
-            </a-descriptions>
-            <a-table :columns="processColumns" :data="processRows" :pagination="{ pageSize: 10, showTotal: true }" :scroll="{ x: 540 }" :bordered="false" row-key="index">
-              <template #original="{ record }">{{ formatValue(record.original) }}</template>
-              <template #adopted="{ record }">{{ formatValue(record.adopted) }}</template>
-            </a-table>
-            <template v-if="processHistoryRows.length">
-              <h3 class="pft-snapshot-title">过程调整记录</h3>
-              <a-table size="small" :columns="[{ title:'操作', dataIndex:'action', width:140 }, { title:'时间', dataIndex:'time', width:190 }, { title:'修改前点数', dataIndex:'before', width:115 }, { title:'修改后点数', dataIndex:'after', width:115 }]" :data="processHistoryRows" :pagination="{ pageSize: 5 }" :bordered="false" row-key="index" />
-            </template>
-          </template>
-        </a-modal>
       </div>
     `,
   }

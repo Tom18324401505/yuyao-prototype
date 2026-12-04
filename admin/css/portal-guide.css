@@ -589,17 +589,31 @@ body {
 }
 
 .guide-count-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  box-sizing: border-box;
   min-width: 34px;
-  height: 24px;
-  padding: 0 8px;
+  height: 26px;
+  padding: 0 10px;
   border: 0;
   border-radius: 999px;
   background: transparent;
   color: #8ebcd0;
   font-size: 12px;
+  line-height: 1;
   letter-spacing: 0.4px;
+  white-space: nowrap;
+  overflow: visible;
   cursor: pointer;
   transition: color 0.15s ease, background 0.15s ease;
+}
+
+.guide-count-btn[data-count="all"] {
+  min-width: 48px;
+  padding: 0 12px;
+  letter-spacing: 0;
 }
 
 .guide-count-btn:hover {

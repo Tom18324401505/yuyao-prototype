@@ -29,6 +29,7 @@ window.ArcoProPageHref = {
   'schemes/joint': 'dispatch-parameter-schemes.html',
   'forecast/tasks': 'forecast-tasks.html',
   'forecast/plain-tasks': 'plain-forecast-tasks.html',
+  'forecast/plain-task-detail': 'plain-forecast-task-detail.html',
   'forecast/create': 'forecast-create.html',
   'forecast/plain-create': 'plain-forecast-create.html',
   'forecast/results': 'forecast-results.html',
@@ -81,6 +82,7 @@ window.ArcoProPageHref = {
 
 /** 不在左侧菜单、但有独立面包屑的页面 */
 window.ArcoProStandalonePages = {
+  'forecast/plain-task-detail': ['menu.forecast', 'menu.forecast.plainTasks', 'menu.forecast.plainTaskDetail'],
   'user/setting': ['menu.dashboard', 'menu.userSetting'],
 }
 

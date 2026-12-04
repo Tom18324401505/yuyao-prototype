@@ -527,12 +527,14 @@
         this.plainForm.scenario = this.scenarioOptions.length === 1 ? this.scenarioOptions[0].value : ''
       },
       confirmPlain() {
-        if (!this.transferSource || this.transferSource.unavailableReason) {
-          ArcoVue.Message.warning(this.transferSource ? this.transferSource.unavailableReason : '请选择对应调度的成果版本和情景')
+        const issue = this.transferSource && PlainForecastData.sourceCoverageIssue(this.transferSource)
+        if (!this.transferSource || issue) {
+          ArcoVue.Message.warning(issue || '请选择对应调度的成果版本和情景')
           return
         }
         this.plainModalVisible = false
-        window.location.href = './plain-forecast-create.html?task=' + encodeURIComponent(this.plainForm.taskKey) + '&batch=' + encodeURIComponent(this.plainForm.batchId) + '&version=' + encodeURIComponent(this.plainForm.resultVersion)
+        const { taskKey, batchId, resultVersion, scenario } = this.plainForm
+        window.location.href = './plain-forecast-create.html?' + new URLSearchParams({ task: taskKey, batch: batchId, version: resultVersion, scenario })
       },
     },
     template: `

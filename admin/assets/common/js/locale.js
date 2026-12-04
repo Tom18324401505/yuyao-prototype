@@ -113,6 +113,7 @@ window.ArcoProLocale = {
     'menu.forecast': '预报调度',
     'menu.forecast.tasks': '水库预报任务',
     'menu.forecast.plainTasks': '平原预报任务',
+    'menu.forecast.plainTaskDetail': '平原预报任务详情',
     'menu.forecast.create': '发起水库预报',
     'menu.forecast.plainCreate': '发起平原预报',
     'menu.forecast.results': '调度计算与成果',

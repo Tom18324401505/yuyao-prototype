@@ -7,6 +7,8 @@
 
   // 台风事件名称、编号与时间按附件样例组织，不代表真实气象记录；30号蔷薇为演示自动触发链路的样例
   const SEED = [
+    { id: 'ty-5', name: '烟花', code: '202631', startTime: '2026-12-01 08:00', endTime: '', completion: '--', autoForecast: true, intervalHours: 6 },
+    { id: 'ty-6', name: '查帕卡', code: '202632', startTime: '2026-12-04 00:00', endTime: '', completion: '--' },
     { id: 'ty-1', name: '30号蔷薇', code: '202630', startTime: '2026-10-23 08:00', endTime: '', completion: '--', autoForecast: true, intervalHours: 6 },
     { id: 'ty-2', name: '18号沙德尔', code: '202618', startTime: '2026-08-26 00:00', endTime: '', completion: '--' },
     { id: 'ty-3', name: '13号白海豚', code: '202613', startTime: '2026-08-06 20:00', endTime: '2026-08-16 14:00', completion: '--' },

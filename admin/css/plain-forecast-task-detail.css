@@ -1,0 +1,64 @@
+.pfd-page .rftd-summary-title,
+.pfd-page .arco-descriptions,
+.pfd-page .arco-tabs-pane,
+.pfd-page .forecast-input-series {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.pfd-page .rftd-topbar {
+  flex-wrap: wrap;
+}
+
+.pfd-page .rftd-detail-tabs > .arco-tabs-content {
+  min-width: 0;
+}
+
+.pfd-page .rftd-card-title {
+  margin-bottom: 12px;
+}
+
+.pfd-results-link {
+  margin-top: 8px;
+}
+
+.pfd-subtitle {
+  margin-top: 20px;
+}
+
+.pfd-process {
+  margin-top: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--color-border-2);
+  border-radius: var(--border-radius-small);
+}
+
+.pfd-process summary {
+  cursor: pointer;
+  color: var(--color-text-1);
+}
+
+.pfd-process summary span {
+  margin-inline-start: 10px;
+  color: var(--color-text-3);
+}
+
+.pfd-process[open] summary {
+  margin-bottom: 8px;
+}
+
+.pfd-page .pfd-reservoir-readonly {
+  grid-template-columns: minmax(0, 1fr);
+  margin-bottom: 12px;
+}
+
+.pfd-reservoir-readonly .rftd-visual-side,
+.pfd-reservoir-readonly .rftd-result-actions .arco-space-item:first-child {
+  display: none;
+}
+
+@media (max-width: 700px) {
+  .pfd-page .rftd-summary-head {
+    flex-wrap: wrap;
+  }
+}

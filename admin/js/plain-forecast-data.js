@@ -142,9 +142,14 @@
   ]
 
   const STORAGE_KEY = 'yy-plain-forecast-tasks-v1'
+  const HOUR = 3600000
+  const RAIN_LIBRARY = { design: 'designs', history: 'storms', 'historical-flood': 'floods' }
+  const RAIN_REGION = '余姚市'
+  // 平原字段字典 §24 的人工配置对象；本地行标识不是工程或模型边界 ID。
+  const PLAIN_RESERVOIRS = ['向家弄水库', '双溪口水库', '陆埠水库', '四明湖水库', '梁辉水库']
   const clone = value => JSON.parse(JSON.stringify(value))
-  const empty = value => value === null || value === undefined || value === ''
-  const finite = value => !empty(value) && Number.isFinite(Number(value))
+  const finite = value => (typeof value === 'number' || typeof value === 'string' && value.trim() !== '') && Number.isFinite(Number(value))
+  const validRain = value => finite(value) && Number(value) >= 0
   function time(value) {
     const match = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})(?::(\d{2}))?$/.exec(String(value || ''))
     if (!match) return NaN
@@ -160,22 +165,128 @@
     if (!Number.isFinite(start)) return null
     const hasDuration = Object.prototype.hasOwnProperty.call(payload.identity,'durationHours')
     // 旧快照没有独立时长，只按其原结束时刻解释，不改写该快照。
-    const hours = hasDuration ? (finite(payload.identity.durationHours) ? Number(payload.identity.durationHours) : NaN) : (time(payload.plain.rainEnd)-start)/3600000
-    if (!Number.isFinite(hours) || Math.abs(hours*60-Math.round(hours*60))>0.00000001) return null
-    const end = start + hours*3600000
-    if (!(hours > 0) || !Number.isFinite(end) || !Number.isFinite(new Date(end).getTime())) return null
-    return {start:stamp(start),end:stamp(end),hours,legacy:!hasDuration}
+    const hours = hasDuration ? (finite(payload.identity.durationHours) ? Number(payload.identity.durationHours) : NaN) : (time(payload.plain.rainEnd)-start)/HOUR
+    const minutes = Math.round(hours * 60)
+    if (!Number.isFinite(hours) || Math.abs(hours * 60 - minutes) > 0.000031 || minutes < 1) return null
+    const end = start + minutes * 60000
+    if (!Number.isFinite(new Date(end).getTime())) return null
+    return {start:stamp(start),end:stamp(end),hours:minutes / 60,legacy:!hasDuration}
+  }
+  function sourcePeriod(item) {
+    const hours = (time(item.end) - time(item.start)) / HOUR
+    return range({ identity: { startTime: item.start, durationHours: hours } })
+  }
+  function rainTotal(rows) {
+    if (!Array.isArray(rows) || !rows.length || rows.some(row => !row || !validRain(row.rainfall))) return null
+    const total = rows.reduce((sum, row) => sum + Number(row.rainfall), 0)
+    return Number.isFinite(total) ? Number(total.toFixed(6)) : null
+  }
+  function rainSnapshot(kind, name, region, rows, extra = {}) {
+    return { kind, name, region, unit: 'mm', start: rows[0]?.time || '', end: rows.at(-1)?.endTime || '',
+      total: rainTotal(rows), rows: clone(rows), ...extra }
+  }
+  function manualRain(period, previous = []) {
+    const start = time(period?.start), end = time(period?.end)
+    const known = new Map(previous.map(row => [row.time + '/' + row.endTime, row.rainfall]))
+    const rows = []
+    // 创建可填写的时间轴；改计算范围时仅保留完全重合的时段值。
+    if (end > start && end - start <= 5000 * HOUR) {
+      for (let cursor = start; cursor < end; cursor += HOUR) {
+        const time = stamp(cursor), endTime = stamp(Math.min(cursor + HOUR, end))
+        rows.push({ time, endTime, rainfall: known.get(time + '/' + endTime) ?? null })
+      }
+    }
+    return rainSnapshot('manual', '手工录入逐时降雨', '平原河网区（全域）', rows)
+  }
+  // 独立发起可选的气象预报过程：按时轴生成示意面雨量，不代表真实预报发布。
+  function weatherRain(period, previous = []) {
+    const blank = manualRain(period, previous)
+    const rows = blank.rows.map((row, index) => {
+      if (previous.some(item => item.time === row.time && item.endTime === row.endTime && validRain(item.rainfall))) {
+        return { ...row, rainfall: Number(previous.find(item => item.time === row.time && item.endTime === row.endTime).rainfall) }
+      }
+      const depth = Math.max(0, 2.8 - index * 0.12) * (index % 4 === 1 ? 1.6 : 0.85)
+      return { ...row, rainfall: Number(depth.toFixed(3)) }
+    })
+    return rainSnapshot('weather', '气象预报', '平原河网区（全域）', rows, {
+      source: { type: 'weather', provider: '宁波气象', ref: 'wx-' + (period?.start || '') },
+    })
+  }
+  function rainIssues(rain, period) {
+    if (!rain || !Array.isArray(rain.rows) || !rain.rows.length) return ['缺少完整降雨过程']
+    if (!period) return ['计算时段无效，不能校验降雨覆盖']
+    const issues = []
+    if (rain.unit !== 'mm' || !rain.region || !['design', 'history', 'historical-flood', 'manual', 'upstream', 'weather'].includes(rain.kind)) issues.push('降雨来源、空间范围或单位无效')
+    if (RAIN_LIBRARY[rain.kind] && !rain.source?.id) issues.push('缺少降雨资料采用依据')
+    if (rain.kind === 'weather' && !rain.source?.ref) issues.push('缺少气象预报采用依据')
+    let previousEnd = NaN
+    rain.rows.forEach((row, i) => {
+      const start = time(row?.time), end = time(row?.endTime)
+      if (!(end > start)) issues.push('降雨过程含无效时段')
+      if (i && start !== previousEnd) issues.push('降雨过程存在断档、重复或重叠')
+      if ((rain.kind === 'manual' || rain.kind === 'weather') && (end - start > HOUR || i < rain.rows.length - 1 && end - start !== HOUR)) issues.push('逐时降雨须按小时填写，仅末段可不足一小时')
+      previousEnd = end
+    })
+    const first = time(rain.rows[0]?.time), last = time(rain.rows.at(-1)?.endTime)
+    if (!(first <= time(period.start) && last >= time(period.end)) || (rain.kind === 'manual' || rain.kind === 'weather') && (first !== time(period.start) || last !== time(period.end))) issues.push('降雨过程未覆盖完整计算时段')
+    if (first !== time(rain.start) || last !== time(rain.end)) issues.push('降雨时段与过程不一致')
+    const total = rainTotal(rain.rows)
+    if (total === null) issues.push('降雨过程有缺值或无效值，不能以零补齐')
+    else if (rain.total !== total) issues.push('累计雨量与降雨过程不一致')
+    return [...new Set(issues)]
+  }
+  function libraryRain(type, record, period) {
+    const dataset = type === 'historical-flood' ? record?.rainfall?.dataset : record?.dataset
+    const failed = (...issues) => ({ rainfall: null, issues })
+    if (!RAIN_LIBRARY[type] || !record?.id || !window.RainfallDataset) return failed('未选择可用的降雨资料')
+    const status = RainfallDataset.readiness({ dataset })
+    if (status.state !== 'ready') return failed(status.label + '：' + status.errors.join('；'))
+    const city = dataset.regions.find(row => row?.name === RAIN_REGION)
+    const durations = dataset.durations
+    if (!city || !Array.isArray(city.series)) return failed('资料未提供余姚市最终区域降雨过程')
+    if (!Array.isArray(durations) || !durations.length || durations.length !== city.series.length || !durations.every(d => finite(d) && Number(d) > 0)) return failed('资料时轴或区域过程不完整')
+    if (!period) return failed('请先设置有效的计算时段')
+    const labels = Array.isArray(dataset.times) ? dataset.times : []
+    const originalTimes = labels.map(label => time(String(label || '').split('—')[0].trim()))
+    const absolute = Number.isFinite(originalTimes[0])
+    if ((type !== 'design' || absolute) && (originalTimes.length !== durations.length || !originalTimes.every(Number.isFinite))) return failed('历史/绝对时间资料缺少完整时轴')
+    const start = time(period.start)
+    let cursor = start
+    let inconsistent = false
+    const rows = durations.map((duration, i) => {
+      const exactMinutes = Number(duration) * 60, minutes = Math.round(exactMinutes)
+      if (minutes < 1 || Math.abs(exactMinutes - minutes) > 0.000031) inconsistent = true
+      if (absolute && originalTimes[i] - originalTimes[0] !== cursor - start) inconsistent = true
+      const next = cursor + minutes * 60000
+      const row = { time: stamp(cursor), endTime: stamp(next), rainfall: city.series[i] }
+      cursor = next
+      return row
+    })
+    if (inconsistent) return failed('资料时轴含缺段或不支持的步长，不自动拉伸或补零')
+    const rainfall = rainSnapshot(type, record.name || record.code || record.id, city.name, rows, {
+      source: { id: record.id, code: record.code || '', updatedAt: record.updatedAt || '', regionId: city.id || '', ownerType: dataset.ownerType || '', quality: status.state },
+      timeMapping: absolute ? { type: 'shift', offsetMilliseconds: start - originalTimes[0], originalStart: stamp(originalTimes[0]), originalEnd: stamp(originalTimes[0] + cursor - start) } : { type: 'relative' },
+    })
+    return { rainfall, issues: rainIssues(rainfall, period) }
+  }
+  function libraryRecords(type) {
+    const kind = RAIN_LIBRARY[type]
+    return kind && window.ForecastPreparationData ? ForecastPreparationData.current(kind) : []
+  }
+  function rainSummary(rain) {
+    return { rainSource: rain?.source?.type || rain?.kind || '', rainName: rain?.name || '', rainStart: rain?.start || '',
+      rainEnd: rain?.end || '', rainRegion: rain?.region || '', rainTotal: rain?.total ?? null, rainRef: rain?.source?.ref || rain?.source?.id || '' }
   }
   function processIssues(rows,start,end,valueKey) {
     if (!Array.isArray(rows) || rows.length<2) return ['过程至少需要两个时刻']
     const errors=[]
     rows.forEach((row,index)=>{
-      const t=time(row.time)
+      const t=time(row?.time)
       if (!Number.isFinite(t)) errors.push('第'+(index+1)+'行时间无效')
-      if (index && t<=time(rows[index-1].time)) errors.push('过程时间须递增且不能重复')
-      if (!finite(row[valueKey]) || Number(row[valueKey])<0) errors.push('第'+(index+1)+'行缺值或为负数')
+      if (index && t<=time(rows[index-1]?.time)) errors.push('过程时间须递增且不能重复')
+      if (!finite(row?.[valueKey]) || Number(row[valueKey])<0) errors.push('第'+(index+1)+'行缺值或为负数')
     })
-    if (!errors.length && (time(rows[0].time)>time(start)||time(rows[rows.length-1].time)<time(end))) errors.push('过程未覆盖完整计算时段')
+    if (!errors.length && !(time(rows[0].time)<=time(start)&&time(rows.at(-1).time)>=time(end))) errors.push('过程未覆盖完整计算时段')
     return [...new Set(errors)]
   }
   function outflowIssues(row,period) {
@@ -191,18 +302,30 @@
     else if (!finite(row.override)||Number(row.override)<0) errors.push('恒定出库分配缺失或无效')
     return errors
   }
+  function independentRows() {
+    return PLAIN_RESERVOIRS.map((name, index) => ({ key: 'plain-reservoir-' + index, name, engineeringId: null, modelBoundaryRef: null, mode: 'constant', hydrograph: '', override: null, points: [], unit: 'm³/s', evidence: '' }))
+  }
+  function missingIndependentMembers(rows) {
+    const names = new Set(rows.map(row => row.name))
+    return PLAIN_RESERVOIRS.filter(name => !names.has(name))
+  }
   function inputIssues(payload) {
     const errors=[],period=range(payload),p=payload.plain
     if (!period) errors.push('预报开始时间或预报时长无效')
     if (!String(payload.identity.name||'').trim()) errors.push('任务名称缺失')
     if (payload.source.independent) {
-      if (!payload.outflowRows.length) errors.push('逐库出库分配为空')
+      const missing = missingIndependentMembers(payload.outflowRows)
+      if (missing.length) errors.push('缺少逐库出库分配：' + missing.join('、'))
       if (new Set(payload.outflowRows.map(row=>row.key)).size!==payload.outflowRows.length || new Set(payload.outflowRows.map(row=>row.name)).size!==payload.outflowRows.length) errors.push('逐库出库对象重复')
       payload.outflowRows.forEach(row=>errors.push(...outflowIssues(row,period).map(issue=>row.name+'：'+issue)))
-      if (!p.rainSource || !finite(p.rainTotal)||Number(p.rainTotal)<0) errors.push('本地降雨来源或累计量缺失')
     }
-    if (!Number.isFinite(time(p.rainStart))||!Number.isFinite(time(p.rainEnd))||time(p.rainEnd)<=time(p.rainStart)) errors.push('降雨时段无效')
-    else if (period && (time(p.rainStart)>time(period.start)||time(p.rainEnd)<time(period.end))) errors.push('降雨资料未覆盖完整计算时段')
+    errors.push(...rainIssues(payload.rainfall, period))
+    if ((payload.source.independent || payload.sourceAdoption?.rainfallPolicy === 'separate') && payload.rainfall?.kind === 'upstream') errors.push('请单独配置平原降雨')
+    if (payload.parameters && window.PlainParameterData) {
+      errors.push(...Object.values(PlainParameterData.issues(payload.parameters, period, payload.gates, payload.pumps)).flat())
+      return [...new Set(errors)]
+    }
+    // Older stored records and standalone consumers use the legacy input fields.
     if (!String(p.otherName||'').trim()||!finite(p.otherValue)||Number(p.otherValue)<0) errors.push('其他来水名称或流量缺失/无效')
     if (!String(p.tideStation||'').trim()||!String(p.tideMode||'').trim()||!finite(p.tideHigh)) errors.push('潮位边界缺失或无效')
     if (!finite(p.riverLevel)) errors.push('河网初始水位缺失或无效')
@@ -225,7 +348,34 @@
     return value
   }
   function findSource(source) {
-    return catalog.find(item => (item.task === source.task || item.taskNo === source.task) && item.batch === source.batch && item.resultVersion === source.resultVersion && item.scenario === source.scenario) || null
+    const item = catalog.find(item => (item.task === source.task || item.taskNo === source.task) && item.batch === source.batch && item.resultVersion === source.resultVersion && item.scenario === source.scenario)
+    if (!item) return null
+    const dispatch = ReservoirForecastData.seed[item.task]?.dispatches.find(row => row.id === item.batch)
+    const exact = dispatch?.status === 'success' && sameSource(item, dispatch.sourceAdoption)
+    const snapshot = exact ? dispatch.fullSnapshot : null
+    const rainfallPolicy = snapshot?.inputMode === 'DIRECT_INFLOW' || item.rainfallPolicy === 'separate' ? 'separate' : 'linked'
+    const adopted = { ...clone(item), rainfallPolicy, rainfall: rainfallPolicy === 'linked' ? upstreamRain(item, snapshot) : null }
+    if (!exact) adopted.unavailableReason = '未提供与所选成果版本及情景一致的成功调度'
+    adopted.unavailableReason = sourceCoverageIssue(adopted)
+    return adopted
+  }
+  function prefillSource(source) {
+    if (!source.task || !source.batch) return null
+    const matches = catalog.filter(item => (item.task === source.task || item.taskNo === source.task) && item.batch === source.batch &&
+      (!source.resultVersion || source.resultVersion === item.resultVersion) && (!source.scenario || source.scenario === item.scenario))
+    return matches.length === 1 ? findSource(matches[0]) : null
+  }
+  function upstreamRain(item, snapshot) {
+    // 成果图的雨量与旧目录累计量均不能证明本调度采用了该过程。
+    const copy = snapshot?.rainfall?.adoption
+    const regions = snapshot?.inputProcesses?.rain
+    if (snapshot?.inputMode !== 'RAINFALL' || !copy || !item.rainRef || ![copy.id, copy.sourceId].includes(item.rainRef) || !Array.isArray(regions)) return null
+    const city = regions.find(region => region?.key === 'city' && Array.isArray(region.rows))
+    if (!city?.rows.length) return null
+    return rainSnapshot('upstream', copy.name || item.rainName, city.name, city.rows, {
+      source: { task: item.task, batch: item.batch, resultVersion: item.resultVersion, scenario: item.scenario, id: copy.sourceId, code: copy.sourceCode, ref: item.rainRef, type: copy.type, adoptionId: copy.id, adoptedAt: copy.adoptedAt, provider: copy.provider },
+      regions: clone(regions),
+    })
   }
   function sameSource(source, adopted) {
     return !!adopted && ['task', 'batch', 'resultVersion', 'scenario', 'adoptionRef'].every(key => source[key] === adopted[key])
@@ -236,27 +386,57 @@
     return JSON.stringify(stable(value))
   }
   function sourceRows(item) {
-    return item.memberRecords.map(member => ({ key: item.task + ':' + member.key, name: member.name, hydrograph: member.outflowRef, override: null, unit: 'm³/s', evidence: item.batch + ' / ' + item.resultVersion + ' / ' + item.adoptionRef, start: item.start, end: item.end }))
+    return (item.memberRecords || []).filter(Boolean).map(member => ({ key: item.task + ':' + member.key, memberKey: member.key, name: member.name,
+      mode: 'linked', hydrograph: member.outflowRef, override: null, unit: 'm³/s', evidence: item.batch + ' / ' + item.resultVersion + ' / ' + item.adoptionRef,
+      start: item.start, end: item.end, points: (member.outflowPoints || []).map(row => ({ time: row?.time, value: row?.outflow })) }))
+  }
+  function linkedOutflowIssues(row, period) {
+    if (!row?.hydrograph || !period) return ['未提供逐库出库过程或完整计算时段']
+    return processIssues(row.points, period.start, period.end, 'value')
+  }
+  function sourceCoverageIssue(item) {
+    if (!item) return '未找到对应水库调度、成果版本及情景'
+    if (item.unavailableReason) return item.unavailableReason
+    const period = sourcePeriod(item)
+    if (!period) return '上游未提供完整计算时段'
+    const members = item.memberRecords
+    if (!Array.isArray(item.members) || !item.members.length || !Array.isArray(members) || members.some(row => !row?.key || !row.name) || new Set(members.map(row => row.key)).size !== members.length || new Set(members.map(row => row.name)).size !== members.length || signature(item.members.slice().sort()) !== signature(members.map(row => row.name).sort())) return '上游未提供完整的逐库出库对象'
+    const missing = sourceRows(item).flatMap(row => {
+      const issues = linkedOutflowIssues(row, period)
+      return issues.length ? [row.name + '（' + issues.join('；') + '）'] : []
+    })
+    if (missing.length) return '上游出库过程缺项：' + missing.join('、')
+    if (item.rainfallPolicy !== 'separate') {
+      const issues = rainIssues(item.rainfall, period)
+      const source = item.rainfall?.source
+      if (source && ['task', 'batch', 'resultVersion', 'scenario'].some(key => source[key] !== item[key])) issues.push('降雨采用依据与所选调度不一致')
+      if (issues.length) return '上游实际采用降雨缺项：' + issues.join('；')
+    }
+    return ''
   }
   function linkedIssue(payload) {
     if (payload.source.independent) return ''
     const adopted = payload.sourceAdoption
     if (!sameSource(payload.source, adopted)) return '缺少本次来源采用副本，请重新核对来源'
-    if (!Array.isArray(adopted.memberRecords) || !adopted.memberRecords.length || !adopted.start || !adopted.end || (adopted.rainfallPolicy !== 'separate' && !adopted.rainRef)) return '来源采用副本内容不完整，请重新核对来源'
-    if (adopted.unavailableReason) return adopted.unavailableReason
+    const coverage = sourceCoverageIssue(adopted)
+    if (coverage) return coverage
     if (payload.source.adoptionSignature !== signature(adopted)) return '来源采用依据与副本不一致，请重新核对'
-    if (Object.prototype.hasOwnProperty.call(payload.identity,'durationHours') && (!range(payload)||time(range(payload).end)!==time(adopted.end))) return '引用计算时段与采用副本不一致，不能局部覆盖来源'
-    const rainMatches = adopted.rainfallPolicy === 'separate' || (payload.plain.rainSource === adopted.rainSource && payload.plain.rainName === adopted.rainName && payload.plain.rainStart === adopted.start && payload.plain.rainEnd === adopted.end && payload.plain.rainTotal === adopted.rainTotal && payload.plain.rainRef === adopted.rainRef && payload.plain.rainRegion === adopted.rainRegion)
+    const period = range(payload)
+    if (!period || time(period.end) !== time(adopted.end)) return '引用计算时段与采用副本不一致，不能局部覆盖来源'
+    const rainMatches = adopted.rainfallPolicy === 'separate' || signature(payload.rainfall) === signature(adopted.rainfall)
     if (payload.identity.startTime !== adopted.start || !rainMatches || signature(payload.outflowRows) !== signature(sourceRows(adopted))) return '引用输入与采用副本不一致，不能局部覆盖来源'
-    if (adopted.rainfallPolicy === 'separate' && (!payload.plain.rainSource || !finite(payload.plain.rainTotal) || Number(payload.plain.rainTotal) < 0)) return '请单独补齐平原降雨来源及累计面雨量'
     return ''
   }
   function fingerprint(payload) {
     const identity={...payload.identity};delete identity.name
     const plain={...payload.plain};delete plain.riverNote
-    return signature({identity,source:payload.source,plain,outflowRows:payload.outflowRows.map(row=>({key:row.key,name:row.name,unit:row.unit,mode:row.mode||'constant',hydrograph:row.hydrograph,override:row.mode==='series'?null:row.override,points:row.mode==='series'?row.points:[]})),gates:payload.gates,pumps:payload.pumps})
+    return signature({identity,source:payload.source,plain,rainfall:payload.rainfall,parameters:payload.parameters,outflowRows:payload.outflowRows.map(row=>({key:row.key,name:row.name,unit:row.unit,mode:row.mode||'constant',hydrograph:row.hydrograph,override:row.mode==='series'?null:row.override,points:row.points||[]})),gates:payload.gates,pumps:payload.pumps})
   }
   function persist(payload, taskKey, submit, round) {
+    payload = clone(payload)
+    if (payload.parameters && window.PlainParameterData) payload.parameters = PlainParameterData.snapshot(payload.parameters)
+    if (payload.source.mode && payload.source.mode !== (payload.source.independent ? 'independent' : 'linked')) throw new Error('计算工况与来源不一致')
+    if (payload.rainfall || submit) Object.assign(payload.plain, rainSummary(payload.rainfall))
     const issue = linkedIssue(payload)
     if (issue) throw new Error(issue)
     if (submit) {const errors=inputIssues(payload);if(errors.length)throw new Error(errors[0])}
@@ -269,12 +449,12 @@
     if (task && task.batches.some(batch=>batch.snapshot)) {
       const baseline = task.batches.filter(batch=>batch.snapshot).slice(-1)[0].snapshot
       if (!baseline.source.independent && payload.source.independent) throw new Error('已关联任务请通过更换来源更新入参')
-      const sourceChanged = ['task', 'batch', 'resultVersion', 'scenario', 'adoptionRef', 'adoptionSignature'].some(key => baseline.source[key] !== payload.source[key])
+      const sourceChanged = !payload.source.independent && (baseline.source.independent || ['task', 'batch', 'resultVersion', 'scenario', 'adoptionRef', 'adoptionSignature'].some(key => baseline.source[key] !== payload.source[key]))
       if (baseline.plain.riverLevel !== payload.plain.riverLevel) throw new Error('河网初始工况变化须新建平原任务')
+      if (baseline.parameters?.waterLevels && signature(baseline.parameters.waterLevels) !== signature(payload.parameters?.waterLevels)) throw new Error('河网起报水位变化须新建平原任务')
       if (baseline.identity.event!==payload.identity.event) throw new Error('洪水场次变化须新建平原任务')
       if (!sourceChanged && signature(range(baseline)&&{start:range(baseline).start,end:range(baseline).end})!==signature(range(payload)&&{start:range(payload).start,end:range(payload).end})) throw new Error('计算时段变化须新建平原任务')
-      const rainFields = ['rainSource', 'rainStart', 'rainEnd', 'rainTotal', 'rainRegion']
-      if (!sourceChanged && (baseline.identity.startTime !== payload.identity.startTime || rainFields.some(key => baseline.plain[key] !== payload.plain[key]))) throw new Error('固定起报或降雨输入变化须新建平原任务')
+      if (!sourceChanged && baseline.rainfall && signature(baseline.rainfall) !== signature(payload.rainfall)) throw new Error('固定降雨输入变化须新建平原任务')
     }
     if (!task) {
       const suffix = crypto.randomUUID().slice(0, 8).toUpperCase()
@@ -297,5 +477,5 @@
     localStorage.setItem(STORAGE_KEY, JSON.stringify(records))
     return clone(task)
   }
-  window.PlainForecastData = { catalog, seedTasks, STORAGE_KEY, clone, read, findSource, sameSource, signature, sourceRows, linkedIssue, persist, range, processIssues, outflowIssues, inputIssues, fingerprint }
+  window.PlainForecastData = { catalog, seedTasks, STORAGE_KEY, clone, read, findSource, prefillSource, sameSource, signature, sourceRows, sourcePeriod, sourceCoverageIssue, linkedOutflowIssues, linkedIssue, persist, range, processIssues, outflowIssues, independentRows, missingIndependentMembers, inputIssues, fingerprint, libraryRecords, libraryRain, manualRain, weatherRain, rainTotal, rainIssues, rainSummary }
 })()
