@@ -116,6 +116,80 @@
     return value
   }
 
+  // 小时雨量拆成等分时段：前缀舍入后做差分，各段非负且合计等于原小时雨量。
+  function splitAmount(total, parts) {
+    const count = Math.max(1, Math.round(parts))
+    const whole = round1(total)
+    const prefix = [0]
+    for (let index = 1; index <= count; index += 1) {
+      prefix.push(index === count ? whole : round1((whole * index) / count))
+    }
+    const values = []
+    for (let index = 0; index < count; index += 1) {
+      values.push(Math.max(0, round1(prefix[index + 1] - prefix[index])))
+    }
+    const drift = round1(whole - round1(values.reduce((sum, value) => sum + value, 0)))
+    if (drift) values[count - 1] = Math.max(0, round1(values[count - 1] + drift))
+    return values
+  }
+
+  function dayKeyFromMs(ms) {
+    const date = new Date(ms)
+    return date.getFullYear() + '-' + pad2(date.getMonth() + 1) + '-' + pad2(date.getDate())
+  }
+
+  // 窗口雨量：整点小时直接取小时值，不足一小时按分钟守恒拆分后求和；任一落点晚于 TODAY 则为缺测。
+  function rainfallInWindow(code, startMs, endMs) {
+    if (!(endMs > startMs)) return null
+    const hourMs = 3600000
+    const start = new Date(startMs)
+    const alignedHour = start.getMinutes() === 0 && start.getSeconds() === 0 && start.getMilliseconds() === 0
+    if (alignedHour && (endMs - startMs) % hourMs === 0) {
+      let total = 0
+      for (let cursor = startMs; cursor < endMs - 0.5; cursor += hourMs) {
+        const date = dayKeyFromMs(cursor)
+        if (isFuture(date)) return null
+        total += hourlyRain(code, date)[new Date(cursor).getHours()]
+      }
+      return round1(total)
+    }
+    const hourStart = new Date(start.getFullYear(), start.getMonth(), start.getDate(), start.getHours(), 0, 0, 0).getTime()
+    const slot = endMs - startMs
+    if (endMs <= hourStart + hourMs && slot > 0 && hourMs % slot === 0 && (startMs - hourStart) % slot === 0) {
+      const date = dayKeyFromMs(startMs)
+      if (isFuture(date)) return null
+      const parts = splitAmount(hourlyRain(code, date)[start.getHours()], hourMs / slot)
+      return parts[(startMs - hourStart) / slot]
+    }
+    let cursor = startMs
+    let total = 0
+    while (cursor < endMs - 0.5) {
+      const date = dayKeyFromMs(cursor)
+      if (isFuture(date)) return null
+      const current = new Date(cursor)
+      const bucketStart = new Date(current.getFullYear(), current.getMonth(), current.getDate(), current.getHours(), 0, 0, 0).getTime()
+      const sliceEnd = Math.min(endMs, bucketStart + hourMs)
+      const minutes = splitAmount(hourlyRain(code, date)[current.getHours()], 60)
+      const from = Math.round((Math.max(startMs, bucketStart) - bucketStart) / 60000)
+      const to = Math.round((sliceEnd - bucketStart) / 60000)
+      for (let index = from; index < to; index += 1) total += minutes[index] || 0
+      cursor = sliceEnd
+    }
+    return round1(total)
+  }
+
+  // 按时段起点标签与时长（小时）取单站雨量。标签格式与 RainfallDataset.realAxis 一致：YYYY-MM-DD HH:mm。
+  function intervalSeries(code, times, durations) {
+    const labels = times || []
+    const spans = durations || []
+    return labels.map((label, index) => {
+      const start = Date.parse(String(label || '').replace(' ', 'T'))
+      const hours = Number(spans[index])
+      if (!Number.isFinite(start) || !(hours > 0)) return null
+      return rainfallInWindow(code, start, start + hours * 3600000)
+    })
+  }
+
   // 单站 24 小时雨量，合计等于当日日雨量；降雨集中在双峰时段，舍入差补到峰值小时。
   function hourlyRain(code, date) {
     const key = code + '|' + date
@@ -677,6 +751,7 @@
       monthTotal: monthTotal,
       yearTotal: yearTotal,
       maxWindow: maxWindow,
+      intervalSeries: intervalSeries,
     },
     stats: {
       day: stationDay,

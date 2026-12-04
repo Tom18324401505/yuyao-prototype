@@ -685,8 +685,8 @@
 
           <div v-else-if="step === 3" class="pf-step-body">
             <h3 class="pf-section-title">平原输入</h3>
-            <h4 class="pf-sub-title">降雨输入<a-tag v-if="!source.independent" color="arcoblue" size="small">来源锁定</a-tag></h4>
-            <a-descriptions v-if="linkedSource" :column="1" class="pf-summary" size="medium">
+            <h4 class="pf-sub-title">降雨输入<a-tag v-if="linkedSource && linkedSource.rainfallPolicy !== 'separate'" color="arcoblue" size="small">来源锁定</a-tag></h4>
+            <a-descriptions v-if="linkedSource && linkedSource.rainfallPolicy !== 'separate'" :column="1" class="pf-summary" size="medium">
               <a-descriptions-item label="采用资料">{{ plain.rainName }}</a-descriptions-item>
               <a-descriptions-item label="采用依据">{{ source.adoptionRef }} <a-tag size="small" color="orange">未审核</a-tag></a-descriptions-item>
               <a-descriptions-item label="降雨开始">{{ plain.rainStart }}</a-descriptions-item>

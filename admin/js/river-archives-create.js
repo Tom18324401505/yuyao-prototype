@@ -1,7 +1,3 @@
 ;(function () {
-  window.SpatialRuntime.mount({
-  "entity": "river",
-  "view": "form",
-  "mode": "create"
-})
+  window.RiverPages.mount({ view: 'form', mode: 'create' })
 })()

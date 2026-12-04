@@ -45,7 +45,7 @@
       edit: 'control-section-archives-edit.html',
     },
     riverZone: {
-      list: 'river-zone-archives.html',
+      list: 'basin-archives.html',
       detail: 'river-zone-archives-detail.html',
       create: 'river-zone-archives-create.html',
       edit: 'river-zone-archives-edit.html',
@@ -70,7 +70,7 @@
     river: 'spatial/river',
     reach: 'spatial/river',
     section: 'spatial/section',
-    riverZone: 'spatial/river-zone',
+    riverZone: 'spatial/basin',
     spatialZone: 'spatial/zones',
     waterMap: 'water/map',
   }
@@ -84,7 +84,7 @@
     reach: '河段',
     section: '控制断面',
     riverZone: '河区',
-    spatialZone: '分区／圩区',
+    spatialZone: '分区',
   }
 
   // 项目行政区划：余姚市乡镇街道目录（19 条，编码取自用户提供的行政区划目录）。
@@ -170,21 +170,52 @@
     template: `<a-tree-select v-bind="$attrs" class="admin-region-select" :model-value="modelValue" :data="treeData" :placeholder="placeholder" :disabled="disabled" :allow-clear="allowClear" allow-search :multiple="multiple" :tree-checkable="multiple" tree-check-strictly :tree-props="{defaultExpandAll:true,blockNode:true}" :selectable="townshipOnly?'leaf':true" :filter-tree-node="filterNode" :max-tag-count="3" :dropdown-style="{minWidth:'260px'}" dropdown-class-name="admin-region-select-popup" style="width:100%" @change="onChange" />`,
   }
 
-  const basins = [
-    { key: 'basin-yao', code: 'YA-00', name: '姚江流域', status: 'enabled', source: '水系目录', remark: '' },
-    { key: 'basin-cj', code: 'CJ-00', name: '慈江流域', status: 'enabled', source: '水系目录', remark: '' },
+  // 顶层流域按浙江省八大流域录入；编码为原型示意，待业务确认正式编码。
+  const PROVINCIAL_BASINS = [
+    { key: 'basin-qt', code: 'ZJ-01', name: '钱塘江流域', status: 'enabled', source: '浙江省八大流域', remark: '编码为原型示意，待业务确认' },
+    { key: 'basin-oj', code: 'ZJ-02', name: '瓯江流域', status: 'enabled', source: '浙江省八大流域', remark: '编码为原型示意，待业务确认' },
+    { key: 'basin-jj', code: 'ZJ-03', name: '椒江流域', status: 'enabled', source: '浙江省八大流域', remark: '编码为原型示意，待业务确认' },
+    { key: 'basin-yj', code: 'ZJ-04', name: '甬江流域', status: 'enabled', source: '浙江省八大流域', remark: '编码为原型示意，待业务确认' },
+    { key: 'basin-tx', code: 'ZJ-05', name: '苕溪流域', status: 'enabled', source: '浙江省八大流域', remark: '编码为原型示意，待业务确认' },
+    { key: 'basin-yh', code: 'ZJ-06', name: '运河流域', status: 'enabled', source: '浙江省八大流域', remark: '编码为原型示意，待业务确认' },
+    { key: 'basin-fy', code: 'ZJ-07', name: '飞云江流域', status: 'enabled', source: '浙江省八大流域', remark: '编码为原型示意，待业务确认' },
+    { key: 'basin-aj', code: 'ZJ-08', name: '鳌江流域', status: 'enabled', source: '浙江省八大流域', remark: '编码为原型示意，待业务确认' },
   ]
+  const basins = clone(PROVINCIAL_BASINS)
 
+  // 姚江流域按最新业务口径作为甬江流域下的唯一子流域；原三个子流域已删除并整理到姚江流域。
   const subBasins = [
-    { key: 'sub-sm', code: 'SM-01', name: '四明山北部子流域', basinKey: 'basin-yao', status: 'enabled', source: '水系目录' },
-    { key: 'sub-sy', code: 'SY-01', name: '上虞余姚过渡子流域', basinKey: 'basin-yao', status: 'disabled', source: '水系目录' },
-    { key: 'sub-cj', code: 'CJ-SB-01', name: '慈江干流子流域', basinKey: 'basin-cj', status: 'enabled', source: '水系目录' },
+    { key: 'sub-yao', code: 'YJ-SB-00', name: '姚江流域', basinKey: 'basin-yj', status: 'enabled', source: '浙江省八大流域' },
   ]
 
+  // 工程档案引用但空间主档缺失的河流补录；编码为原型示意，待业务确认。
+  const SUPPLEMENTAL_RIVERS = [
+    { key: 'river-ln', code: 'LN-00', name: '梁弄溪', basinKeys: [], subBasinKeys: ['sub-yao'], riverZoneKeys: [], status: 'enabled', source: '工程档案河流补录' },
+    { key: 'river-cjx', code: 'CJX-00', name: '车厩溪', basinKeys: [], subBasinKeys: ['sub-yao'], riverZoneKeys: [], status: 'enabled', source: '工程档案河流补录' },
+    { key: 'river-lb', code: 'LB-00', name: '陆埠溪', basinKeys: [], subBasinKeys: ['sub-yao'], riverZoneKeys: [], status: 'enabled', source: '工程档案河流补录' },
+    { key: 'river-yx', code: 'YX-00', name: '隐溪河', basinKeys: [], subBasinKeys: ['sub-yao'], riverZoneKeys: [], status: 'enabled', source: '工程档案河流补录' },
+    { key: 'river-sx', code: 'SX-00', name: '双溪河', basinKeys: [], subBasinKeys: ['sub-yao'], riverZoneKeys: [], status: 'enabled', source: '工程档案河流补录' },
+    { key: 'river-hhj', code: 'HHJ-00', name: '后横江', basinKeys: [], subBasinKeys: ['sub-yao'], riverZoneKeys: [], status: 'enabled', source: '工程档案河流补录' },
+    { key: 'river-msb', code: 'MSB-00', name: '牟山北干河', basinKeys: [], subBasinKeys: ['sub-yao'], riverZoneKeys: [], status: 'enabled', source: '工程档案河流补录' },
+  ]
+
+  // 河流可跨层级直接关联流域、子流域或河区；原三个子流域删除后，相关河流统一挂到姚江流域。
   const rivers = [
-    { key: 'river-yj', code: 'YJ-00', name: '姚江干流', subBasinKeys: ['sub-sm'], status: 'enabled', source: '水系目录' },
-    { key: 'river-ly', code: 'LY-00', name: '梁辉溪', subBasinKeys: ['sub-sm'], status: 'disabled', source: '水系目录' },
-    { key: 'river-cj', code: 'CJ-R-00', name: '慈江', subBasinKeys: ['sub-cj', 'sub-sy'], status: 'enabled', source: '水系目录' },
+    { key: 'river-yj', code: 'YJ-00', name: '姚江干流', basinKeys: [], subBasinKeys: ['sub-yao'], riverZoneKeys: [], status: 'enabled', source: '水系目录' },
+    { key: 'river-ly', code: 'LY-00', name: '梁辉溪', basinKeys: [], subBasinKeys: ['sub-yao'], riverZoneKeys: [], status: 'disabled', source: '水系目录' },
+    { key: 'river-cj', code: 'CJ-R-00', name: '慈江', basinKeys: [], subBasinKeys: ['sub-yao'], riverZoneKeys: [], status: 'enabled', source: '水系目录' },
+    ...SUPPLEMENTAL_RIVERS,
+  ]
+
+  // 工程档案引用但空间主档缺失的河段补录，每河段先建一条主档，后续按实际桩号细分。
+  const SUPPLEMENTAL_REACHES = [
+    { key: 'reach-ln-01', code: 'LN-01', name: '梁弄溪河段', riverKey: 'river-ln', zoneKey: '', status: 'enabled', source: '工程档案河流补录' },
+    { key: 'reach-cjx-01', code: 'CJX-01', name: '车厩溪河段', riverKey: 'river-cjx', zoneKey: '', status: 'enabled', source: '工程档案河流补录' },
+    { key: 'reach-lb-01', code: 'LB-01', name: '陆埠溪河段', riverKey: 'river-lb', zoneKey: '', status: 'enabled', source: '工程档案河流补录' },
+    { key: 'reach-yx-01', code: 'YX-01', name: '隐溪河河段', riverKey: 'river-yx', zoneKey: '', status: 'enabled', source: '工程档案河流补录' },
+    { key: 'reach-sx-01', code: 'SX-01', name: '双溪河河段', riverKey: 'river-sx', zoneKey: '', status: 'enabled', source: '工程档案河流补录' },
+    { key: 'reach-hhj-01', code: 'HHJ-01', name: '后横江河段', riverKey: 'river-hhj', zoneKey: '', status: 'enabled', source: '工程档案河流补录' },
+    { key: 'reach-msb-01', code: 'MSB-01', name: '牟山北干河河段', riverKey: 'river-msb', zoneKey: '', status: 'enabled', source: '工程档案河流补录' },
   ]
 
   // 河区归属按原型示意：姚江干流三段暂划上/下姚江，其余河段仍待业务确认。
@@ -194,7 +225,154 @@
     { key: 'reach-yj-dn', code: 'YJ-DN', name: '姚江干流下游河段', riverKey: 'river-yj', zoneKey: '', status: 'disabled', source: '水系目录' },
     { key: 'reach-ly-up', code: 'LY-UP', name: '梁辉溪上游河段', riverKey: 'river-ly', zoneKey: '', status: 'enabled', source: '水系目录' },
     { key: 'reach-cj-01', code: 'CJ-01', name: '慈江河段', riverKey: 'river-cj', zoneKey: '', status: 'enabled', source: '水系目录' },
+    ...SUPPLEMENTAL_REACHES,
   ]
+
+  // 河流/河段业务档案：来源于余姚市志、宁波市水利局公开资料及河道名录，
+  // 未公开的长度字段保留空值，不臆造数值；河长姓名未公开，统一记为「属地河长」。
+  const RIVER_PROFILE_DATA = {
+    'river-yj': {
+      lengthKm: 104.5,
+      sourcePlace: '四明山夏家岭龙角山',
+      mouth: '宁波三江口（汇入甬江）',
+      originType: 'natural',
+      hydrologyType: 'perennial',
+      waterSystemLevel: 'main',
+      functionTags: ['flood', 'waterSupply', 'irrigation', 'shipping', 'ecology', 'landscape'],
+      adminRegionKeys: ['city'],
+      manageUnit: '余姚市水利局',
+      managementLevel: 'county',
+    },
+    'river-ly': {
+      lengthKm: 11.11,
+      sourcePlace: '梨洲街道南部山区',
+      mouth: '姚江',
+      originType: 'natural',
+      hydrologyType: 'perennial',
+      waterSystemLevel: 'primary',
+      functionTags: ['flood', 'waterSupply', 'ecology'],
+      adminRegionKeys: ['tw-lz'],
+      manageUnit: '梁辉水库管理所',
+      managementLevel: 'county',
+    },
+    'river-cj': {
+      lengthKm: 28,
+      sourcePlace: '镇海区小桃花岭',
+      mouth: '丈亭三江口（汇入姚江）',
+      originType: 'natural',
+      hydrologyType: 'perennial',
+      waterSystemLevel: 'primary',
+      functionTags: ['flood', 'irrigation', 'shipping', 'ecology'],
+      adminRegionKeys: ['city', 'tw-zt'],
+      manageUnit: '余姚市河道管理中心',
+      managementLevel: 'county',
+    },
+    'river-ln': {
+      lengthKm: 4.69,
+      sourcePlace: '梁弄镇百丈岗水库',
+      mouth: '四明湖水库（下游经梁弄大溪汇入姚江）',
+      originType: 'natural',
+      hydrologyType: 'perennial',
+      waterSystemLevel: 'primary',
+      functionTags: ['flood', 'waterSupply', 'ecology', 'landscape'],
+      adminRegionKeys: ['tw-ln'],
+      manageUnit: '梁弄镇水利站',
+      managementLevel: 'township',
+    },
+    'river-cjx': {
+      lengthKm: 8.79,
+      sourcePlace: '车厩水库上游山区',
+      mouth: '姚江',
+      originType: 'natural',
+      hydrologyType: 'perennial',
+      waterSystemLevel: 'primary',
+      functionTags: ['flood', 'irrigation', 'ecology'],
+      adminRegionKeys: ['tw-hmd'],
+      manageUnit: '河姆渡镇水利站',
+      managementLevel: 'township',
+    },
+    'river-lb': {
+      lengthKm: 21.5,
+      sourcePlace: '梨洲街道南黄',
+      mouth: '浦口（汇入姚江）',
+      originType: 'natural',
+      hydrologyType: 'perennial',
+      waterSystemLevel: 'primary',
+      functionTags: ['flood', 'waterSupply', 'irrigation', 'ecology'],
+      adminRegionKeys: ['tw-lb'],
+      manageUnit: '陆埠镇水利站',
+      managementLevel: 'township',
+    },
+    'river-yx': {
+      lengthKm: 5.76,
+      sourcePlace: '四明山',
+      mouth: '姚江',
+      originType: 'natural',
+      hydrologyType: 'perennial',
+      waterSystemLevel: 'primary',
+      functionTags: ['flood', 'waterSupply', 'ecology', 'landscape'],
+      adminRegionKeys: ['tw-dy'],
+      manageUnit: '大隐镇水利站',
+      managementLevel: 'township',
+    },
+    'river-sx': {
+      sourcePlace: '四明山',
+      mouth: '姚江',
+      originType: 'natural',
+      hydrologyType: 'perennial',
+      waterSystemLevel: 'primary',
+      functionTags: ['flood', 'irrigation', 'ecology'],
+      adminRegionKeys: ['tw-dy'],
+      manageUnit: '大隐镇水利站',
+      managementLevel: 'township',
+    },
+    'river-hhj': {
+      sourcePlace: '余姚城区河网',
+      mouth: '姚江',
+      originType: 'natural',
+      hydrologyType: 'perennial',
+      waterSystemLevel: 'primary',
+      functionTags: ['flood', 'ecology', 'landscape'],
+      adminRegionKeys: ['city'],
+      manageUnit: '余姚市河道管理中心',
+      managementLevel: 'county',
+    },
+    'river-msb': {
+      sourcePlace: '牟山湖',
+      mouth: '姚江',
+      originType: 'artificial',
+      hydrologyType: 'perennial',
+      waterSystemLevel: 'primary',
+      functionTags: ['flood', 'irrigation'],
+      adminRegionKeys: ['city'],
+      manageUnit: '牟山镇水利站',
+      managementLevel: 'township',
+    },
+  }
+
+  const REACH_PROFILE_DATA = {
+    'reach-yj-up': { startPoint: '四明山夏家岭', endPoint: '余姚城区', adminRegionKey: 'city', leader: '属地河长', manageUnit: '余姚市河道管理中心' },
+    'reach-yj-mid': { startPoint: '余姚城区', endPoint: '丈亭三江口', adminRegionKey: 'city', leader: '属地河长', manageUnit: '余姚市河道管理中心' },
+    'reach-yj-dn': { startPoint: '丈亭三江口', endPoint: '大隐镇城山渡', adminRegionKey: 'city', leader: '属地河长', manageUnit: '余姚市河道管理中心' },
+    'reach-ly-up': { startPoint: '梨洲街道南部山区', endPoint: '姚江汇入口', adminRegionKey: 'tw-lz', leader: '属地河长', manageUnit: '梁辉水库管理所' },
+    'reach-cj-01': { startPoint: '余姚与慈溪交界', endPoint: '丈亭三江口', adminRegionKey: 'tw-zt', leader: '属地河长', manageUnit: '余姚市河道管理中心' },
+    'reach-ln-01': { startPoint: '百丈岗水库', endPoint: '四明湖水库', adminRegionKey: 'tw-ln', leader: '属地河长', manageUnit: '梁弄镇水利站' },
+    'reach-cjx-01': { startPoint: '车厩水库', endPoint: '姚江汇入口', adminRegionKey: 'tw-hmd', leader: '属地河长', manageUnit: '河姆渡镇水利站' },
+    'reach-lb-01': { startPoint: '梨洲街道南黄', endPoint: '浦口（姚江汇入口）', adminRegionKey: 'tw-lb', leader: '属地河长', manageUnit: '陆埠镇水利站' },
+    'reach-yx-01': { startPoint: '四明山', endPoint: '姚江汇入口', adminRegionKey: 'tw-dy', leader: '属地河长', manageUnit: '大隐镇水利站' },
+    'reach-sx-01': { startPoint: '四明山', endPoint: '姚江汇入口', adminRegionKey: 'tw-dy', leader: '属地河长', manageUnit: '大隐镇水利站' },
+    'reach-hhj-01': { startPoint: '余姚城区河网', endPoint: '姚江汇入口', adminRegionKey: 'city', leader: '属地河长', manageUnit: '余姚市河道管理中心' },
+    'reach-msb-01': { startPoint: '牟山湖', endPoint: '姚江汇入口', adminRegionKey: 'city', leader: '属地河长', manageUnit: '牟山镇水利站' },
+  }
+
+  rivers.forEach((river) => {
+    const profile = RIVER_PROFILE_DATA[river.key]
+    if (profile) Object.assign(river, clone(profile))
+  })
+  reaches.forEach((reach) => {
+    const profile = REACH_PROFILE_DATA[reach.key]
+    if (profile) Object.assign(reach, clone(profile))
+  })
 
   // 断面数据取自用户 2026-11-28 提供的断面表（左/右堤顶高程、警戒、保证、启用状态）。
   // 该表未提供河底高程：按「警戒水位 − 1.14m」推算为原型示意值，正式数据须以实测断面为准；缺警戒的停用断面河底留空。
@@ -239,14 +417,14 @@
   })
 
   // 河区目录：余姚市 6 个河区（编码取自用户提供的河区目录，hq-5 未在目录中出现）。
-  // 河区与乡镇、河段的归属关系未提供，townshipKeys／reachKeys 留空待业务确认。
+  // 按最新业务要求，6 个河区统一划归姚江流域（甬江流域下子流域）；乡镇、河段归属仍待业务确认。
   const riverZones = [
-    { key: 'zone-yxb', code: '330281_hq-0', name: '姚西北区', status: 'enabled', source: '河区档案', townshipKeys: [], reachKeys: [] },
-    { key: 'zone-xyj', code: '330281_hq-1', name: '下姚江', status: 'enabled', source: '河区档案', townshipKeys: [], reachKeys: [] },
-    { key: 'zone-sms', code: '330281_hq-2', name: '四明山区', status: 'enabled', source: '河区档案', townshipKeys: [], reachKeys: [] },
-    { key: 'zone-nbs', code: '330281_hq-3', name: '南部山区', status: 'enabled', source: '河区档案', townshipKeys: [], reachKeys: [] },
-    { key: 'zone-xsh', code: '330281_hq-4', name: '西上河区', status: 'enabled', source: '河区档案', townshipKeys: [], reachKeys: [] },
-    { key: 'zone-syj', code: '330281_hq-6', name: '上姚江', status: 'enabled', source: '河区档案', townshipKeys: [], reachKeys: [] },
+    { key: 'zone-yxb', code: '330281_hq-0', name: '姚西北区', subBasinKey: 'sub-yao', status: 'enabled', source: '河区档案', townshipKeys: [], reachKeys: [] },
+    { key: 'zone-xyj', code: '330281_hq-1', name: '下姚江', subBasinKey: 'sub-yao', status: 'enabled', source: '河区档案', townshipKeys: [], reachKeys: [] },
+    { key: 'zone-sms', code: '330281_hq-2', name: '四明山区', subBasinKey: 'sub-yao', status: 'enabled', source: '河区档案', townshipKeys: [], reachKeys: [] },
+    { key: 'zone-nbs', code: '330281_hq-3', name: '南部山区', subBasinKey: 'sub-yao', status: 'enabled', source: '河区档案', townshipKeys: [], reachKeys: [] },
+    { key: 'zone-xsh', code: '330281_hq-4', name: '西上河区', subBasinKey: 'sub-yao', status: 'enabled', source: '河区档案', townshipKeys: [], reachKeys: [] },
+    { key: 'zone-syj', code: '330281_hq-6', name: '上姚江', subBasinKey: 'sub-yao', status: 'enabled', source: '河区档案', townshipKeys: [], reachKeys: [] },
   ]
 
   const spatialZones = [
@@ -257,20 +435,16 @@
       zoneType: '分区',
       parentKey: '',
       status: 'enabled',
-      source: '分区档案',
       stations: [{ name: '牟山湖水位站', purpose: '内河水位', point: '湖心测点' }],
-      modelMaps: [{ template: '平原分区模板', version: 'v2.1', objectId: 'PZ-MS-OBJ' }],
     },
     {
       key: 'pz-yy',
       code: 'WY-01',
-      name: '姚江城区圩区',
-      zoneType: '圩区',
+      name: '姚江城区分区',
+      zoneType: '分区',
       parentKey: 'pz-ms',
       status: 'enabled',
-      source: '分区档案',
       stations: [{ name: '城区排涝站', purpose: '内涝水位', point: '排涝测点' }],
-      modelMaps: [],
     },
   ]
 
@@ -292,6 +466,94 @@
     return (list || []).find((item) => item.key === key) || null
   }
 
+  function uniqueKeys(list) {
+    return (list || []).filter((key, index, arr) => key && arr.indexOf(key) === index)
+  }
+
+  // 河流关联河区或子流域时，上级归属只在读取时推导，不重复写入直接关联字段。
+  function riverEffectiveBasinKeys(river) {
+    if (!river) return []
+    const keys = []
+    ;(river.basinKeys || []).forEach((key) => keys.push(key))
+    ;(river.subBasinKeys || []).forEach((key) => {
+      const sub = byKey(subBasins, key)
+      if (sub && sub.basinKey) keys.push(sub.basinKey)
+    })
+    ;(river.riverZoneKeys || []).forEach((key) => {
+      const zone = byKey(riverZones, key)
+      const sub = zone && byKey(subBasins, zone.subBasinKey)
+      if (sub && sub.basinKey) keys.push(sub.basinKey)
+    })
+    return uniqueKeys(keys)
+  }
+
+  function riverEffectiveSubBasinKeys(river) {
+    if (!river) return []
+    const keys = []
+    ;(river.subBasinKeys || []).forEach((key) => keys.push(key))
+    ;(river.riverZoneKeys || []).forEach((key) => {
+      const zone = byKey(riverZones, key)
+      if (zone && zone.subBasinKey) keys.push(zone.subBasinKey)
+    })
+    return uniqueKeys(keys)
+  }
+
+  function riverEffectiveZoneKeys(river) {
+    return uniqueKeys((river && river.riverZoneKeys) || [])
+  }
+
+  function riversLinkedTo(level, key) {
+    if (!key) return []
+    return rivers.filter((river) => {
+      if (level === 'basin') return riverEffectiveBasinKeys(river).indexOf(key) >= 0
+      if (level === 'subBasin') return riverEffectiveSubBasinKeys(river).indexOf(key) >= 0
+      if (level === 'riverZone') return (river.riverZoneKeys || []).indexOf(key) >= 0
+      return false
+    })
+  }
+
+  // 自动上级：子流域→流域、河区→子流域→流域；河区未归属子流域时返回待完善提示。
+  function riverAutoParents(river) {
+    const tags = []
+    const orphanZones = []
+    const add = (level, key) => {
+      const list = level === 'basin' ? basins : subBasins
+      const item = byKey(list, key)
+      if (!item) return
+      if (tags.some((tag) => tag.level === level && tag.key === key)) return
+      tags.push({ level, key, label: (level === 'basin' ? '流域：' : '子流域：') + item.name })
+    }
+    ;((river && river.subBasinKeys) || []).forEach((key) => {
+      const sub = byKey(subBasins, key)
+      if (sub && sub.basinKey) add('basin', sub.basinKey)
+    })
+    ;((river && river.riverZoneKeys) || []).forEach((key) => {
+      const zone = byKey(riverZones, key)
+      if (!zone) return
+      const sub = zone.subBasinKey ? byKey(subBasins, zone.subBasinKey) : null
+      if (!sub) {
+        orphanZones.push(zone.name)
+        return
+      }
+      add('subBasin', sub.key)
+      if (sub.basinKey) add('basin', sub.basinKey)
+    })
+    return { tags, orphanZones }
+  }
+
+  function riverLineageText(river) {
+    if (!river) return '—'
+    const names = []
+    const push = (list, key) => {
+      const item = byKey(list, key)
+      if (item && item.name && names.indexOf(item.name) === -1) names.push(item.name)
+    }
+    riverEffectiveBasinKeys(river).forEach((key) => push(basins, key))
+    riverEffectiveSubBasinKeys(river).forEach((key) => push(subBasins, key))
+    riverEffectiveZoneKeys(river).forEach((key) => push(riverZones, key))
+    return names.length ? names.join(' · ') : '—'
+  }
+
   function statusText(status) {
     return (STATUS[status] || STATUS.enabled).label
   }
@@ -310,10 +572,11 @@
       { key: 'status', label: '状态', type: 'status', editable: false, detailOnly: true },
     ],
     basin: [
-      { key: 'name', label: '名称', type: 'text', required: true, editable: true },
-      { key: 'code', label: '编码', type: 'text', required: true, editable: true },
+      { key: 'name', label: '名称', type: 'text', required: true, editable: false, formReadonly: true },
+      { key: 'code', label: '编码', type: 'text', required: true, editable: false, formReadonly: true },
       { key: 'status', label: '状态', type: 'status', editable: true },
       { key: 'source', label: '来源', type: 'text', editable: true },
+      { key: 'linkedRivers', label: '关联河流', type: 'linkedRivers', detailOnly: true, span: 24 },
     ],
     subBasin: [
       { key: 'name', label: '名称', type: 'text', required: true, editable: true },
@@ -321,11 +584,15 @@
       { key: 'basinKey', label: '所属流域', type: 'select', options: 'basin', required: true, editable: true },
       { key: 'status', label: '状态', type: 'status', editable: true },
       { key: 'source', label: '来源', type: 'text', editable: true },
+      { key: 'linkedRivers', label: '关联河流', type: 'linkedRivers', detailOnly: true, span: 24 },
     ],
     river: [
       { key: 'name', label: '名称', type: 'text', required: true, editable: true },
       { key: 'code', label: '编码', type: 'text', required: true, editable: true },
-      { key: 'subBasinKeys', label: '关联子流域', type: 'multi', options: 'subBasin', editable: true, span: 24 },
+      { key: 'basinKeys', label: '直接关联流域', type: 'multi', options: 'basin', editable: true, span: 24 },
+      { key: 'subBasinKeys', label: '直接关联子流域', type: 'multi', options: 'subBasin', editable: true, span: 24 },
+      { key: 'riverZoneKeys', label: '直接关联河区', type: 'multi', options: 'riverZone', editable: true, span: 24 },
+      { key: 'riverParents', label: '自动关联上级', type: 'riverParents', formReadonly: true, detailOnly: true, span: 24 },
       { key: 'status', label: '状态', type: 'status', editable: true },
       { key: 'source', label: '来源', type: 'text', editable: true },
     ],
@@ -351,20 +618,18 @@
     riverZone: [
       { key: 'name', label: '名称', type: 'text', required: true, editable: true },
       { key: 'code', label: '编码', type: 'text', required: true, editable: true },
+      { key: 'subBasinKey', label: '所属子流域', type: 'select', options: 'subBasin', editable: true },
       { key: 'townshipKeys', label: '覆盖乡镇', type: 'multi', options: 'township', editable: true, span: 24 },
-      { key: 'reachKeys', label: '关联河段', type: 'reachZone', editable: true, span: 24 },
       { key: 'status', label: '状态', type: 'status', editable: true },
       { key: 'source', label: '来源', type: 'text', editable: true },
+      { key: 'linkedRivers', label: '关联河流', type: 'linkedRivers', detailOnly: true, span: 24 },
     ],
     spatialZone: [
       { key: 'name', label: '名称', type: 'text', required: true, editable: true },
       { key: 'code', label: '编码', type: 'text', required: true, editable: true },
-      { key: 'zoneType', label: '类型', type: 'zoneType', editable: true },
       { key: 'parentKey', label: '上级分区', type: 'select', options: 'spatialZone', editable: true },
       { key: 'status', label: '状态', type: 'status', editable: true },
-      { key: 'source', label: '来源', type: 'text', editable: true },
       { key: 'stations', label: '站点引用', type: 'stations', editable: true, span: 24 },
-      { key: 'modelMaps', label: '模型映射', type: 'modelMaps', editable: true, span: 24 },
     ],
   }
 
@@ -377,6 +642,12 @@
   function href(entity, view, query) {
     const files = FILES[entity]
     if (!files) return '#'
+    if (entity === 'river' && (view === 'detail' || view === 'create' || view === 'edit')) {
+      const file = files[view] || files.list
+      const params = new URLSearchParams(query || {})
+      const qs = params.toString()
+      return './' + file + (qs ? '?' + qs : '')
+    }
     if (entity === 'section') {
       const params = new URLSearchParams(query || {})
       return './' + (files[view] || files.list) + (params.size ? '?' + params.toString() : '')
@@ -388,7 +659,7 @@
       const params = new URLSearchParams(query || {})
       params.set('panel', view === 'create' ? 'create' : view)
       if (view !== 'create' && !params.get('id') && query && query.id) params.set('id', query.id)
-      if (entity === 'subBasin' || entity === 'reach') params.set('child', entity)
+      if (entity === 'subBasin' || entity === 'reach' || entity === 'riverZone') params.set('child', entity)
       const qs = params.toString()
       return './' + listFile + (qs ? '?' + qs : '')
     }
@@ -463,6 +734,12 @@
     AdministrativeSelect,
     publicCode,
     byKey,
+    riverEffectiveBasinKeys,
+    riverEffectiveSubBasinKeys,
+    riverEffectiveZoneKeys,
+    riversLinkedTo,
+    riverAutoParents,
+    riverLineageText,
     statusText,
     fieldsOf,
     href,
@@ -505,11 +782,6 @@
         tag: item._tag || '',
       }))
     },
-    reachZoneOwner(reachKey) {
-      const reach = byKey(reaches, reachKey)
-      if (!reach || !reach.zoneKey) return null
-      return byKey(riverZones, reach.zoneKey)
-    },
     formatWater(value) {
       if (value === null || value === undefined || value === '') return '—'
       return Number(value).toFixed(2) + ' m'
@@ -519,6 +791,8 @@
 
   const RECORD_KEY = 'yy.spatial.v1.records'
   const RECORD_LISTS = ['townships', 'basins', 'subBasins', 'rivers', 'reaches', 'sections', 'riverZones', 'spatialZones']
+  // 结构版本：5 = 八大流域 + 姚江挂甬江 + 删除三个原子流域 + 补齐河流/河段 + 河流业务档案与单归属。
+  const STRUCTURE_VERSION = 5
 
   function readStored(key) {
     try {
@@ -536,6 +810,7 @@
 
   function persistRecords() {
     const snapshot = {
+      structureVersion: STRUCTURE_VERSION,
       administrativeRoot: clone(administrativeRoot),
       engineeringSpatial: clone(engineeringSpatial),
     }
@@ -550,6 +825,109 @@
     return snapshot
   }
 
+  // 兼容旧版本地存档：补齐河流跨层级关联字段与河区所属子流域。
+  function normalizeRecords() {
+    store.data.rivers.forEach((river) => {
+      if (!Array.isArray(river.basinKeys)) river.basinKeys = []
+      if (!Array.isArray(river.subBasinKeys)) river.subBasinKeys = []
+      if (!Array.isArray(river.riverZoneKeys)) river.riverZoneKeys = []
+    })
+    store.data.riverZones.forEach((zone) => {
+      if (typeof zone.subBasinKey !== 'string') zone.subBasinKey = ''
+    })
+  }
+
+  // 旧存档一次性迁移：八大流域，姚江挂甬江，删除三个原子流域，补齐工程档案缺失河流/河段。
+  function migrateBasinStructure() {
+    const deletedSubBasins = ['sub-sm', 'sub-sy', 'sub-cj']
+    replaceList(basins, clone(PROVINCIAL_BASINS))
+
+    const yaoSub = byKey(subBasins, 'sub-yao')
+    if (yaoSub) Object.assign(yaoSub, { basinKey: 'basin-yj' })
+    else subBasins.unshift({ key: 'sub-yao', code: 'YJ-SB-00', name: '姚江流域', basinKey: 'basin-yj', status: 'enabled', source: '浙江省八大流域' })
+    replaceList(subBasins, subBasins.filter((sub) => deletedSubBasins.indexOf(sub.key) < 0))
+    subBasins.forEach((sub) => {
+      if (sub.basinKey === 'basin-yao' || sub.basinKey === 'basin-cj') sub.basinKey = 'basin-yj'
+    })
+
+    SUPPLEMENTAL_RIVERS.forEach((river) => {
+      if (!byKey(rivers, river.key)) rivers.push(clone(river))
+    })
+    SUPPLEMENTAL_REACHES.forEach((reach) => {
+      if (!byKey(reaches, reach.key)) reaches.push(clone(reach))
+    })
+
+    // 河流改为单一归属：优先保留河区，其次子流域，最后流域。
+    rivers.forEach((river) => {
+      const zoneKey = (river.riverZoneKeys || [])[0]
+      const subKey = (river.subBasinKeys || [])[0]
+      const basinKey = (river.basinKeys || [])[0]
+      if (zoneKey) {
+        river.basinKeys = []
+        river.subBasinKeys = []
+        river.riverZoneKeys = [zoneKey]
+      } else if (subKey) {
+        river.basinKeys = []
+        river.subBasinKeys = [subKey]
+        river.riverZoneKeys = []
+      } else if (basinKey) {
+        river.basinKeys = [basinKey]
+        river.subBasinKeys = []
+        river.riverZoneKeys = []
+      }
+    })
+
+    // 仅补空字段，保留用户已维护的业务档案。
+    rivers.forEach((river) => {
+      const profile = RIVER_PROFILE_DATA[river.key]
+      if (!profile) return
+      Object.keys(profile).forEach((key) => {
+        const value = river[key]
+        const blank = value === undefined || value === null || value === '' || (Array.isArray(value) && !value.length)
+        if (blank) river[key] = clone(profile[key])
+      })
+    })
+    reaches.forEach((reach) => {
+      const profile = REACH_PROFILE_DATA[reach.key]
+      if (!profile) return
+      Object.keys(profile).forEach((key) => {
+        const value = reach[key]
+        const blank = value === undefined || value === null || value === ''
+        if (blank) reach[key] = clone(profile[key])
+      })
+    })
+
+    const originalZoneKeys = ['zone-yxb', 'zone-xyj', 'zone-sms', 'zone-nbs', 'zone-xsh', 'zone-syj']
+    riverZones.forEach((zone) => {
+      if (originalZoneKeys.indexOf(zone.key) >= 0 || deletedSubBasins.indexOf(zone.subBasinKey) >= 0) zone.subBasinKey = 'sub-yao'
+    })
+
+    rivers.forEach((river) => {
+      river.basinKeys = uniqueKeys((river.basinKeys || []).map((key) => (
+        key === 'basin-yao' || key === 'basin-cj' ? 'basin-yj' : key
+      )))
+      river.subBasinKeys = uniqueKeys((river.subBasinKeys || []).map((key) => (
+        deletedSubBasins.indexOf(key) >= 0 ? 'sub-yao' : key
+      )))
+    })
+
+    Object.keys(engineeringSpatial).forEach((id) => {
+      const item = engineeringSpatial[id]
+      if (!item) return
+      if (item.basinKey === 'basin-yao' || item.basinKey === 'basin-cj') item.basinKey = 'basin-yj'
+      if (deletedSubBasins.indexOf(item.subBasinKey) >= 0) item.subBasinKey = 'sub-yao'
+    })
+    // 清理旧层级下保存的展开键与筛选项，避免首屏引用已删除的流域键。
+    try {
+      Object.keys(sessionStorage).forEach((key) => {
+        if (key.indexOf('spatial-list-state:') === 0) sessionStorage.removeItem(key)
+      })
+    } catch (error) {
+      /* 存储不可用时忽略 */
+    }
+    persistRecords()
+  }
+
   function hydrateRecords() {
     const saved = readStored(RECORD_KEY)
     if (saved && typeof saved === 'object') {
@@ -559,15 +937,19 @@
         Object.assign(engineeringSpatial, saved.engineeringSpatial)
       }
       RECORD_LISTS.forEach((name) => replaceList(store.data[name], saved[name]))
+      normalizeRecords()
+      if (Number(saved.structureVersion || 1) < STRUCTURE_VERSION) migrateBasinStructure()
       return
     }
     const legacy = readStored('spatial-control-sections-page-v3')
-    if (!Array.isArray(legacy)) return
-    const valid = legacy.filter((row) => row && typeof row.key === 'string' && row.water && typeof row.water === 'object')
-    if (valid.length || legacy.length === 0) {
-      replaceList(sections, valid)
-      persistRecords()
+    if (Array.isArray(legacy)) {
+      const valid = legacy.filter((row) => row && typeof row.key === 'string' && row.water && typeof row.water === 'object')
+      if (valid.length || legacy.length === 0) {
+        replaceList(sections, valid)
+        persistRecords()
+      }
     }
+    normalizeRecords()
   }
 
   hydrateRecords()

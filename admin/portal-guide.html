@@ -5,68 +5,99 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>应用引导 - 余姚市防洪调度决策支撑系统</title>
   <link rel="shortcut icon" type="image/x-icon" href="assets/images/logo.svg" />
-  <link rel="stylesheet" href="./css/portal-guide.css?v=2.0.2" />
+  <link rel="stylesheet" href="./css/portal-guide.css?v=5.4.0" />
 </head>
 <body>
-  <div class="guide-shell">
+  <div class="guide-shell" id="guideShell" hidden>
+    <div class="guide-ambient" aria-hidden="true"></div>
+
     <header class="guide-header">
       <div class="guide-header-left">
         <span class="guide-clock" id="guideClock">--:--:--</span>
         <span class="guide-date" id="guideDate">--</span>
       </div>
-      <h1 class="guide-title">余姚市防洪调度决策支撑系统</h1>
+      <div class="guide-brand">
+        <h1 class="guide-title">余姚市防洪调度决策支撑系统</h1>
+        <span class="guide-title-line" aria-hidden="true"></span>
+      </div>
       <div class="guide-header-right">
         <span class="guide-user" id="guideUser">王立群 · 调度运行科</span>
-        <button class="guide-close" id="guideClose" type="button" aria-label="关闭引导" title="关闭引导">
+        <button class="guide-close" id="guideClose" type="button" aria-label="退出登录" title="退出登录">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
         </button>
       </div>
     </header>
 
-    <nav class="guide-tabs" aria-label="系统入口">
-      <button type="button" class="guide-tab" data-nav="engineering">工程漫游</button>
-      <button type="button" class="guide-tab" data-nav="workcenter">业务后台</button>
-      <button type="button" class="guide-tab" data-nav="system">门户管理</button>
-      <button type="button" class="guide-tab" data-nav="gate">闸站管控系统</button>
-      <button type="button" class="guide-tab" data-nav="other">其他系统（预留）</button>
-    </nav>
+    <main class="guide-layout" id="guideLayout">
+      <aside class="guide-promo" aria-label="系统介绍">
+        <div class="guide-visual-stage">
+          <div class="guide-visual" aria-hidden="true">
+            <div class="guide-visual-glow"></div>
+            <div class="guide-ring guide-ring--scan"></div>
+            <div class="guide-ring guide-ring--outer"></div>
+            <div class="guide-ring guide-ring--inner"></div>
+            <span class="guide-corner guide-corner--tl"></span>
+            <span class="guide-corner guide-corner--tr"></span>
+            <span class="guide-corner guide-corner--bl"></span>
+            <span class="guide-corner guide-corner--br"></span>
+            <img class="guide-map" src="./assets/images/yuyao-guide-map.svg?v=2" alt="" />
+          </div>
 
-    <main class="guide-stage">
-      <section class="guide-side guide-side--left">
-        <span class="guide-side-frame" aria-hidden="true"></span>
-        <div class="guide-col" id="guideColLeft"></div>
-        <span class="guide-arrow" aria-hidden="true"></span>
-      </section>
+          <div class="guide-timeline" id="guideTimeline" aria-label="建设历程图片轮播" aria-roledescription="carousel">
+            <div class="guide-timeline-viewport">
+              <div class="guide-timeline-track" id="guideTimelineTrack"></div>
+            </div>
+            <div class="guide-timeline-rail" aria-hidden="true">
+              <span class="guide-timeline-line"></span>
+              <div class="guide-timeline-dots" id="guideTimelineDots"></div>
+            </div>
+            <div class="guide-timeline-controls">
+              <button class="guide-timeline-btn" id="guideTimelinePrev" type="button" aria-label="上一张">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
+              </button>
+              <button class="guide-timeline-btn" id="guideTimelineNext" type="button" aria-label="下一张">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
+              </button>
+            </div>
+          </div>
+        </div>
+      </aside>
 
-      <section class="guide-visual" aria-hidden="true">
-        <div class="guide-ring guide-ring--outer"></div>
-        <div class="guide-ring guide-ring--inner"></div>
-        <img class="guide-map" src="./assets/images/yuyao-guide-map.svg?v=2" alt="" />
-        <div class="guide-visual-caption">余姚市 · 防洪调度一张图</div>
-      </section>
-
-      <section class="guide-side guide-side--right">
-        <span class="guide-side-frame" aria-hidden="true"></span>
-        <div class="guide-col" id="guideColRight"></div>
-        <span class="guide-arrow guide-arrow--reverse" aria-hidden="true"></span>
+      <section class="guide-apps-panel" aria-label="已授权应用入口">
+        <div class="guide-apps-head">
+          <div class="guide-panel-title">
+            <span class="guide-group-dot" aria-hidden="true"></span>
+            <span id="guideAppsTitle">已授权应用入口</span>
+          </div>
+          <div class="guide-apps-meta">
+            <div class="guide-count-switch" id="guideCountSwitch" role="group" aria-label="授权入口个数切换" hidden>
+              <button type="button" class="guide-count-btn" data-count="2">2</button>
+              <button type="button" class="guide-count-btn" data-count="3">3</button>
+              <button type="button" class="guide-count-btn" data-count="5">5</button>
+              <button type="button" class="guide-count-btn" data-count="all">全部</button>
+            </div>
+            <span class="guide-apps-count" id="guideAppsCount" hidden></span>
+          </div>
+        </div>
+        <div class="guide-apps-body" id="guideApps"></div>
       </section>
     </main>
 
     <footer class="guide-footer">
-      <label class="guide-dismiss">
+      <label class="guide-dismiss" id="guideDismissWrap">
         <input type="checkbox" id="guideDismiss" />
         <span>下次登录不再显示引导页</span>
       </label>
-      <div class="guide-actions">
+      <div class="guide-actions" id="guideActions">
         <button class="guide-btn guide-btn--ghost" id="guideSkip" type="button">跳过引导</button>
-        <button class="guide-btn guide-btn--primary" id="guideEnter" type="button">进入业务后台</button>
       </div>
     </footer>
 
     <div class="guide-toast" id="guideToast" role="status" aria-live="polite"></div>
   </div>
 
-  <script src="./assets/common/js/auth.js?v=1.2.12"></script>
-  <script src="./js/portal-guide.js?v=1.0.2"></script>
+  <script src="./assets/common/js/auth.js?v=1.2.13"></script>
+  <script src="./js/portal-system-store.js?v=1.0.2"></script>
+  <script src="./js/portal-guide.js?v=5.4.0"></script>
 </body>
 </html>

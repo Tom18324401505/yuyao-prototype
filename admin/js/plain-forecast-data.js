@@ -242,12 +242,13 @@
     if (payload.source.independent) return ''
     const adopted = payload.sourceAdoption
     if (!sameSource(payload.source, adopted)) return '缺少本次来源采用副本，请重新核对来源'
-    if (!Array.isArray(adopted.memberRecords) || !adopted.memberRecords.length || !adopted.start || !adopted.end || !adopted.rainRef) return '来源采用副本内容不完整，请重新核对来源'
+    if (!Array.isArray(adopted.memberRecords) || !adopted.memberRecords.length || !adopted.start || !adopted.end || (adopted.rainfallPolicy !== 'separate' && !adopted.rainRef)) return '来源采用副本内容不完整，请重新核对来源'
     if (adopted.unavailableReason) return adopted.unavailableReason
     if (payload.source.adoptionSignature !== signature(adopted)) return '来源采用依据与副本不一致，请重新核对'
     if (Object.prototype.hasOwnProperty.call(payload.identity,'durationHours') && (!range(payload)||time(range(payload).end)!==time(adopted.end))) return '引用计算时段与采用副本不一致，不能局部覆盖来源'
-    const rainMatches = payload.plain.rainSource === adopted.rainSource && payload.plain.rainName === adopted.rainName && payload.plain.rainStart === adopted.start && payload.plain.rainEnd === adopted.end && payload.plain.rainTotal === adopted.rainTotal && payload.plain.rainRef === adopted.rainRef && payload.plain.rainRegion === adopted.rainRegion
+    const rainMatches = adopted.rainfallPolicy === 'separate' || (payload.plain.rainSource === adopted.rainSource && payload.plain.rainName === adopted.rainName && payload.plain.rainStart === adopted.start && payload.plain.rainEnd === adopted.end && payload.plain.rainTotal === adopted.rainTotal && payload.plain.rainRef === adopted.rainRef && payload.plain.rainRegion === adopted.rainRegion)
     if (payload.identity.startTime !== adopted.start || !rainMatches || signature(payload.outflowRows) !== signature(sourceRows(adopted))) return '引用输入与采用副本不一致，不能局部覆盖来源'
+    if (adopted.rainfallPolicy === 'separate' && (!payload.plain.rainSource || !finite(payload.plain.rainTotal) || Number(payload.plain.rainTotal) < 0)) return '请单独补齐平原降雨来源及累计面雨量'
     return ''
   }
   function fingerprint(payload) {

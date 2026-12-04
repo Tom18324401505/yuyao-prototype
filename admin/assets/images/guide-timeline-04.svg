@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 420" fill="none">
+  <defs>
+    <linearGradient id="g4" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#05293a"/>
+      <stop offset="100%" stop-color="#01080e"/>
+    </linearGradient>
+  </defs>
+  <rect width="960" height="420" fill="url(#g4)"/>
+  <path d="M80 300 C220 180 340 320 480 210 C620 100 720 260 880 160" stroke="#2ee6ff" stroke-width="4" opacity="0.8"/>
+  <path d="M80 330 C240 230 360 340 500 250 C650 150 760 280 880 200" stroke="#38b2d4" stroke-width="2" opacity="0.35"/>
+  <rect x="120" y="70" width="280" height="90" rx="14" fill="rgba(8,42,60,0.82)" stroke="rgba(94,230,255,0.35)"/>
+  <text x="146" y="108" fill="#eaf8ff" font-size="22" font-family="Microsoft YaHei, sans-serif">工程调度闭环</text>
+  <text x="146" y="136" fill="#78cfe6" font-size="14" font-family="Microsoft YaHei, sans-serif">水库 · 闸泵 · 北排通道协同</text>
+  <g fill="#2ee6ff">
+    <circle cx="260" cy="250" r="8"/><circle cx="480" cy="210" r="8"/><circle cx="700" cy="190" r="8"/>
+  </g>
+</svg>

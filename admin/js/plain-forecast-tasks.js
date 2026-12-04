@@ -57,7 +57,7 @@
           { title: '方案版本', dataIndex: 'schemeVersion', width: 150 },
           { title: '采用水库调度', width: 210, slotName: 'batchSource' },
           { title: '状态', dataIndex: 'calcStatus', width: 140, slotName: 'calcStatus' },
-          { title: '操作', dataIndex: 'operations', width: 220, fixed: 'right', slotName: 'batchOps' },
+          { title: '操作', dataIndex: 'operations', width: 300, fixed: 'right', slotName: 'batchOps' },
         ],
       }
     },
@@ -211,6 +211,26 @@
       goResults(batch) {
         window.location.href = './forecast-results.html?task=' + encodeURIComponent(batch.taskKey) + '&dispatch=' + encodeURIComponent(batch.id)
       },
+      linkStatus(batch) {
+        const store = window.FieldForecastStore
+        if (!store) return null
+        const hit = store.findBySource(batch.taskKey, batch.id)
+        return hit && hit.linked !== false ? hit : null
+      },
+      linkToForecast(task, batch) {
+        const store = window.FieldForecastStore
+        if (!store) {
+          ArcoVue.Message.warning('预报数据模块未就绪')
+          return
+        }
+        const record = store.linkPlain({ ...task, kind: 'plain' }, batch)
+        ArcoVue.Message.success(record ? '已关联到预报数据' : '关联失败')
+      },
+      goForecastData(batch) {
+        const hit = this.linkStatus(batch)
+        if (!hit) return
+        window.location.href = './field-forecast-result.html?task=' + encodeURIComponent(hit.key)
+      },
     },
     template: `
       <div class="pft-page">
@@ -338,6 +358,18 @@
                         size="small"
                         @click.stop="goResults(batch)"
                       >{{ batch.calcStatus === 'success' ? '计算与成果' : batch.calcStatus === 'failed' ? '查看失败原因' : '查看进度' }}</a-button>
+                      <a-button
+                        v-if="batch.calcStatus === 'success' && !linkStatus(batch)"
+                        type="text"
+                        size="small"
+                        @click.stop="linkToForecast(task, batch)"
+                      >关联预报数据</a-button>
+                      <a-button
+                        v-if="batch.calcStatus === 'success' && linkStatus(batch)"
+                        type="text"
+                        size="small"
+                        @click.stop="goForecastData(batch)"
+                      >查看预报数据</a-button>
                     </a-space>
                   </template>
                 </a-table>

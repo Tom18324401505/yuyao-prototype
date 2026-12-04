@@ -369,7 +369,7 @@
         curveUploadMode: 'create',
         curveUploadSaving: false,
         curveEditingId: '',
-        curveForm: { type: '', fileName: '', source: '' },
+        curveForm: { type: '', fileName: '' },
         _curveChart: null,
         equipmentColumns: [
           { title: '设备编码', dataIndex: 'code', width: 135 },
@@ -523,10 +523,17 @@
           .map((item) => ({ label: item.name, value: item.key }))
       },
       cascadeRiverOptions() {
-        const subBasinKey = this.spatialEditorForm && this.spatialEditorForm.subBasinKey
-        if (!spatialStore || !subBasinKey) return []
+        const form = this.spatialEditorForm
+        if (!spatialStore || !form || !form.basinKey) return []
+        const basinKey = form.basinKey
+        const subBasinKey = form.subBasinKey
         return spatialStore.data.rivers
-          .filter((item) => (item.subBasinKeys || []).indexOf(subBasinKey) >= 0)
+          .filter((item) => {
+            if (spatialStore.riverEffectiveBasinKeys(item).indexOf(basinKey) < 0) return false
+            if (!subBasinKey) return true
+            if ((item.basinKeys || []).indexOf(basinKey) >= 0) return true
+            return spatialStore.riverEffectiveSubBasinKeys(item).indexOf(subBasinKey) >= 0
+          })
           .map((item) => ({ label: item.name, value: item.key }))
       },
       spatialReachOptions() {
@@ -587,7 +594,6 @@
           { title: '文件', dataIndex: 'fileName', minWidth: 160 },
           { title: '上传人', dataIndex: 'uploader', width: 90 },
           { title: '上传时间', dataIndex: 'uploadTime', width: 150 },
-          { title: '来源说明', dataIndex: 'source', minWidth: 160, ellipsis: true, tooltip: true },
           { title: '操作', dataIndex: 'operations', width: 168, slotName: 'curveOps' },
         ]
       },
@@ -753,7 +759,6 @@
         this.curveForm = {
           type: current ? current.type : types.length === 1 ? types[0] : '',
           fileName: '',
-          source: current ? current.source : '',
         }
         this.curveUploadVisible = true
       },
@@ -787,7 +792,6 @@
           type: form.type,
           name: this.info.name + CURVE_TYPE_MAP[form.type].label + '曲线',
           fileName: form.fileName,
-          source: String(form.source || '').trim() || '本地上传',
           uploader: '当前用户',
           uploadTime: formatCurveTime(new Date()),
           points: [],
@@ -918,11 +922,16 @@
         if (!reach || !reach.riverKey) return '—'
         const river = spatialStore.byKey(spatialStore.data.rivers, reach.riverKey)
         const names = []
-        ;((river && river.subBasinKeys) || []).forEach((key) => {
-          const sub = spatialStore.byKey(spatialStore.data.subBasins, key)
-          const name = sub && sub.basinKey ? spatialStore.nameOf('basin', sub.basinKey) : ''
+        spatialStore.riverEffectiveBasinKeys(river).forEach((key) => {
+          const name = spatialStore.nameOf('basin', key)
           if (name && name !== '—' && names.indexOf(name) === -1) names.push(name)
         })
+        if (!names.length && reach.zoneKey) {
+          const zone = spatialStore.byKey(spatialStore.data.riverZones, reach.zoneKey)
+          const sub = zone && spatialStore.byKey(spatialStore.data.subBasins, zone.subBasinKey)
+          const name = sub && sub.basinKey ? spatialStore.nameOf('basin', sub.basinKey) : ''
+          if (name && name !== '—') names.push(name)
+        }
         return names.length ? names.join('、') : '—'
       },
       zoneSummary(links) {
@@ -960,35 +969,38 @@
         if (!spatialStore || !form) return
         if (!form.riverKeys) form.riverKeys = []
         const riverKeys = []
+        const basinKeys = []
         const subKeys = []
         ;(form.reachLinks || []).forEach((link) => {
           const reach = spatialStore.byKey(spatialStore.data.reaches, link.reachKey)
           if (!reach || !reach.riverKey) return
           if (riverKeys.indexOf(reach.riverKey) < 0) riverKeys.push(reach.riverKey)
           const river = spatialStore.byKey(spatialStore.data.rivers, reach.riverKey)
-          ;((river && river.subBasinKeys) || []).forEach((key) => {
+          spatialStore.riverEffectiveBasinKeys(river).forEach((key) => {
+            if (basinKeys.indexOf(key) < 0) basinKeys.push(key)
+          })
+          spatialStore.riverEffectiveSubBasinKeys(river).forEach((key) => {
             if (subKeys.indexOf(key) < 0) subKeys.push(key)
           })
+          if (reach.zoneKey) {
+            const zone = spatialStore.byKey(spatialStore.data.riverZones, reach.zoneKey)
+            const sub = zone && spatialStore.byKey(spatialStore.data.subBasins, zone.subBasinKey)
+            if (sub && subKeys.indexOf(sub.key) < 0) subKeys.push(sub.key)
+            if (sub && sub.basinKey && basinKeys.indexOf(sub.basinKey) < 0) basinKeys.push(sub.basinKey)
+          }
         })
-        if (!form.basinKey) {
-          const basins = []
-          subKeys.forEach((key) => {
-            const sub = spatialStore.byKey(spatialStore.data.subBasins, key)
-            if (sub && sub.basinKey && basins.indexOf(sub.basinKey) < 0) basins.push(sub.basinKey)
-          })
-          form.basinKey = basins[0] || ''
-        }
+        if (!form.basinKey) form.basinKey = basinKeys[0] || ''
         if (!form.subBasinKey && form.basinKey) {
-          const matched = subKeys.filter((key) => {
+          const matched = subKeys.find((key) => {
             const sub = spatialStore.byKey(spatialStore.data.subBasins, key)
             return sub && sub.basinKey === form.basinKey
           })
-          form.subBasinKey = matched[0] || ''
+          form.subBasinKey = matched || ''
         }
-        if (!form.riverKeys.length && form.subBasinKey) {
+        if (!form.riverKeys.length && form.basinKey) {
           form.riverKeys = riverKeys.filter((key) => {
             const river = spatialStore.byKey(spatialStore.data.rivers, key)
-            return river && (river.subBasinKeys || []).indexOf(form.subBasinKey) >= 0
+            return river && spatialStore.riverEffectiveBasinKeys(river).indexOf(form.basinKey) >= 0
           })
         }
       },
@@ -1628,9 +1640,6 @@
                 <span>{{ curveForm.fileName || '未选择文件' }}</span>
               </a-space>
             </a-form-item>
-            <a-form-item label="来源说明">
-              <a-input v-model="curveForm.source" placeholder="请输入曲线资料来源" allow-clear />
-            </a-form-item>
           </a-form>
           <template #footer>
             <a-button @click="closeCurveUpload">取消</a-button>
@@ -1759,7 +1768,7 @@
               </a-col>
               <a-col :span="12">
                 <a-form-item label="所属河流">
-                  <a-select :model-value="spatialEditorForm.riverKeys" :options="cascadeRiverOptions" :disabled="!spatialEditorForm.subBasinKey" :placeholder="spatialEditorForm.subBasinKey ? '选择该子流域下的河流' : '请先选择子流域'" multiple allow-clear @change="onCascadeRivers" />
+                  <a-select :model-value="spatialEditorForm.riverKeys" :options="cascadeRiverOptions" :disabled="!spatialEditorForm.basinKey" :placeholder="spatialEditorForm.basinKey ? '选择流域内河流' : '请先选择流域'" multiple allow-clear @change="onCascadeRivers" />
                 </a-form-item>
               </a-col>
               <a-col :span="12">

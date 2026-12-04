@@ -109,21 +109,21 @@
 
   // 原型示意数据：统一用户。roles 仅为门户角色（门户管理权限），子应用角色存放在各子应用的 userMembers
   const USER_SEED = [
-    { id: 'u0', account: 'wangliqun', name: '王立群', orgKey: 'org-fx', roles: ['门户管理员'], status: 'enabled', lastLoginAt: '2026-11-27 09:12', createdAt: '2024-04-08 09:00' },
-    { id: 'u1', account: 'wangjg', name: '王建国', orgKey: 'org-fx', roles: [], status: 'enabled', lastLoginAt: '2026-11-08 08:12', createdAt: '2024-05-12 09:30' },
-    { id: 'u2', account: 'chenyw', name: '陈雨薇', orgKey: 'org-fx', roles: [], status: 'enabled', lastLoginAt: '2026-11-08 07:55', createdAt: '2024-06-03 14:20' },
-    { id: 'u3', account: 'shenlx', name: '沈立新', orgKey: 'org-yj', roles: ['授权管理员'], status: 'enabled', lastLoginAt: '2026-11-07 18:40', createdAt: '2024-05-18 10:05' },
-    { id: 'u4', account: 'zhoumin', name: '周敏', orgKey: 'org-yj', roles: [], status: 'disabled', lastLoginAt: '2026-10-21 09:12', createdAt: '2024-07-22 16:45' },
-    { id: 'u5', account: 'limy', name: '李明远', orgKey: 'org-smh', roles: [], status: 'enabled', lastLoginAt: '2026-11-06 16:22', createdAt: '2024-08-09 08:40' },
-    { id: 'u6', account: 'zhaoht', name: '赵海涛', orgKey: 'org-smh', roles: [], status: 'locked', lastLoginAt: '2026-11-01 10:03', createdAt: '2024-08-15 11:15' },
-    { id: 'u7', account: 'sunqian', name: '孙倩', orgKey: 'org-data', roles: ['门户管理员'], status: 'enabled', lastLoginAt: '2026-11-08 09:02', createdAt: '2024-04-26 09:00' },
-    { id: 'u8', account: 'wuxf', name: '吴晓峰', orgKey: 'org-cj', roles: ['授权管理员'], status: 'enabled', lastLoginAt: '2026-11-05 14:18', createdAt: '2024-09-11 13:25' },
-    { id: 'u9', account: 'zhengkai', name: '郑凯', orgKey: 'org-lh', roles: [], status: 'disabled', lastLoginAt: '2026-09-28 11:30', createdAt: '2024-10-08 15:10' },
-    { id: 'u10', account: 'huangll', name: '黄丽丽', orgKey: 'org-data', roles: [], status: 'locked', lastLoginAt: '2026-10-30 15:44', createdAt: '2024-11-19 10:35' },
-    { id: 'u11', account: 'xulf', name: '徐立峰', orgKey: 'org-yj', roles: [], status: 'enabled', lastLoginAt: '2026-11-07 22:10', createdAt: '2025-01-06 09:20' },
-    { id: 'u12', account: 'qianmy', name: '钱敏燕', orgKey: 'org-it', roles: ['统计查看者'], status: 'enabled', lastLoginAt: '2026-11-04 08:36', createdAt: '2025-02-17 14:05' },
+    { id: 'u0', account: 'wangliqun', name: '王立群', phone: '13805741001', orgKey: 'org-fx', roles: ['门户管理员'], status: 'enabled', lastLoginAt: '2026-11-27 09:12', createdAt: '2024-04-08 09:00' },
+    { id: 'u1', account: 'wangjg', name: '王建国', phone: '13805741002', orgKey: 'org-fx', roles: [], status: 'enabled', lastLoginAt: '2026-11-08 08:12', createdAt: '2024-05-12 09:30' },
+    { id: 'u2', account: 'chenyw', name: '陈雨薇', phone: '13805741003', orgKey: 'org-fx', roles: [], status: 'enabled', lastLoginAt: '2026-11-08 07:55', createdAt: '2024-06-03 14:20' },
+    { id: 'u3', account: 'shenlx', name: '沈立新', phone: '13805741004', orgKey: 'org-yj', roles: ['授权管理员'], status: 'enabled', lastLoginAt: '2026-11-07 18:40', createdAt: '2024-05-18 10:05' },
+    { id: 'u4', account: 'zhoumin', name: '周敏', phone: '13805741005', orgKey: 'org-yj', roles: [], status: 'disabled', lastLoginAt: '2026-10-21 09:12', createdAt: '2024-07-22 16:45' },
+    { id: 'u5', account: 'limy', name: '李明远', phone: '13805741006', orgKey: 'org-smh', roles: [], status: 'enabled', lastLoginAt: '2026-11-06 16:22', createdAt: '2024-08-09 08:40' },
+    { id: 'u6', account: 'zhaoht', name: '赵海涛', phone: '13805741007', orgKey: 'org-smh', roles: [], status: 'locked', lastLoginAt: '2026-11-01 10:03', createdAt: '2024-08-15 11:15' },
+    { id: 'u7', account: 'sunqian', name: '孙倩', phone: '13805741008', orgKey: 'org-data', roles: ['门户管理员'], status: 'enabled', lastLoginAt: '2026-11-08 09:02', createdAt: '2024-04-26 09:00' },
+    { id: 'u8', account: 'wuxf', name: '吴晓峰', phone: '13805741009', orgKey: 'org-cj', roles: ['授权管理员'], status: 'enabled', lastLoginAt: '2026-11-05 14:18', createdAt: '2024-09-11 13:25' },
+    { id: 'u9', account: 'zhengkai', name: '郑凯', phone: '13805741010', orgKey: 'org-lh', roles: [], status: 'disabled', lastLoginAt: '2026-09-28 11:30', createdAt: '2024-10-08 15:10' },
+    { id: 'u10', account: 'huangll', name: '黄丽丽', phone: '13805741011', orgKey: 'org-data', roles: [], status: 'locked', lastLoginAt: '2026-10-30 15:44', createdAt: '2024-11-19 10:35' },
+    { id: 'u11', account: 'xulf', name: '徐立峰', phone: '13805741012', orgKey: 'org-yj', roles: [], status: 'enabled', lastLoginAt: '2026-11-07 22:10', createdAt: '2025-01-06 09:20' },
+    { id: 'u12', account: 'qianmy', name: '钱敏燕', phone: '13805741013', orgKey: 'org-it', roles: ['统计查看者'], status: 'enabled', lastLoginAt: '2026-11-04 08:36', createdAt: '2025-02-17 14:05' },
     // 由子应用新增并同步至门户的用户
-    { id: 'u13', account: 'zhanghy', name: '张海燕', orgKey: 'org-fx', roles: [], status: 'enabled', lastLoginAt: '2026-11-26 08:40', createdAt: '2026-11-20 10:12', sourceAppId: 'business' },
+    { id: 'u13', account: 'zhanghy', name: '张海燕', phone: '13805741014', orgKey: 'org-fx', roles: [], status: 'enabled', lastLoginAt: '2026-11-26 08:40', createdAt: '2026-11-20 10:12', sourceAppId: 'business' },
   ]
 
   // 子应用登记：与门户首页入口一一对应；configured=false 表示入口暂未配置
@@ -289,13 +289,14 @@
         ['deliver', '确认交付'],
         ['newVersion', '新建版本'],
       ],
+      'field/warning-release': [['create', '新增'], ['delete', '删除']],
       'field/typhoon': [['create', '新增'], ['edit', '编辑'], ['delete', '删除']],
       'field/briefing': [['generate', '生成简报'], ['edit', '编辑'], ['delete', '删除'], ['download', '下载']],
       'field/response': [['start', '启动响应'], ['adjust', '调整等级'], ['end', '结束响应'], ['feedback', '提交反馈']],
       'field/dispatch': [['issue', '下达指令'], ['feedback', '提交反馈']],
-      'field/urban-flood': [['report', '上报积水'], ['handle', '登记处置']],
-      'field/flash-flood': [['feedback', '提交反馈']],
-      'field/construction': [['inspect', '登记检查']],
+      'field/urban-flood': [['create', '新增'], ['edit', '修改'], ['copy', '复制'], ['delete', '删除']],
+      'field/flash-flood': [['create', '新增'], ['edit', '修改'], ['copy', '复制'], ['delete', '删除']],
+      'field/construction': [['create', '新增'], ['edit', '修改'], ['copy', '复制'], ['delete', '删除']],
       'field/rescue': [['register', '登记险情'], ['update', '更新进展']],
       'spatial/township': [['edit', '编辑'], ['delete', '删除']],
       'spatial/basin': [['edit', '编辑'], ['delete', '删除']],
@@ -609,7 +610,16 @@
   // ---------- 统一用户（门户全量用户主数据） ----------
 
   function loadUsers() {
-    return clone(seed(KEYS.users, USER_SEED))
+    const seededById = {}
+    USER_SEED.forEach((user) => {
+      seededById[user.id] = user
+    })
+    // 已写入本地的旧示例没有电话，按示例账号补回，避免必填项在编辑时为空
+    return clone(seed(KEYS.users, USER_SEED)).map((user) => {
+      if (String(user.phone || '').trim()) return user
+      const seeded = seededById[user.id]
+      return { ...user, phone: (seeded && seeded.phone) || '' }
+    })
   }
 
   function saveUsers(list) {
@@ -624,8 +634,10 @@
   function createUser(input) {
     const account = String(input.account || '').trim()
     const name = String(input.name || '').trim()
+    const phone = String(input.phone || '').trim()
     if (!account) return { ok: false, message: '请输入账号' }
     if (!name) return { ok: false, message: '请输入姓名' }
+    if (!phone) return { ok: false, message: '请输入电话' }
     if (!findOrg(loadOrgs(), input.orgKey)) return { ok: false, message: '所属组织机构无效' }
     const users = loadUsers()
     if (users.some((user) => String(user.account || '').toLowerCase() === account.toLowerCase())) {
@@ -635,6 +647,7 @@
       id: 'u-' + Date.now(),
       account,
       name,
+      phone,
       orgKey: input.orgKey,
       roles: [],
       status: input.status || 'enabled',

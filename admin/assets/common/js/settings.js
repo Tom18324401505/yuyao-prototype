@@ -224,7 +224,13 @@
   function fitTableOps(root) {
     const scope = root && root.querySelectorAll ? root : document
     scope.querySelectorAll('.arco-table').forEach((wrap) => {
-      const samples = [...wrap.querySelectorAll('tbody td')].filter((td) => td.querySelector('.arco-btn, .pro-table-ops'))
+      // 只量本表操作列。展开行里的内嵌表有自己的 .arco-table，不能按 cellIndex 回写到外层展开列。
+      const samples = [...wrap.querySelectorAll('tbody td')].filter((td) => {
+        if (td.closest('.arco-table') !== wrap) return false
+        const row = td.parentElement
+        if (row && row.classList.contains('arco-table-tr-expand')) return false
+        return !!td.querySelector('.arco-btn, .pro-table-ops')
+      })
       const byIndex = new Map()
       samples.forEach((td) => {
         const ops = td.querySelector('.pro-table-ops')
@@ -235,13 +241,14 @@
         const prev = byIndex.get(td.cellIndex) || { td, width: 0 }
         if (width > prev.width) byIndex.set(td.cellIndex, { td, width })
       })
+      const tables = [...wrap.querySelectorAll('table')].filter((table) => table.closest('.arco-table') === wrap)
       byIndex.forEach(({ td, width }, index) => {
         const cell = td.querySelector('.arco-table-cell') || td
         const cs = getComputedStyle(cell)
         const need = Math.ceil(width + (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0) + 2)
         if (need < 48) return
-        wrap.querySelectorAll('table').forEach((table) => {
-          const col = table.querySelectorAll('colgroup col')[index]
+        tables.forEach((table) => {
+          const col = table.querySelectorAll(':scope > colgroup > col')[index]
           if (!col) return
           const current = parseFloat(col.style.width) || col.getBoundingClientRect().width
           if (!(need > current + 1)) return

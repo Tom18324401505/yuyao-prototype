@@ -211,8 +211,8 @@
         </a-card>
 
         <a-card class="general-card pro-page-card">
-          <div class="fw-card-head">
-            <h3 class="fw-card-title">响应历程</h3>
+          <div class="pro-toolbar">
+            <h2 class="pro-menu-title">响应历程</h2>
           </div>
           <div v-if="history.length" class="fw-timeline">
             <div v-for="(item, index) in history" :key="index" class="fw-timeline-item" :class="'is-' + item.tone">
@@ -225,8 +225,8 @@
         </a-card>
 
         <a-card class="general-card pro-page-card">
-          <div class="fw-card-head">
-            <h3 class="fw-card-title">措施落实<span class="fw-count">{{ doneCount }}/{{ measures.length }} 已完成</span></h3>
+          <div class="pro-toolbar">
+            <h2 class="pro-menu-title">措施落实<span class="fw-count">{{ doneCount }}/{{ measures.length }} 已完成</span></h2>
           </div>
           <a-table
             :columns="measureColumns"

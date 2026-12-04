@@ -71,15 +71,114 @@
   const OBS_INFLOW_RATIO = [0.55, 0.56, 0.57, 0.58, 0.59, 0.60, 0.62, 0.64, 0.66, 0.68, 0.70, 0.72, 0.74, 0.76, 0.79, 0.82, 0.85, 0.88, 0.90, 0.92, 0.94, 0.96, 0.97, 0.99, 1]
   const OBS_OUTFLOW_RATIO = [0.72, 0.73, 0.74, 0.75, 0.76, 0.77, 0.78, 0.79, 0.80, 0.81, 0.82, 0.83, 0.84, 0.85, 0.86, 0.87, 0.88, 0.89, 0.90, 0.92, 0.94, 0.96, 0.97, 0.99, 1]
   const OBS_RAIN = [0, 0.2, 0.4, 0.6, 0.4, 0.2, 0, 0, 0.3, 0.8, 1.2, 0.9, 0.4, 0.2, 0, 0, 0.1, 0.3, 0.5, 0.3, 0.2, 0.1, 0, 0, 0]
+  function shiftHours(start, hours) {
+    const at = Date.parse(String(start || '').replace(' ', 'T'))
+    if (!Number.isFinite(at)) return ''
+    const date = new Date(at + hours * 3600000)
+    const pad = (value) => String(value).padStart(2, '0')
+    return date.getFullYear() + '-' + pad(date.getMonth() + 1) + '-' + pad(date.getDate()) + ' ' + pad(date.getHours()) + ':' + pad(date.getMinutes())
+  }
   function observedPoints(level, inflow, outflow, start) {
     return hourlySeries(start, OBS_LEVEL_DELTA).map((item, index) => ({
       time: item.time,
       level: Number((level - item.value).toFixed(2)),
       inflow: Math.round(inflow * OBS_INFLOW_RATIO[index]),
       outflow: Math.round(outflow * OBS_OUTFLOW_RATIO[index]),
+      rainfall: OBS_RAIN[index],
     }))
   }
-  function resultSeries(name, levelOffset, inflowScale, outflowScale, base) {
+  // 起报前 24h 实测水位/出入库：末时刻对齐起报，量值衔接到首条预报成果。
+  function leadInObserved(forecastStart, anchor) {
+    if (!forecastStart || !anchor) return []
+    const start = shiftHours(forecastStart, -24)
+    if (!start) return []
+    const level = Number(anchor.level)
+    const inflow = Number(anchor.inflow)
+    const outflow = Number(anchor.outflow)
+    if (![level, inflow, outflow].every(Number.isFinite)) return []
+    return observedPoints(level, inflow, outflow, start)
+  }
+  function leadInRainfall(forecastStart) {
+    const start = shiftHours(forecastStart, -24)
+    return start ? hourlySeries(start, OBS_RAIN) : []
+  }
+  const FORECAST_HOURS = 72
+  // 未来 72 小时示意雨量：前 48 小时沿用既有场次分配，其后按退水递减到 0。
+  function forecastRainValues() {
+    const series = RESULT_RAIN_HOURLY.slice()
+    let value = Number(series[series.length - 1]) || 0
+    while (series.length < FORECAST_HOURS + 1) {
+      value = series.length >= 64 ? 0 : Number((Math.max(value, 0.2) * 0.62).toFixed(1))
+      series.push(value)
+    }
+    return series
+  }
+  function forecastRain(start, hours) {
+    const count = (hours == null ? FORECAST_HOURS : hours) + 1
+    return hourlySeries(start, forecastRainValues().slice(0, count))
+  }
+  function rangeLabel(start, end) {
+    const hours = Math.round((Date.parse(String(end).replace(' ', 'T')) - Date.parse(String(start).replace(' ', 'T'))) / 3600000)
+    return start + ' ~ ' + end + '（' + hours + ' h）'
+  }
+  // 把稀疏成果补成逐时过程：原时段内线性插值，超出末点后按退水递减，直到指定历时。
+  function expandCurve(points, start, hours) {
+    const startMs = Date.parse(String(start).replace(' ', 'T'))
+    const endMs = startMs + hours * 3600000
+    if (!Number.isFinite(startMs) || !Array.isArray(points) || !points.length) return []
+    const year = String(start).slice(0, 4)
+    const samples = points.map((point) => ({
+      at: Date.parse(String(point.time || (/^\d{4}-/.test(point.t) ? point.t : year + '-' + point.t)).replace(' ', 'T')),
+      level: Number(point.level),
+      inflow: Number(point.inflow),
+      outflow: Number(point.outflow),
+    })).filter((item) => Number.isFinite(item.at)).sort((a, b) => a.at - b.at)
+    if (!samples.length) return []
+    const last = samples[samples.length - 1]
+    const mix = (at) => {
+      if (at <= samples[0].at) return { level: samples[0].level, inflow: samples[0].inflow, outflow: samples[0].outflow }
+      let index = 1
+      while (index < samples.length && samples[index].at < at) index += 1
+      if (index >= samples.length) return null
+      const left = samples[index - 1]
+      const right = samples[index]
+      const ratio = right.at === left.at ? 0 : (at - left.at) / (right.at - left.at)
+      const between = (from, to) => from + (to - from) * ratio
+      return {
+        level: Number(between(left.level, right.level).toFixed(2)),
+        inflow: Math.round(between(left.inflow, right.inflow)),
+        outflow: Math.round(between(left.outflow, right.outflow)),
+      }
+    }
+    const rows = []
+    let level = last.level
+    let inflow = last.inflow
+    let outflow = last.outflow
+    for (let at = startMs; at <= endMs; at += 3600000) {
+      const hit = at <= last.at ? mix(at) : null
+      if (hit) {
+        level = hit.level
+        inflow = hit.inflow
+        outflow = hit.outflow
+      } else {
+        const age = (at - last.at) / 3600000
+        const decay = Math.exp(-age / 18)
+        const nextIn = Math.round(last.inflow * (0.42 + 0.58 * decay))
+        const nextOut = Math.round(last.outflow * (0.5 + 0.5 * decay))
+        level = Number((level + (inflow + nextIn - outflow - nextOut) * 0.00035).toFixed(2))
+        inflow = nextIn
+        outflow = nextOut
+      }
+      rows.push({ time: shiftHours(start, (at - startMs) / 3600000), level, inflow, outflow, rainfall: 0 })
+    }
+    return rows
+  }
+  function applyRain(rows, taskStart) {
+    const rain = new Map(forecastRain(taskStart).map((item) => [item.time, item.value]))
+    rows.forEach((row) => { row.rainfall = rain.has(row.time) ? rain.get(row.time) : 0 })
+    return rows
+  }
+  function resultSeries(name, levelOffset, inflowScale, outflowScale, base, forecastStart) {
     const source = base || MID_POINTS
     const firstLevel = Number((source[0].level + levelOffset).toFixed(2))
     const firstInflow = Math.round(source[0].inflow * inflowScale)
@@ -93,7 +192,7 @@
         inflow: Math.round(point.inflow * inflowScale),
         outflow: Math.round(point.outflow * outflowScale),
       })),
-      observed: observedPoints(firstLevel, firstInflow, firstOutflow, '2026-11-07 08:00'),
+      observed: leadInObserved(forecastStart || '2026-11-08 08:00', { level: firstLevel, inflow: firstInflow, outflow: firstOutflow }),
     }
   }
 
@@ -147,12 +246,12 @@
           ],
           points: MID_POINTS,
           rainfallSeries: hourlySeries('2026-11-08 08:00', RESULT_RAIN_HOURLY),
-          observedRainfallSeries: hourlySeries('2026-11-07 08:00', OBS_RAIN),
+          observedRainfallSeries: leadInRainfall('2026-11-08 08:00'),
           reservoirResults: [
-            resultSeries('四明湖水库', 0, 1, 1),
-            resultSeries('梁辉水库', 26.25, 0.55, 0.45),
-            resultSeries('陆埠水库', 31.15, 0.25, 0.22),
-            resultSeries('双溪口水库', 44.85, 0.7, 0.65),
+            resultSeries('四明湖水库', 0, 1, 1, null, '2026-11-08 08:00'),
+            resultSeries('梁辉水库', 26.25, 0.55, 0.45, null, '2026-11-08 08:00'),
+            resultSeries('陆埠水库', 31.15, 0.25, 0.22, null, '2026-11-08 08:00'),
+            resultSeries('双溪口水库', 44.85, 0.7, 0.65, null, '2026-11-08 08:00'),
           ],
         },
         {
@@ -386,11 +485,12 @@
           ],
           // 50 年一遇情景：过程点与逐库成果共用 DESIGN_POINTS（时间已对齐本调度时段）。
           points: DESIGN_POINTS,
+          observedRainfallSeries: leadInRainfall('2026-11-05 16:00'),
           reservoirResults: [
-            resultSeries('四明湖水库', 0, 1, 1, DESIGN_POINTS),
-            resultSeries('梁辉水库', 26.25, 0.55, 0.45, DESIGN_POINTS),
-            resultSeries('陆埠水库', 31.15, 0.25, 0.22, DESIGN_POINTS),
-            resultSeries('双溪口水库', 44.85, 0.7, 0.65, DESIGN_POINTS),
+            resultSeries('四明湖水库', 0, 1, 1, DESIGN_POINTS, '2026-11-05 16:00'),
+            resultSeries('梁辉水库', 26.25, 0.55, 0.45, DESIGN_POINTS, '2026-11-05 16:00'),
+            resultSeries('陆埠水库', 31.15, 0.25, 0.22, DESIGN_POINTS, '2026-11-05 16:00'),
+            resultSeries('双溪口水库', 44.85, 0.7, 0.65, DESIGN_POINTS, '2026-11-05 16:00'),
           ],
         },
       ],
@@ -409,7 +509,48 @@
     },
   }
 
-  // 原型采用资料统一真源。数值沿用已有示例；RT2完整60h累计雨量未提供，不借用48h总量。
+  function materialize(task) {
+    const start = task.startTime
+    const end = shiftHours(start, FORECAST_HOURS)
+    if (!start || !end) return
+    const preHours = task.dispatches.some((item) => item.segments) ? 12 : 0
+    task.timeRange = rangeLabel(start, end) + (preHours ? '，预泄 ' + preHours + ' h + 来洪 ' + (FORECAST_HOURS - preHours) + ' h' : '')
+    task.dispatches.forEach((dispatch) => {
+      if (dispatch.inputs) dispatch.inputs.range = rangeLabel(start, end)
+      if (dispatch.status !== 'success') return
+      dispatch.observedRainfallSeries = leadInRainfall(start)
+      dispatch.rainfallSeries = forecastRain(start)
+      const parts = dispatch.segments || [dispatch]
+      parts.forEach((part, index) => {
+        const bounds = String(part.range || '').match(/\d{4}-\d{2}-\d{2} \d{2}:\d{2}/g) || []
+        const partStart = bounds[0] || start
+        const partEnd = index === parts.length - 1 ? end : (bounds[1] || end)
+        const hours = Math.round((Date.parse(partEnd.replace(' ', 'T')) - Date.parse(partStart.replace(' ', 'T'))) / 3600000)
+        if (!(hours > 0)) return
+        const label = rangeLabel(partStart, partEnd)
+        if (part.inputs) part.inputs.range = label
+        if (part !== dispatch) part.range = label
+        if (Array.isArray(part.points) && part.points.length) part.points = applyRain(expandCurve(part.points, partStart, hours), start)
+        if (Array.isArray(part.reservoirResults)) {
+          part.reservoirResults.forEach((result) => {
+            if (!result.points || !result.points.length) return
+            result.points = applyRain(expandCurve(result.points, partStart, hours), start)
+            if (partStart === start) {
+              result.observed = leadInObserved(start, {
+                level: result.points[0].level,
+                inflow: result.points[0].inflow,
+                outflow: result.points[0].outflow,
+              })
+            }
+            result.range = label
+          })
+        }
+      })
+    })
+  }
+  Object.values(TASKS).forEach(materialize)
+
+  // 原型采用资料统一真源。数值沿用已有示例；超出原场次的 72 小时尾段按退水递减补齐，不借用其他任务的累计雨量。
   // ref 为原型引用标识，等待模型平台替换，不是模型接口返回的可访问地址。
   const inputDefinitions = {
     RT1: { rainSource: 'forecast', rainName: '宁波气象本次采用副本', rainTotal: 74.6, rainRef: 'sample:rain:RT1:202611080800', revision: 'adopt-RT1-01' },
@@ -438,10 +579,18 @@
       const reference = 'sample:result:' + dispatch.id + ':' + resultVersion + ':actual'
       const memberRecords = rows.map(row => {
         const key = memberKeys[row.name]
-        const ownParts = parts.filter(part => (part.reservoirs || []).length === 1 && part.reservoirs[0].name === row.name)
-        const points = [...new Map(ownParts.flatMap(part => part.points || []).map(point => [point.t, point])).values()]
-        const outflowPoints = points.map(point => ({ time: task.startTime.slice(0, 4) + '-' + point.t, outflow: point.outflow }))
-        return { key, name: row.name, mode: row.mode, initial: row.start, outflowRef: key ? reference + ':outflow:' + key : '', peak: points.length ? Math.max(...points.map(point => point.outflow)) : null, pointsCount: points.length || null, outflowPoints }
+        const records = parts.flatMap(part => {
+          const result = (part.reservoirResults || []).find(item => item.name === row.name)
+          if (result) return result.points || []
+          return (part.reservoirs || []).length === 1 && part.reservoirs[0].name === row.name ? part.points || [] : []
+        })
+        const outflowPoints = [...new Map(records.map(point => {
+          const time = point.time || (/^\d{4}-/.test(point.t) ? point.t : task.startTime.slice(0,4) + '-' + point.t)
+          return [time,{time,outflow:point.outflow}]
+        })).values()].sort((a,b)=>Date.parse(a.time.replace(' ','T'))-Date.parse(b.time.replace(' ','T')))
+        const validFlow = value => value !== null && value !== undefined && value !== '' && Number.isFinite(Number(value)) && Number(value)>=0
+        const complete = outflowPoints.length>1 && outflowPoints[0].time===range[0] && outflowPoints[outflowPoints.length-1].time===range[1] && outflowPoints.every(point=>validFlow(point.outflow))
+        return { key, name: row.name, mode: row.mode, initial: row.start, outflowRef: key && complete ? reference + ':outflow:' + key : '', peak: complete ? Math.max(...outflowPoints.map(point=>Number(point.outflow))) : null, pointsCount: outflowPoints.length || null, outflowPoints }
       })
       const source = {
         task: task.key, taskNo: task.no, name: task.name, batch: dispatch.id, resultVersion,
@@ -450,11 +599,11 @@
         adoptionRef: input.revision + '/' + dispatch.id + '/' + resultVersion,
         resultRef: reference, members: rows.map(row => row.name), memberRecords,
         processQuality: 'awaiting-model-check',
-        unavailableReason: !range[1] ? '未提供完整计算时段' : !rows.length ? '未提供逐库采用输入' : memberRecords.some(row => !row.outflowRef) ? '工程引用标识缺失' : '',
+        unavailableReason: !range[1] ? '未提供完整计算时段' : !rows.length ? '未提供逐库采用输入' : memberRecords.some(row => !row.outflowRef) ? '逐库出库过程缺失或未覆盖计算时段' : '',
       }
       catalog.push(source)
       dispatch.sourceAdoption = JSON.parse(JSON.stringify(source))
     })
   })
-  window.ReservoirForecastData = { seed: TASKS, catalog }
+  window.ReservoirForecastData = { seed: TASKS, catalog, leadInObserved, leadInRainfall, forecastRain, expandCurve, applyRain, rangeLabel, shiftHours, FORECAST_HOURS }
 })()

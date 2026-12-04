@@ -233,11 +233,6 @@
         { obj: '梁辉雨量站（606023）', kind: '逐时降雨', version: 'v1.0', status: 'missing' },
         { obj: '牟山湖泵站运行记录', kind: '开关状态', version: '—', status: 'disabled' },
       ],
-      attachments: [
-        { name: '2023-07-26_姚江流域雨量摘录.xlsx', size: '1.2 MB', time: '2023-08-02', ext: 'xlsx' },
-        { name: '暴雨等值线图_20230726.pdf', size: '3.6 MB', time: '2023-08-02', ext: 'pdf' },
-        { name: '过程雨量整编说明.docx', size: '286 KB', time: '2023-08-05', ext: 'docx' },
-      ],
     },
     {
       id: '2',
@@ -295,10 +290,6 @@
         { obj: '四明湖水库雨量站（606001）', kind: '逐时降雨', version: 'v1.0', status: 'available' },
         { obj: '梁辉水库入库反演', kind: '反演过程线', version: 'v0.9', status: 'missing' },
       ],
-      attachments: [
-        { name: '2021年梅雨期雨量整编表.xlsx', size: '0.7 MB', time: '2021-12-20', ext: 'xlsx' },
-        { name: '档案移交清单.pdf', size: '412 KB', time: '2021-12-20', ext: 'pdf' },
-      ],
     },
     {
       id: '4',
@@ -353,10 +344,6 @@
         { obj: '牟山湖雨量站（606041）', kind: '逐 5min 降雨', version: 'v1.0', status: 'available' },
         { obj: '第三方格点降雨产品', kind: '格点雨量', version: 'v2.1', status: 'available' },
         { obj: '牟山湖泵站运行记录', kind: '开关状态', version: '—', status: 'disabled' },
-      ],
-      attachments: [
-        { name: '短历时暴雨过程摘录.xlsx', size: '0.5 MB', time: '2024-07-01', ext: 'xlsx' },
-        { name: '第三方数据共享协议.pdf', size: '268 KB', time: '2024-07-01', ext: 'pdf' },
       ],
     },
   ]

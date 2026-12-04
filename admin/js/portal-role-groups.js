@@ -7,7 +7,7 @@
     title: '角色分组与角色授权',
     listTitle: '角色组',
     countUnit: '个',
-    searchPh: '搜索角色组名称 / 编码',
+    searchPh: '搜索角色组名称',
     filterAll: '全部状态',
     statusEnabled: '启用',
     statusDisabled: '停用',
@@ -61,16 +61,6 @@
     // 成员管理弹窗
     memberAddOk: '已添加成员',
     memberRemoveOk: '已移除成员',
-    // 有效权限
-    sectionPreview: '有效权限预览',
-    ruleOne: '仅合并有效组内启用角色的菜单权限，停用角色不参与合并。',
-    ruleTwo: '全部角色组无效（停用或已到期）时仅失去门户管理功能，不影响已授权子应用的访问。',
-    ruleThree: '一个组到期仅失效本组权限，不撤销其他有效组的权限。',
-    colMenuName: '菜单名称',
-    colMenuCode: '菜单编码',
-    colModule: '统计模块',
-    colSource: '来源角色（合并）',
-    previewEmpty: '当前无生效的门户菜单权限',
     // 变更记录
     sectionRecords: '变更记录',
     colTime: '时间',
@@ -107,6 +97,9 @@
     enableGroupConfirm: '启用后组内启用角色的菜单权限将并入有效权限并集。确认启用？',
     disableRoleConfirm: '停用后该角色不再参与有效权限合并。确认停用？',
     enableRoleConfirm: '启用后该角色的菜单权限将并入有效权限并集。确认启用？',
+    opDelete: '删除',
+    deleteGroupTitle: '删除角色组',
+    deleteGroupOk: '角色组已删除',
     // 脚注
     footnote: '注：数据为原型示意；不展示密钥、令牌等敏感凭据',
   }
@@ -238,6 +231,20 @@
     )
   }
 
+  function nextGroupCode(groups) {
+    const used = {}
+    ;(groups || []).forEach((group) => {
+      used[String(group.code || '').trim().toUpperCase()] = true
+    })
+    let index = (groups || []).length + 1
+    let code = 'GRP-' + String(index).padStart(2, '0')
+    while (used[code]) {
+      index += 1
+      code = 'GRP-' + String(index).padStart(2, '0')
+    }
+    return code
+  }
+
   function openConfirm(options) {
     return ArcoVue.Modal.confirm({
       simple: true,
@@ -341,31 +348,6 @@
       memberCandidates() {
         return this.users.filter((user) => !this.hasRole(user, this.memberRole)).map((user) => this.memberRow(user))
       },
-      previewMenus() {
-        const map = {}
-        this.groups.forEach((g) => {
-          if (!this.isGroupEffective(g)) return
-          g.roles
-            .filter((r) => r.enabled)
-            .forEach((r) => {
-              r.menuKeys.forEach((key) => {
-                const meta = MENU_META[key]
-                if (!meta) return
-                if (!map[key]) {
-                  map[key] = {
-                    key,
-                    code: meta.code,
-                    name: meta.name,
-                    moduleCode: meta.moduleCode,
-                    sources: [],
-                  }
-                }
-                map[key].sources.push(g.name + ' / ' + r.name)
-              })
-            })
-        })
-        return Object.keys(map).map((key) => map[key])
-      },
       validityRangeText() {
         const g = this.selectedGroup
         if (!g) return '-'
@@ -381,25 +363,6 @@
           { title: t.colMenuCount, slotName: 'menuCount', width: 110 },
           { title: t.colOps, slotName: 'op', width: 240 },
         ]
-      },
-      previewColumns() {
-        return [
-          { title: t.colMenuName, dataIndex: 'name', width: 130 },
-          { title: t.colMenuCode, dataIndex: 'code', width: 250 },
-          { title: t.colModule, dataIndex: 'moduleText', width: 140 },
-          { title: t.colSource, dataIndex: 'sourceText' },
-        ]
-      },
-      previewRows() {
-        const modules = PortalSystemStore.loadPortal().modules
-        return this.previewMenus.map((item) => {
-          const module = item.moduleCode ? PortalSystemStore.findModule(modules, item.moduleCode) : null
-          return {
-            ...item,
-            moduleText: module ? module.name : '—',
-            sourceText: item.sources.join('、'),
-          }
-        })
       },
       recordColumns() {
         return [
@@ -418,7 +381,6 @@
       groupRules() {
         return {
           name: [{ required: true, message: t.nameRequired }],
-          code: [{ required: true, message: t.codeRequired }],
           validity: [{ required: true, message: t.validityRequired }],
         }
       },
@@ -536,7 +498,7 @@
               this.groups.unshift({
                 id,
                 name: String(ed.name || '').trim(),
-                code: String(ed.code || '').trim(),
+                code: nextGroupCode(this.groups),
                 validity: ed.validity,
                 start: ed.validity === 'range' ? ed.start : '',
                 end: ed.validity === 'range' ? ed.end : '',
@@ -555,7 +517,6 @@
             const group = this.selectedGroup
             if (!group) return
             group.name = String(ed.name || '').trim()
-            group.code = String(ed.code || '').trim()
             group.validity = ed.validity
             group.start = ed.validity === 'range' ? ed.start : ''
             group.end = ed.validity === 'range' ? ed.end : ''
@@ -593,6 +554,30 @@
             group.enabled = next
             this.pushRecord(next ? '启用角色组' : '停用角色组', t.resultOk)
             ArcoVue.Message.success(next ? t.enableOk : t.disableOk)
+          },
+        })
+      },
+      deleteGroup() {
+        const group = this.selectedGroup
+        if (!group) return
+        openConfirm({
+          title: t.deleteGroupTitle,
+          content: '确认删除角色组「' + group.name + '」？组内角色一并删除。',
+          okText: t.opDelete,
+          cancelText: t.cancel,
+          okButtonProps: { status: 'danger' },
+          onOk: () => {
+            const names = (group.roles || []).map((role) => role.name)
+            this.saveUserRoles((users) => {
+              users.forEach((user) => {
+                user.roles = (user.roles || []).filter((name) => names.indexOf(name) === -1)
+              })
+            })
+            const index = this.groups.findIndex((item) => item.id === group.id)
+            if (index > -1) this.groups.splice(index, 1)
+            const next = this.groups[index] || this.groups[index - 1] || null
+            this.selectedId = next ? next.id : ''
+            ArcoVue.Message.success(t.deleteGroupOk)
           },
         })
       },
@@ -820,7 +805,6 @@
                       </a-tag>
                     </div>
                     <div class="list-md-item-meta">
-                      <span class="list-md-item-id">{{ item.code }}</span>
                       <span>{{ item.roles.length }} {{ t.roleCountSuffix }}</span>
                       <a-badge
                         v-if="item.enabled"
@@ -850,7 +834,6 @@
                     <div class="list-md-detail-heading">
                       <h3 class="list-md-detail-title">{{ selectedGroup.name }}</h3>
                       <div class="list-md-detail-tags">
-                        <span class="list-md-detail-id">{{ selectedGroup.code }}</span>
                         <a-badge
                           v-if="selectedGroup.enabled"
                           status="success"
@@ -871,6 +854,7 @@
                         :status="selectedGroup.enabled ? 'warning' : 'success'"
                         @click="toggleGroup"
                       >{{ selectedGroup.enabled ? t.disable : t.enable }}</a-button>
+                      <a-button status="danger" @click="deleteGroup">{{ t.opDelete }}</a-button>
                     </a-space>
                   </div>
                   <div class="list-md-metric-grid list-md-metric-grid--header">
@@ -886,60 +870,14 @@
                       <div class="list-md-metric-label">{{ t.metricRoleCount }}</div>
                       <div class="list-md-metric-value">{{ selectedGroup.roles.length }} {{ t.metricUnitRole }}</div>
                     </div>
-                    <div class="list-md-metric">
-                      <div class="list-md-metric-label">{{ t.metricMenuCount }}</div>
-                      <div class="list-md-metric-value">{{ previewMenus.length }} {{ t.metricUnitMenu }}</div>
+                    <div class="list-md-metric list-md-metric--remark">
+                      <div class="list-md-metric-label">{{ t.fieldRemark }}</div>
+                      <div class="list-md-metric-value">{{ selectedGroup.remark || '—' }}</div>
                     </div>
                   </div>
                 </div>
 
                 <div class="list-md-detail-stack">
-                  <section class="list-md-detail-section">
-                    <h4 class="list-md-detail-section-title">{{ t.sectionGroup }}</h4>
-                    <div class="list-md-field-grid">
-                      <div class="list-md-field">
-                        <div class="list-md-field-label">{{ t.fieldName }}</div>
-                        <div class="list-md-field-value">{{ selectedGroup.name }}</div>
-                      </div>
-                      <div class="list-md-field">
-                        <div class="list-md-field-label">{{ t.fieldCode }}</div>
-                        <div class="list-md-field-value">{{ selectedGroup.code }}</div>
-                      </div>
-                      <div class="list-md-field">
-                        <div class="list-md-field-label">{{ t.fieldValidity }}</div>
-                        <div class="list-md-field-value">{{ validityMap[selectedGroup.validity].label }}</div>
-                      </div>
-                      <div class="list-md-field">
-                        <div class="list-md-field-label">{{ t.fieldStart }}</div>
-                        <div class="list-md-field-value">{{ selectedGroup.validity === 'permanent' ? '不限' : (selectedGroup.start || '-') }}</div>
-                      </div>
-                      <div class="list-md-field">
-                        <div class="list-md-field-label">{{ t.fieldEnd }}</div>
-                        <div class="list-md-field-value">{{ selectedGroup.validity === 'permanent' ? '不限' : (selectedGroup.end || '-') }}</div>
-                      </div>
-                      <div class="list-md-field">
-                        <div class="list-md-field-label">{{ t.fieldStatus }}</div>
-                        <div class="list-md-field-value">{{ selectedGroup.enabled ? t.statusEnabled : t.statusDisabled }}</div>
-                      </div>
-                      <div class="list-md-field">
-                        <div class="list-md-field-label">{{ t.fieldRoleCount }}</div>
-                        <div class="list-md-field-value">{{ selectedGroup.roles.length }} {{ t.metricUnitRole }}</div>
-                      </div>
-                      <div class="list-md-field">
-                        <div class="list-md-field-label">{{ t.fieldCreated }}</div>
-                        <div class="list-md-field-value">{{ selectedGroup.createdAt }}</div>
-                      </div>
-                      <div class="list-md-field list-md-field--full">
-                        <div class="list-md-field-label">{{ t.fieldRemark }}</div>
-                        <div class="list-md-field-value">{{ selectedGroup.remark || '-' }}</div>
-                      </div>
-                    </div>
-                    <div class="rg-tip">
-                      <icon-info-circle />
-                      <span>{{ t.validityTip }}</span>
-                    </div>
-                  </section>
-
                   <section class="list-md-detail-section">
                     <div class="pro-toolbar rg-roles-toolbar">
                       <h4 class="list-md-detail-section-title">{{ t.sectionRoles }}</h4>
@@ -989,37 +927,6 @@
                     </div>
                   </section>
 
-                  <section class="list-md-detail-section">
-                    <h4 class="list-md-detail-section-title">{{ t.sectionPreview }}</h4>
-                    <ul class="rg-rule-list">
-                      <li class="rg-rule-item">
-                        <span class="rg-rule-index">1</span>
-                        <span>{{ t.ruleOne }}</span>
-                      </li>
-                      <li class="rg-rule-item">
-                        <span class="rg-rule-index">2</span>
-                        <span>{{ t.ruleTwo }}</span>
-                      </li>
-                      <li class="rg-rule-item">
-                        <span class="rg-rule-index">3</span>
-                        <span>{{ t.ruleThree }}</span>
-                      </li>
-                    </ul>
-                    <div class="list-md-table-wrap">
-                      <a-table
-                        v-if="previewRows.length"
-                        row-key="key"
-                        :columns="previewColumns"
-                        :data="previewRows"
-                        :pagination="false"
-                        :bordered="false"
-                      />
-                      <div v-else class="rg-empty-tip">
-                        <a-empty :description="t.previewEmpty" />
-                      </div>
-                    </div>
-                  </section>
-
                   <div class="list-md-footnote">{{ t.footnote }}</div>
                 </div>
               </div>
@@ -1038,9 +945,6 @@
           <a-form ref="groupFormRef" :model="groupEditor" :rules="groupRules" layout="vertical">
             <a-form-item :label="t.fieldName" field="name" required asterisk-position="end">
               <a-input v-model="groupEditor.name" :placeholder="t.phName" allow-clear />
-            </a-form-item>
-            <a-form-item :label="t.fieldCode" field="code" required asterisk-position="end">
-              <a-input v-model="groupEditor.code" :placeholder="t.phCode" allow-clear />
             </a-form-item>
             <a-form-item :label="t.fieldValidity" field="validity" required asterisk-position="end">
               <a-radio-group v-model="groupEditor.validity">

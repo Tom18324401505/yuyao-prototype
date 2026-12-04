@@ -191,6 +191,8 @@
         opRecords: OP_SEED.map((record) => ({ ...record })),
         selectedKeys: ['org-yj'],
         expandedKeys: ['org-root', 'org-basin', 'org-res', 'org-it'],
+        userPage: 1,
+        userPageSize: 5,
         drawerVisible: false,
         drawerMode: 'create',
         editor: emptyEditor(),
@@ -241,8 +243,9 @@
         const keys = collectKeys(this.selectedOrg)
         return this.allUsers.filter((user) => keys.indexOf(user.orgKey) > -1)
       },
-      topUsers() {
-        return this.orgUsers.slice(0, 5)
+      pagedOrgUsers() {
+        const start = (this.userPage - 1) * this.userPageSize
+        return this.orgUsers.slice(start, start + this.userPageSize)
       },
       // 下发子应用：当前组织自身或上级被有效的组织授权覆盖（上级授权需含下级）
       deliveredApps() {
@@ -277,6 +280,9 @@
         handler(tree) {
           PortalSystemStore.saveOrgs(tree)
         },
+      },
+      selectedKey() {
+        this.userPage = 1
       },
     },
     mounted() {
@@ -506,43 +512,24 @@
     },
     template: `
       <div class="list-tree-table-page portal-organizations-page">
-        <a-card class="general-card pro-page-card portal-org-hero" :bordered="false">
-          <div class="pro-toolbar portal-org-hero-toolbar">
-            <div class="portal-org-hero-main">
-              <h2 class="portal-org-hero-title">组织机构管理</h2>
-            </div>
-            <div class="pro-toolbar-right portal-org-hero-actions">
-              <a-form
-                class="pro-search-form portal-org-hero-search-form"
-                :model="heroForm"
-                layout="horizontal"
-              >
-                <a-form-item field="keyword">
-                  <a-input
-                    v-model="heroForm.keyword"
-                    class="portal-org-hero-search"
-                    allow-clear
-                    placeholder="组织名称 / 编码"
-                  >
-                    <template #prefix><icon-search /></template>
-                  </a-input>
-                </a-form-item>
-              </a-form>
-              <a-button type="primary" @click="openCreate()">
-                <template #icon><icon-plus /></template>新增组织
-              </a-button>
-            </div>
-          </div>
-        </a-card>
-
         <div class="list-split-layout">
           <div class="list-split-side">
             <a-card class="general-card pro-page-card" :bordered="false">
               <div class="list-tree-panel">
                 <div class="list-tree-panel-header">
                   <span class="list-tree-panel-title">组织树</span>
-                  <span class="portal-org-tree-count">{{ orgCount }} 个组织</span>
+                  <a-button type="primary" size="small" @click="openCreate()">
+                    <template #icon><icon-plus /></template>新增组织
+                  </a-button>
                 </div>
+                <a-input
+                  v-model="heroForm.keyword"
+                  class="list-tree-search"
+                  allow-clear
+                  placeholder="组织名称 / 编码"
+                >
+                  <template #prefix><icon-search /></template>
+                </a-input>
                 <div class="list-tree-body">
                   <a-tree
                     class="list-tree"
@@ -639,13 +626,13 @@
                 <section class="pro-detail-section">
                   <div class="portal-org-section-head">
                     <h3 class="pro-detail-section-title">用户引用（{{ orgUsers.length }} 人，含下级组织）</h3>
-                    <span class="portal-org-section-hint">仅展示前 5 名</span>
                   </div>
                   <a-table
+                    v-if="orgUsers.length"
                     row-key="id"
                     size="small"
                     :columns="userColumns"
-                    :data="topUsers"
+                    :data="pagedOrgUsers"
                     :pagination="false"
                     :bordered="false"
                   >
@@ -656,10 +643,15 @@
                       </a-tag>
                     </template>
                   </a-table>
-                  <div v-if="orgUsers.length > 5" class="portal-org-more">
-                    仅展示前 5 名，共 {{ orgUsers.length }} 人
+                  <div v-if="orgUsers.length" class="pro-table-footer">
+                    <a-pagination
+                      v-model:current="userPage"
+                      :total="orgUsers.length"
+                      :page-size="userPageSize"
+                      show-total
+                    />
                   </div>
-                  <div v-else-if="!orgUsers.length" class="portal-org-more">该组织及下级组织暂无用户引用</div>
+                  <div v-else class="portal-org-more">该组织及下级组织暂无用户引用</div>
                 </section>
               </template>
             </a-card>

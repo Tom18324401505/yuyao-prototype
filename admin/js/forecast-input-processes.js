@@ -34,11 +34,12 @@
   if(p.inputMode!=='RAINFALL')return{rain:[],evap:[]}
   const r=p.rainfall,manual=r.source==='manual'||r.regionalMode,b=r.patternBasis,range=r.range||[],base=manual?[]:r.source==='design'?(r.adoptedSeries||[]).map((v,i)=>({time:stamp(Date.parse(String(range[0]).replace(' ','T'))+i*Number(r.adoption&&r.adoption.sourceRecord.step)*3600000),rainfall:v})):clone(r.adoption?.sourceRecord.baseRainProcess||r.editedPoints||[])
   const cityTotal=manual&&valid(r.manualTotal)?Number(r.manualTotal)*(r.regionalMode?Number(p.unified.areaCoef):1):null
-  const copied=['manual','forecast'].includes(r.source)?null:copiedRows(r,range),rainRegions=copied?[{key:'city',name:'余姚市',total:valid(r.manualTotal)?Number(r.manualTotal):null,rows:copied('余姚市')},...p.zones.map(z=>({key:z.key,name:z.name,total:z.total,rows:copied(z.name)}))]:[{key:'city',name:manual?'余姚市':r.adoption?.sourceRecord.referenceRegion||r.region,total:cityTotal,rows:manual?rain(cityTotal,range,b):base},...p.zones.map(z=>({key:z.key,name:z.name,total:z.total,rows:manual?rain(z.total,range,b):base.map(row=>({...row,rainfall:valid(row.rainfall)&&valid(z.areaCoef)?Number((Number(row.rainfall)*Number(z.areaCoef)).toFixed(6)):null}))}))]
+  const copied=copiedRows(r,range),rainRegions=copied?[{key:'city',name:'余姚市',total:valid(r.manualTotal)?Number(r.manualTotal):null,rows:copied('余姚市')},...p.zones.map(z=>({key:z.key,name:z.name,total:z.total,rows:copied(z.name)}))]:[{key:'city',name:manual?'余姚市':r.adoption?.sourceRecord.referenceRegion||r.region,total:cityTotal,rows:manual?rain(cityTotal,range,b):base},...p.zones.map(z=>({key:z.key,name:z.name,total:z.total,rows:manual?rain(z.total,range,b):base.map(row=>({...row,rainfall:valid(row.rainfall)&&valid(z.areaCoef)?Number((Number(row.rainfall)*Number(z.areaCoef)).toFixed(6)):null}))}))]
   const parts=ReservoirTaskStore.periods(p.stage),start=parts[0]&&Date.parse(parts[0].start.replace(' ','T')),end=parts.length&&Date.parse(parts.at(-1).end.replace(' ','T')),evap=[]
   if(Number.isFinite(start)&&end>start&&valid(p.unified.evap))for(let t=start;t<=end;t+=3600000)evap.push({time:stamp(t),value:Number(p.unified.evap)});
   if(evap.length&&evap.at(-1).time!==stamp(end))evap.push({time:stamp(end),value:Number(p.unified.evap)})
-  return{rain:rainRegions,evap,evapUnit:'mm/d',evapBasis:'统一蒸发输入值，按常值过程展示',patternBasis:b?clone(b):null,datasetAdopted:!!copied}
+  const evapRegions=(p.zones||[]).filter(z=>valid(z.evap)).map(z=>({key:z.key,name:z.name,rows:evap.map(row=>({time:row.time,value:Number(z.evap)}))}));
+  return{rain:rainRegions,evap,evapRegions,evapUnit:'mm/d',evapBasis:'统一蒸发输入值，按常值过程展示',patternBasis:b?clone(b):null,datasetAdopted:!!copied}
  }
  window.ForecastInputProcesses={basis,rain,build}
 })()

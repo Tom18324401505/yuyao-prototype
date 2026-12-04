@@ -115,7 +115,7 @@
           { title: '编码', dataIndex: 'code', width: 170 },
           { title: '排序', dataIndex: 'sort', width: 100 },
           { title: '状态', dataIndex: 'status', width: 100, slotName: 'status' },
-          { title: '操作', dataIndex: 'operations', width: 150, slotName: 'operations' },
+          { title: '操作', dataIndex: 'operations', width: 220, slotName: 'operations' },
         ],
       }
     },
@@ -284,6 +284,33 @@
           },
         })
       },
+      onDeleteDept(dept) {
+        if (!dept) return
+        const members = this.mgmt.userMembers || {}
+        const memberCount = Object.keys(members).filter((userId) => members[userId] && members[userId].deptId === dept.id).length
+        const positionCount = (this.mgmt.positions || []).filter((item) => item.deptId === dept.id).length
+        const extra = memberCount || positionCount
+          ? '已归属该科室的用户和岗位将改为未分配科室。'
+          : ''
+        openConfirm({
+          title: '删除科室',
+          content: '确认删除科室「' + dept.name + '」？' + extra,
+          okText: '删除',
+          cancelText: '取消',
+          okButtonProps: { status: 'danger' },
+          onOk: () => {
+            Object.keys(members).forEach((userId) => {
+              if (members[userId] && members[userId].deptId === dept.id) members[userId].deptId = ''
+            })
+            ;(this.mgmt.positions || []).forEach((item) => {
+              if (item.deptId === dept.id) item.deptId = ''
+            })
+            this.mgmt.depts = this.mgmt.depts.filter((item) => item.id !== dept.id)
+            Store.saveMgmt(APP_KEY, this.mgmt)
+            ArcoVue.Message.success('科室已删除')
+          },
+        })
+      },
     },
     template: `
       <div class="list-tree-table-page system-orgs-page">
@@ -386,6 +413,9 @@
                         </a-button>
                         <a-button type="text" size="small" @click="onToggleDeptStatus(record)">
                           {{ record.status === 'enabled' ? '停用' : '启用' }}
+                        </a-button>
+                        <a-button type="text" size="small" status="danger" @click="onDeleteDept(record)">
+                          删除
                         </a-button>
                       </a-space>
                     </template>

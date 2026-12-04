@@ -86,6 +86,7 @@
       id: '',
       account: '',
       name: '',
+      phone: '',
       orgKey: undefined,
       roles: [],
       status: 'enabled',
@@ -130,11 +131,13 @@
         editorRules: {
           account: [{ required: true, message: '请输入账号' }],
           name: [{ required: true, message: '请输入姓名' }],
+          phone: [{ required: true, message: '请输入电话' }],
           orgKey: [{ required: true, message: '请选择所属组织' }],
         },
         columns: [
           { title: '账号', dataIndex: 'account', width: 120 },
           { title: '姓名', dataIndex: 'name', width: 100 },
+          { title: '电话', dataIndex: 'phone', width: 130 },
           { title: '所属组织', dataIndex: 'orgKey', minWidth: 170, slotName: 'orgKey' },
           { title: '门户角色', dataIndex: 'roles', minWidth: 180, slotName: 'roles' },
           { title: '授权应用', dataIndex: 'apps', width: 240, slotName: 'apps' },
@@ -294,6 +297,7 @@
           id: user.id,
           account: user.account,
           name: user.name,
+          phone: user.phone || '',
           orgKey: user.orgKey,
           roles: (user.roles || []).slice(),
           status: user.status,
@@ -383,12 +387,17 @@
         const editor = this.editor
         const account = String(editor.account || '').trim()
         const name = String(editor.name || '').trim()
+        const phone = String(editor.phone || '').trim()
         if (!account) {
           ArcoVue.Message.error('请输入账号')
           return false
         }
         if (!name) {
           ArcoVue.Message.error('请输入姓名')
+          return false
+        }
+        if (!phone) {
+          ArcoVue.Message.error('请输入电话')
           return false
         }
         if (!editor.orgKey) {
@@ -413,12 +422,14 @@
             const editor = this.editor
             const account = String(editor.account || '').trim()
             const name = String(editor.name || '').trim()
+            const phone = String(editor.phone || '').trim()
             if (this.editorMode === 'create') {
               this.users = [
                 {
                   id: 'u-' + Date.now(),
                   account,
                   name,
+                  phone,
                   orgKey: editor.orgKey,
                   roles: (editor.roles || []).slice(),
                   status: editor.status,
@@ -432,6 +443,7 @@
               this.patchUser(editor.id, {
                 account,
                 name,
+                phone,
                 orgKey: editor.orgKey,
                 roles: (editor.roles || []).slice(),
                 status: editor.status,
@@ -612,6 +624,10 @@
                   <div class="pro-detail-label">姓名</div>
                   <div class="pro-detail-value">{{ detail.name }}</div>
                 </div>
+                <div class="pro-detail-field">
+                  <div class="pro-detail-label">电话</div>
+                  <div class="pro-detail-value">{{ detail.phone || '—' }}</div>
+                </div>
                 <div class="pro-detail-field pro-detail-field--full">
                   <div class="pro-detail-label">所属组织</div>
                   <div class="pro-detail-value">{{ orgLabel(detail.orgKey) }}（唯一组织）</div>
@@ -690,6 +706,13 @@
               <a-col :span="isMobile ? 24 : 12">
                 <a-form-item label="姓名" field="name" required asterisk-position="end">
                   <a-input v-model="editor.name" placeholder="请输入姓名" allow-clear />
+                </a-form-item>
+              </a-col>
+            </a-row>
+            <a-row :gutter="16">
+              <a-col :span="isMobile ? 24 : 12">
+                <a-form-item label="电话" field="phone" required asterisk-position="end">
+                  <a-input v-model="editor.phone" placeholder="请输入电话" allow-clear />
                 </a-form-item>
               </a-col>
             </a-row>

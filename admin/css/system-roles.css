@@ -13,8 +13,8 @@
 }
 
 .list-master-detail-page .sr-app-tag {
-  flex-shrink: 0;
-  max-width: 136px;
+  align-self: flex-start;
+  max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -23,11 +23,12 @@
 
 /* 组内角色标题行：标题与「新增角色」同行 */
 .list-master-detail-page .sr-roles-toolbar {
-  margin-bottom: 16px;
+  justify-content: flex-end;
+  margin-bottom: 12px;
 }
 
-.list-master-detail-page .sr-roles-toolbar .list-md-detail-section-title {
-  margin-bottom: 0;
+.list-master-detail-page .sr-detail-tabs {
+  margin-top: 4px;
 }
 
 /* 抽屉内的数据范围树（抽屉挂在 body 下，不加页面作用域） */

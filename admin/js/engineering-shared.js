@@ -1,6 +1,9 @@
 ;(function () {
   // v4：四库水位口径按业务提供的特征参数表（汛限 15.28 / 60.10 / 46.19 / 41.50 m）统一，并新增调度约束字段；升键使旧本地档案不再覆盖新口径。
   const STORAGE_KEY = 'arco-pro-engineering-archives-v4'
+  // 工程空间关联重建标记：空间层级调整为甬江→姚江后按工程河流字段重建一次。
+  const SPATIAL_REASSOCIATION_KEY = 'arco-pro-engineering-spatial-v4'
+  let spatialReassociationChecked = false
   const runStatusMap = {
     unknown: { label: '未知', color: 'gray' },
     running: { label: '运行', color: 'green' },
@@ -230,7 +233,7 @@
 
   function common(data) {
     return Object.assign({
-      basin: '姚江流域',
+      basin: '甬江流域',
       section: '—',
       relationRole: '防洪调度工程',
       relationSource: '工程档案',
@@ -276,7 +279,7 @@
     }),
     common({ id: '2', code: 'SK-YY-002', objectCode: 'RES-YY-0002', name: '梁辉水库', type: 'reservoir', river: '梁辉溪', manageUnit: '余姚市梁辉水库管理站', runStatus: 'stopped', builtDate: '1998-10-01', operationDate: '1999-06-01', scale: '中型', grade: 'Ⅲ等', totalCapacity: 4200, deadCapacity: 400, floodControlCapacity: 1100, beneficialCapacity: 2600, floodLimitLevel: 41.5, normalPoolLevel: 45.2, deadWaterLevel: 36.2, checkFloodLevel: 48.05, designFloodLevel: 47.08, floodControlHighLevel: 46.68, designFloodStandard: 50, checkFloodStandard: 500, maxDischarge: 210, catchmentArea: 35.6, runoffCoefficient: 0.6, regulation: '年调节', damType: '黏土心墙坝', levelChangeRateLimit: 1, dailySupplyCapacity: 12, downstreamSafeDischarge: 100, damStructures: [], dischargeStructures: [] }),
     common({ id: '3', code: 'SK-YY-003', objectCode: 'RES-YY-0003', name: '车厩水库', type: 'reservoir', river: '车厩溪', manageUnit: '余姚市水利局', scale: '中型', grade: 'Ⅲ等', totalCapacity: 2800, deadCapacity: 300, floodLimitLevel: 36.4, normalPoolLevel: 38.2, damType: '土石坝', regulation: '季调节', designFloodStandard: 50, checkFloodStandard: 500, damStructures: [], dischargeStructures: [] }),
-    common({ id: '4', code: 'SK-YY-004', objectCode: 'RES-YY-0004', name: '陆埠水库', type: 'reservoir', river: '陆埠溪', manageUnit: '余姚市陆埠镇水利站', runStatus: 'maintenance', archiveStatus: 'imperfect', scale: '小(1)型', grade: 'Ⅳ等', totalCapacity: 800, deadCapacity: 60, floodControlCapacity: 260, beneficialCapacity: 500, floodLimitLevel: 46.19, normalPoolLevel: 47.2, deadWaterLevel: 42.3, checkFloodLevel: 49.1, designFloodLevel: 48.59, floodControlHighLevel: 48.19, designFloodStandard: 20, checkFloodStandard: 200, maxDischarge: 120, catchmentArea: 21.4, runoffCoefficient: 0.6, regulation: '日调节', damType: '土石坝', levelChangeRateLimit: 0.08, dailySupplyCapacity: 4, downstreamSafeDischarge: 100, damStructures: [], dischargeStructures: [] }),
+    common({ id: '4', code: 'SK-YY-004', objectCode: 'RES-YY-0004', name: '陆埠水库', type: 'reservoir', river: '陆埠溪', manageUnit: '余姚市陆埠镇水利站', runStatus: 'maintenance', archiveStatus: 'imperfect', scale: '中型', grade: 'Ⅲ等', totalCapacity: 800, deadCapacity: 60, floodControlCapacity: 260, beneficialCapacity: 500, floodLimitLevel: 46.19, normalPoolLevel: 47.2, deadWaterLevel: 42.3, checkFloodLevel: 49.1, designFloodLevel: 48.59, floodControlHighLevel: 48.19, designFloodStandard: 20, checkFloodStandard: 200, maxDischarge: 120, catchmentArea: 21.4, runoffCoefficient: 0.6, regulation: '日调节', damType: '土石坝', levelChangeRateLimit: 0.08, dailySupplyCapacity: 4, downstreamSafeDischarge: 100, damStructures: [], dischargeStructures: [] }),
     common({ id: '13', code: 'SK-YY-013', objectCode: 'RES-YY-0013', name: '双溪口水库', type: 'reservoir', river: '隐溪河', manageUnit: '余姚市双溪口水库管理站', archiveStatus: 'imperfect', scale: '中型', grade: 'Ⅲ等', totalCapacity: 3200, deadCapacity: 320, floodControlCapacity: 1200, beneficialCapacity: 1900, floodLimitLevel: 60.1, normalPoolLevel: 63.0, deadWaterLevel: 54.6, checkFloodLevel: 68.35, designFloodLevel: 67.6, floodControlHighLevel: 67.2, designFloodStandard: 50, checkFloodStandard: 500, maxDischarge: 240, catchmentArea: 40.2, runoffCoefficient: 0.62, regulation: '年调节', damType: '混凝土面板堆石坝', levelChangeRateLimit: 1, dailySupplyCapacity: 9, downstreamSafeDischarge: 167, damStructures: [], dischargeStructures: [] }),
     common({ id: '5', code: 'ZA-YY-001', objectCode: 'SLU-YY-0001', name: '蜀山大闸', type: 'sluice', river: '姚江干流', manageUnit: '宁波市河道管理中心', archiveStatus: 'archived', referenced: true, sluiceType: '节制闸', scale: '大型', designFlow: 280, checkFlow: 360, gateCount: 3, singleGateClearWidth: 6, sillElevation: -1.2, gateType: '平面钢闸门', hoistType: '卷扬式启闭机', gates: [gate('GATE-SS-01', 1, 6, -1.2), gate('GATE-SS-02', 2, 6, -1.2), gate('GATE-SS-03', 3, 6, -1.2)], hubName: '蜀山水利枢纽' }),
     common({ id: '6', code: 'ZA-YY-002', objectCode: 'SLU-YY-0002', name: '丈亭闸', type: 'sluice', river: '姚江干流', manageUnit: '宁波市河道管理中心', runStatus: 'stopped', sluiceType: '挡潮闸', scale: '中型', designFlow: 160, checkFlow: 210, gateCount: 2, singleGateClearWidth: 5, sillElevation: -0.8, gateType: '平面钢闸门', hoistType: '卷扬式启闭机', gates: [gate('GATE-ZT-01', 1, 5, -0.8), gate('GATE-ZT-02', 2, 5, -0.8)] }),
@@ -285,7 +288,7 @@
     common({ id: '9', code: 'BZ-YY-001', objectCode: 'PUMP-YY-0001', name: '梁辉泵站', type: 'pump', river: '梁辉溪', manageUnit: '余姚市防汛抗旱指挥部', archiveStatus: 'archived', referenced: true, purpose: '排涝', scale: '中型', designFlow: 15, designHead: 5.2, unitCount: 4, installedPower: 3600, pumpType: '轴流泵', hubName: '梁辉排涝枢纽' }),
     common({ id: '10', code: 'BZ-YY-002', objectCode: 'PUMP-YY-0002', name: '牟山湖泵站', type: 'pump', river: '牟山北干河', manageUnit: '余姚市水利局', runStatus: 'stopped', purpose: '灌溉', scale: '小型', designFlow: 8.5, designHead: 4.6, unitCount: 2, installedPower: 1600, pumpType: '轴流泵' }),
     common({ id: '11', code: 'DF-YY-001', objectCode: 'LEVEE-YY-0001', name: '姚江干流左岸堤防', type: 'levee', river: '姚江干流', manageUnit: '余姚市河道管理中心', archiveStatus: 'archived', referenced: true, leveeType: '河堤', level: '2级', planningStandard: '50年一遇', designFloodLevel: 6.45, protectedArea: 86.5, protectedPopulation: 21, statisticsDate: '2025-12-31', statisticsSource: '2025年防洪保护对象统计', startStake: 'K0+000', endStake: 'K18+600', stakeSystem: '姚江左岸桩号', length: 18.6, crestElevation: null, relationRole: '左岸；K0+000—K18+600', section: '余姚水位站' }),
-    common({ id: '12', code: 'DF-YY-002', objectCode: 'LEVEE-YY-0002', name: '慈江右岸堤防', type: 'levee', basin: '慈江流域', river: '慈江', manageUnit: '余姚市慈江流域管理所', leveeType: '河堤', level: '3级', planningStandard: '20年一遇', designFloodLevel: 5.8, protectedArea: 32.8, protectedPopulation: 6, statisticsDate: '2025-12-31', statisticsSource: '慈江流域保护对象台账', startStake: 'CJ-K2+000', endStake: 'CJ-K14+300', stakeSystem: '慈江右岸桩号', length: 12.3, crestElevation: 6.8, relationRole: '右岸；CJ-K2+000—CJ-K14+300' }),
+    common({ id: '12', code: 'DF-YY-002', objectCode: 'LEVEE-YY-0002', name: '慈江右岸堤防', type: 'levee', basin: '甬江流域', river: '慈江', manageUnit: '余姚市慈江流域管理所', leveeType: '河堤', level: '3级', planningStandard: '20年一遇', designFloodLevel: 5.8, protectedArea: 32.8, protectedPopulation: 6, statisticsDate: '2025-12-31', statisticsSource: '慈江流域保护对象台账', startStake: 'CJ-K2+000', endStake: 'CJ-K14+300', stakeSystem: '慈江右岸桩号', length: 12.3, crestElevation: 6.8, relationRole: '右岸；CJ-K2+000—CJ-K14+300' }),
   ]
 
   function clone(value) {
@@ -297,6 +300,55 @@
     return typeConfig[type] ? type : 'reservoir'
   }
 
+  // 按工程档案的河流字段重建空间关联：统一挂甬江/姚江，河流匹配时关联其全部河段。
+  function ensureSpatialAssociations(records) {
+    if (spatialReassociationChecked) return
+    spatialReassociationChecked = true
+    const spatial = window.SpatialArchive
+    if (!spatial || !spatial.data) return
+    try {
+      if (window.localStorage.getItem(SPATIAL_REASSOCIATION_KEY) === '1') return
+    } catch (error) {
+      /* 存储不可用时仍允许本次页面内重建 */
+    }
+    const rivers = spatial.data.rivers || []
+    const reaches = spatial.data.reaches || []
+    const riverByName = {}
+    rivers.forEach((river) => { riverByName[river.name] = river })
+    const spatialByKey = spatial.data.engineeringSpatial || {}
+    records.forEach((record) => {
+      const id = String(record.id)
+      const previous = spatialByKey[id] || {}
+      const river = riverByName[record.river]
+      const reachKeys = river
+        ? reaches.filter((reach) => reach.riverKey === river.key).map((reach) => reach.key)
+        : []
+      const zoneKeys = []
+      reachKeys.forEach((key) => {
+        const reach = spatial.byKey(reaches, key)
+        if (reach && reach.zoneKey && zoneKeys.indexOf(reach.zoneKey) < 0) zoneKeys.push(reach.zoneKey)
+      })
+      spatialByKey[id] = {
+        id,
+        name: record.name,
+        type: record.type,
+        townshipKey: previous.townshipKey || record.townshipKey || '',
+        adminRegionKey: previous.adminRegionKey || record.adminRegionKey || '',
+        basinKey: 'basin-yj',
+        subBasinKey: 'sub-yao',
+        riverZoneKey: zoneKeys.length === 1 ? zoneKeys[0] : '',
+        reachLinks: reachKeys.map((key) => ({ reachKey: key, role: '工程所在河段', source: '工程档案' })),
+      }
+    })
+    spatial.data.engineeringSpatial = spatialByKey
+    spatial.persistRecords()
+    try {
+      window.localStorage.setItem(SPATIAL_REASSOCIATION_KEY, '1')
+    } catch (error) {
+      /* 存储不可用时忽略 */
+    }
+  }
+
   function load() {
     let records = clone(SEED)
     try {
@@ -305,6 +357,11 @@
     } catch (error) {
       // file:// 下存储不可用时继续使用本次页面内存数据。
     }
+    // 流域层级调整后，原姚江/慈江流域统一归到甬江流域；仅整理工程档案的所属流域文本字段。
+    const basinAlias = { '姚江流域': '甬江流域', '慈江流域': '甬江流域' }
+    records.forEach((record) => {
+      if (record && basinAlias[record.basin]) record.basin = basinAlias[record.basin]
+    })
     const incoming = window.WaterAssetImport
     if (incoming) {
       incoming.pumps.forEach((pump) => {
@@ -316,6 +373,7 @@
         }
       })
     }
+    ensureSpatialAssociations(records)
     return records
   }
 

@@ -1,4 +1,4 @@
-﻿/**
+/**
  * Arco Design Pro 路由树 + 静态页映射
  */
 window.ArcoProPageHref = {
@@ -7,13 +7,14 @@ window.ArcoProPageHref = {
   'spatial/basin': 'basin-archives.html',
   'spatial/river': 'river-archives.html',
   'spatial/section': 'control-section-archives.html',
-  'spatial/river-zone': 'river-zone-archives.html',
+  'spatial/river-zone': 'basin-archives.html',
   'spatial/zones': 'spatial-zones.html',
   'water/map': 'water-map.html',
   'engineering/reservoir': 'engineering-list.html?type=reservoir',
   'engineering/sluice': 'engineering-list.html?type=sluice',
   'engineering/pump': 'engineering-list.html?type=pump',
   'engineering/levee': 'engineering-list.html?type=levee',
+  'engineering/curves': 'engineering-curves.html',
   'engineering/regulations': 'regulation-library.html',
   'monitoring/bindings': 'monitoring-bindings.html',
   'monitoring/realtime': 'realtime-monitoring.html',
@@ -35,6 +36,7 @@ window.ArcoProPageHref = {
   'simulation/comparison': 'simulation-comparison.html',
   'simulation/execution-plans': 'execution-plans.html',
   'simulation/execution-plan-editor': 'execution-plan-editor.html',
+  'field/warning-release': 'field-warning-release.html',
   'field/typhoon': 'field-typhoon.html',
   'field/briefing': 'field-rainfall-briefing.html',
   'field/forecast': 'field-forecast-data.html',
@@ -166,6 +168,7 @@ window.ArcoProRoutes = [
     key: 'field',
     system: 'business',
     children: [
+      { name: 'menu.field.warningRelease', key: 'field/warning-release' },
       { name: 'menu.field.typhoon', key: 'field/typhoon' },
       { name: 'menu.field.briefing', key: 'field/briefing' },
       { name: 'menu.field.forecast', key: 'field/forecast' },
@@ -186,7 +189,6 @@ window.ArcoProRoutes = [
       { name: 'menu.spatial.basin', key: 'spatial/basin' },
       { name: 'menu.spatial.river', key: 'spatial/river' },
       { name: 'menu.spatial.section', key: 'spatial/section' },
-      { name: 'menu.spatial.riverZone', key: 'spatial/river-zone' },
       { name: 'menu.spatial.zones', key: 'spatial/zones' },
     ],
   },
@@ -199,6 +201,7 @@ window.ArcoProRoutes = [
       { name: 'menu.engineering.sluice', key: 'engineering/sluice' },
       { name: 'menu.engineering.pump', key: 'engineering/pump' },
       { name: 'menu.engineering.levee', key: 'engineering/levee' },
+      { name: 'menu.engineering.curves', key: 'engineering/curves' },
       { name: 'menu.engineering.regulations', key: 'engineering/regulations' },
     ],
   },
@@ -356,6 +359,7 @@ window.ArcoProRoutes.getIconComponent = function getIconComponent(key) {
     preparation: 'icon-clipboard',
     schemes: 'icon-sliders',
     engineering: 'icon-bridge',
+    'engineering/curves': 'icon-chart-area',
     curves: 'icon-chart-area',
     portal: 'icon-apps',
     system: 'icon-settings',

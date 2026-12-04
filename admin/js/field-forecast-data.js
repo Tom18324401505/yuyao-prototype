@@ -1,337 +1,335 @@
 ;(function () {
   const D = window.FieldWorkData
+  const Store = window.FieldForecastStore
   const cfg = window.FieldWorkPage || { pageKey: 'field/forecast', title: '预报数据' }
 
-  const STATUS = {
-    published: { label: '已发布', color: 'green' },
-    running: { label: '计算中', color: 'arcoblue' },
-  }
-
-  function round2(value) {
-    return Math.round(value * 100) / 100
-  }
-
-  function addHours(text, hours) {
-    const date = new Date(String(text).replace(/-/g, '/'))
-    date.setHours(date.getHours() + hours)
-    return D.stamp(date)
-  }
-
-  // 原型示意数据：预报批次、洪峰与精度用于演示，不代表真实预报成果
-  const SEED = [
-    { id: 'fc-1', batch: 'FB20261126001', name: '四明湖水库', scope: '四明湖水库 72h 入库洪水预报', type: '水库', startTime: '2026-11-26 08:00', hours: 72, current: 16.82, peak: 17.35, limit: 16.70, flow: 320, accuracy: 92.6, status: 'published', publisher: '市水文站', rainIntensity: 8.6, rainfall: 96.4 },
-    { id: 'fc-2', batch: 'FB20261126002', name: '姚江平原', scope: '姚江平原 48h 水位预报', type: '平原', startTime: '2026-11-26 08:00', hours: 48, current: 3.72, peak: 3.92, limit: 3.80, flow: 460, accuracy: 90.8, status: 'published', publisher: '市水文站', rainIntensity: 7.2, rainfall: 78.6 },
-    { id: 'fc-3', batch: 'FB20261126003', name: '城区内河', scope: '城区内河 24h 水位预报', type: '平原', startTime: '2026-11-26 08:00', hours: 24, current: 3.18, peak: 3.35, limit: 3.50, flow: 96, accuracy: 93.4, status: 'published', publisher: '市水文站', rainIntensity: 6.4, rainfall: 62.5 },
-    { id: 'fc-4', batch: 'FB20261126004', name: '梁辉水库', scope: '梁辉水库 48h 入库洪水预报', type: '水库', startTime: '2026-11-26 08:00', hours: 48, current: 68.50, peak: 68.95, limit: 68.80, flow: 96, accuracy: 91.2, status: 'published', publisher: '市水文站', rainIntensity: 7.8, rainfall: 82.3 },
-    { id: 'fc-5', batch: 'FB20261126005', name: '陆埠水库', scope: '陆埠水库 48h 入库洪水预报', type: '水库', startTime: '2026-11-26 08:00', hours: 48, current: 45.20, peak: 45.55, limit: 46.00, flow: 72, accuracy: 90.5, status: 'published', publisher: '市水文站', rainIntensity: 6.9, rainfall: 70.8 },
-    { id: 'fc-6', batch: 'FB20261125006', name: '双溪口水库', scope: '双溪口水库 48h 入库洪水预报', type: '水库', startTime: '2026-11-25 20:00', hours: 48, current: 102.40, peak: 102.88, limit: 103.20, flow: 58, accuracy: 89.8, status: 'published', publisher: '市水文站', rainIntensity: 6.2, rainfall: 64.1 },
-    { id: 'fc-7', batch: 'FB20261126007', name: '慈江', scope: '慈江 24h 水位预报', type: '平原', startTime: '2026-11-26 08:00', hours: 24, current: 3.15, peak: 3.28, limit: 3.70, flow: 120, accuracy: 92.1, status: 'published', publisher: '市水文站', rainIntensity: 5.8, rainfall: 48.2 },
-    { id: 'fc-8', batch: 'FB20261126008', name: '牟山湖', scope: '牟山湖 48h 水位预报', type: '平原', startTime: '2026-11-26 08:00', hours: 48, current: 2.86, peak: 2.95, limit: 2.90, flow: 88, accuracy: 88.9, status: 'running', publisher: '市水文站', rainIntensity: 6.6, rainfall: 66.7 },
-  ]
-
-  const clone = (value) => JSON.parse(JSON.stringify(value))
-
+  // 预报数据：只关联显示平原预报；自动预报按小时推送，人工平原亦可关联；可解除关联；无审批
   const ForecastDataPage = {
     name: 'ForecastDataPage',
+    components: { FieldForecastChart: window.FieldForecastChart },
     mixins: [D.narrowMixin],
     data() {
       return {
-        statusMap: STATUS,
-        list: clone(SEED),
-        typeOptions: [
-          { label: '水库', value: '水库' },
-          { label: '平原', value: '平原' },
-        ],
-        statusOptions: [
-          { label: '已发布', value: 'published' },
-          { label: '计算中', value: 'running' },
-        ],
-        form: { type: '', name: '', date: '', status: '' },
-        query: { type: '', name: '', date: '', status: '' },
-        selectedId: '',
+        stateText: Store.STATE_TEXT,
+        driverMap: Store.DRIVER,
+        stations: Store.STATIONS,
+        pastHours: Store.PAST_HOURS,
+        futureHours: Store.FUTURE_HOURS,
+        tasks: [],
+        form: { driver: '', keyword: '', range: [] },
+        query: { driver: '', keyword: '', range: [] },
+        expandedRowKeys: [],
+        page: 1,
+        pageSize: 10,
+        selected: null,
         drawerVisible: false,
+        driverOptions: [
+          { label: '自动预报', value: 'auto' },
+          { label: '人工预报', value: 'manual' },
+        ],
+        stationColumns: [
+          { title: '站点', dataIndex: 'name', width: 120, slotName: 'name' },
+          { title: '最低预报水位（m）', dataIndex: 'min', width: 140, slotName: 'min' },
+          { title: '最高预报水位（m）', dataIndex: 'max', width: 140, slotName: 'max' },
+          { title: '最高出现时间', dataIndex: 'maxTime', width: 160 },
+          { title: '警戒（m）', dataIndex: 'warn', width: 95 },
+          { title: '保证（m）', dataIndex: 'ensure', width: 95 },
+          { title: '状态', dataIndex: 'state', width: 90, slotName: 'state' },
+        ],
+        columns: [
+          { title: '预报任务', dataIndex: 'name', minWidth: 260, slotName: 'name' },
+          { title: '预报起止时间', dataIndex: 'range', minWidth: 300, slotName: 'range' },
+          { title: '预报方式', dataIndex: 'driver', width: 110, slotName: 'driver' },
+          { title: '推送人', dataIndex: 'pusher', width: 100, slotName: 'pusher' },
+          { title: '关联时间', dataIndex: 'linkedAt', width: 150 },
+          { title: '操作', dataIndex: 'operations', width: 180, fixed: 'right', slotName: 'operations' },
+        ],
       }
     },
     computed: {
-      nameOptions() {
-        return this.list.map((item) => ({ label: item.name, value: item.name }))
-      },
       filtered() {
-        return this.list.filter((item) => {
-          if (this.query.type && item.type !== this.query.type) return false
-          if (this.query.name && item.name !== this.query.name) return false
-          if (this.query.date && item.startTime.slice(0, 10) !== this.query.date) return false
-          if (this.query.status && item.status !== this.query.status) return false
+        const keyword = String(this.query.keyword || '').trim().toLowerCase()
+        const range = Array.isArray(this.query.range) ? this.query.range : []
+        return this.tasks.filter((item) => {
+          if (this.query.driver && item.driver !== this.query.driver) return false
+          if (keyword && !(item.name + ' ' + item.no).toLowerCase().includes(keyword)) return false
+          if (range.length === 2 && range[0] && range[1]) {
+            const day = item.issueTime.slice(0, 10)
+            if (day < range[0] || day > range[1]) return false
+          }
           return true
         })
       },
-      selected() {
-        return this.list.find((item) => item.id === this.selectedId) || null
+      pagedRows() {
+        const start = (this.page - 1) * this.pageSize
+        return this.filtered.slice(start, start + this.pageSize)
       },
-      stats() {
-        const published = this.list.filter((item) => item.status === 'published')
-        const over = published.filter((item) => this.exceedOf(item) > 0)
-        const avg = published.length
-          ? Math.round(published.reduce((sum, item) => sum + item.accuracy, 0) / published.length * 10) / 10
-          : 0
-        return [
-          { label: '有效预报', value: published.length, unit: '条', extra: '已完成计算并发布', tone: 'primary' },
-          { label: '超警 / 超汛限预报', value: over.length, unit: '条', extra: '按预报最高值与警戒、汛限对比', tone: 'danger' },
-          { label: '最长预见期', value: 72, unit: 'h', extra: '四明湖水库入库洪水预报', tone: 'warning' },
-          { label: '平均精度', value: avg, unit: '%', extra: '已发布预报的精度评定均值', tone: 'success' },
-        ]
-      },
-      columns() {
-        return [
-          { title: '预报批次', dataIndex: 'batch', width: 155 },
-          { title: '预报对象', dataIndex: 'name', width: 125, slotName: 'name' },
-          { title: '类型', dataIndex: 'type', width: 80, slotName: 'type' },
-          { title: '起报时间', dataIndex: 'startTime', width: 150 },
-          { title: '预见期', dataIndex: 'hours', width: 85, slotName: 'hours' },
-          { title: '洪峰预报', dataIndex: 'peak', width: 125, slotName: 'peak' },
-          { title: '峰现时间', dataIndex: 'peakTime', width: 150, slotName: 'peakTime' },
-          { title: '当前水位', dataIndex: 'current', width: 105, slotName: 'current' },
-          { title: '超警 / 超汛限', dataIndex: 'exceed', width: 125, slotName: 'exceed' },
-          { title: '精度', dataIndex: 'accuracy', width: 85, slotName: 'accuracy' },
-          { title: '状态', dataIndex: 'status', width: 90, slotName: 'status' },
-          { title: '操作', dataIndex: 'operations', width: 80, fixed: 'right', slotName: 'operations' },
-        ]
-      },
-      tableScrollX() {
-        return 1290
+      rangeText() {
+        if (!this.filtered.length) return '当前显示 0 条 / 共 0 条'
+        const start = (this.page - 1) * this.pageSize + 1
+        const end = Math.min(start + this.pageSize - 1, this.filtered.length)
+        return '当前显示 ' + start + ' - ' + end + ' 条 / 共 ' + this.filtered.length + ' 条'
       },
       drawerWidth() {
-        return this.isNarrow ? '100%' : 800
+        return this.isNarrow ? '100%' : 820
       },
-      series() {
-        if (!this.selected) return []
-        const record = this.selected
-        const fractions = [0, 0.18, 0.4, 0.62, 0.84, 1, 0.95, 0.87, 0.78, 0.69, 0.6, 0.52, 0.46]
-        const step = Math.max(1, Math.round(record.hours / 12))
-        return fractions.map((fraction, index) => ({
-          time: addHours(record.startTime, step * index),
-          forecast: round2(record.current + (record.peak - record.current) * fraction),
-          observed: record.status === 'running' || index > 6
-            ? null
-            : round2(record.current + (record.peak - record.current) * fraction * 0.94 - (index % 2 ? 0.02 : 0)),
-          flow: Math.round(record.flow * Math.max(fraction, 0.08)),
-        }))
+      selectedTask() {
+        return this.selected ? this.tasks.find((item) => item.key === this.selected.taskKey) || null : null
+      },
+      selectedStation() {
+        return this.selected ? Store.stationOf(this.selected.stationKey) : null
+      },
+      selectedExtreme() {
+        return this.selectedTask && this.selectedStation ? Store.extremes(this.selectedTask, this.selectedStation) : null
       },
       processRows() {
-        return this.series.filter((row, index) => index % 2 === 0).map((row) => ({
-          ...row,
-          diff: row.observed === null ? null : round2(row.forecast - row.observed),
-        }))
+        if (!this.selectedTask || !this.selectedStation) return []
+        return Store.series(this.selectedTask, this.selectedStation)
       },
-      chartPoints() {
-        if (!this.series.length) return { forecast: '', observed: '', range: '' }
-        const values = []
-        this.series.forEach((row) => {
-          values.push(row.forecast)
-          if (row.observed !== null) values.push(row.observed)
-        })
-        const min = Math.min.apply(null, values)
-        const max = Math.max.apply(null, values)
-        const pad = Math.max((max - min) * 0.15, 0.05)
-        const low = min - pad
-        const high = max + pad
-        const toPoint = (list, key) => {
-          const valid = list.map((row, index) => ({ index, value: row[key] })).filter((item) => item.value !== null)
-          if (!valid.length) return ''
-          return valid.map((item) => {
-            const x = 8 + (item.index / (list.length - 1)) * 624
-            const y = 168 - ((item.value - low) / (high - low)) * 150
-            return round2(x) + ',' + round2(y)
-          }).join(' ')
-        }
-        return {
-          forecast: toPoint(this.series, 'forecast'),
-          observed: toPoint(this.series, 'observed'),
-          range: low.toFixed(2) + ' ~ ' + high.toFixed(2) + ' m',
-        }
+      processColumns() {
+        return [
+          { title: '时间', dataIndex: 'time', width: 160 },
+          { title: '水位（m）', dataIndex: 'level', width: 110 },
+          { title: '数据段', dataIndex: 'segment', width: 90, slotName: 'segment' },
+        ]
       },
     },
-    methods: {
-      peakTimeOf(record) {
-        return addHours(record.startTime, record.hours / 2)
+    watch: {
+      filtered() {
+        if (this.page > 1 && !this.pagedRows.length) this.page = 1
+        this.ensureFirstExpanded()
       },
-      exceedOf(record) {
-        return round2(record.peak - record.limit)
+      pagedRows() {
+        this.ensureFirstExpanded()
+      },
+    },
+    mounted() {
+      this.loadTasks()
+      this.ensureFirstExpanded()
+    },
+    methods: {
+      loadTasks() {
+        this.tasks = Store.read()
+      },
+      pusherOf(row) {
+        return row.pusher || (row.driver === 'auto' ? '系统' : '—')
+      },
+      ensureFirstExpanded() {
+        if (!this.pagedRows.length) {
+          this.expandedRowKeys = []
+          return
+        }
+        const firstKey = this.pagedRows[0].key
+        if (!this.expandedRowKeys.length || !this.pagedRows.some((row) => this.expandedRowKeys.includes(row.key))) {
+          this.expandedRowKeys = [firstKey]
+        }
+      },
+      stationRows(row) {
+        return this.stations.map((station) => ({ key: station.key, name: station.name, warn: station.warn, ensure: station.ensure, ...Store.extremes(row, station) }))
       },
       search() {
-        this.query = { ...this.form }
+        this.query = { driver: this.form.driver, keyword: this.form.keyword, range: this.form.range.slice() }
+        this.page = 1
+        this.expandedRowKeys = []
+        this.$nextTick(() => this.ensureFirstExpanded())
       },
       reset() {
-        this.form = { type: '', name: '', date: '', status: '' }
-        this.query = { type: '', name: '', date: '', status: '' }
+        this.form = { driver: '', keyword: '', range: [] }
+        this.query = { driver: '', keyword: '', range: [] }
+        this.page = 1
+        this.expandedRowKeys = []
+        this.$nextTick(() => this.ensureFirstExpanded())
       },
       refresh() {
-        this.list = clone(SEED)
+        this.loadTasks()
+        this.ensureFirstExpanded()
         ArcoVue.Message.success('已刷新')
       },
-      openDetail(record) {
-        this.selectedId = record.id
+      onPageSizeChange(size) {
+        this.pageSize = size
+        this.page = 1
+        this.expandedRowKeys = []
+        this.$nextTick(() => this.ensureFirstExpanded())
+      },
+      // 与预报任务列表一致：点击整行切换展开，展开图标由表格自身处理
+      onRowClick(record, ev) {
+        if (ev && ev.target && ev.target.closest && ev.target.closest('.arco-table-expand-btn, a, button')) return
+        this.expandedRowKeys = this.expandedRowKeys.includes(record.key)
+          ? this.expandedRowKeys.filter((key) => key !== record.key)
+          : this.expandedRowKeys.concat(record.key)
+      },
+      openStation(row, station) {
+        this.selected = { taskKey: row.key, stationKey: station.key }
         this.drawerVisible = true
       },
-      detailStats(record) {
-        if (!record) return []
-        return [
-          { label: '最大雨强', value: record.rainIntensity.toFixed(1), unit: 'mm/h' },
-          { label: '累计面雨量', value: record.rainfall.toFixed(1), unit: 'mm' },
-          { label: '洪峰流量', value: String(record.flow), unit: 'm³/s' },
-          { label: '峰现时间', value: this.peakTimeOf(record), unit: '' },
-          { label: record.type === '水库' ? '最高库水位' : '最高水位', value: record.peak.toFixed(2), unit: 'm' },
-          { label: '警戒 / 汛限', value: record.limit.toFixed(2), unit: 'm' },
-        ]
+      unlink(row) {
+        ArcoVue.Modal.confirm({
+          title: '解除关联',
+          content: '解除后该平原预报不再显示于预报数据，可从平原预报任务重新推送关联。',
+          okText: '解除关联',
+          cancelText: '取消',
+          onOk: () => {
+            Store.unlink(row.key)
+            this.loadTasks()
+            this.ensureFirstExpanded()
+            ArcoVue.Message.success('已解除关联')
+          },
+        })
+      },
+      exportSummary() {
+        if (!this.filtered.length) {
+          ArcoVue.Message.warning('当前筛选结果为空，无可导出数据')
+          return
+        }
+        Store.downloadCsv('预报数据汇总.csv', [Store.SUMMARY_HEADER, ...this.filtered.map((item) => Store.summaryRow(item))])
+        ArcoVue.Message.success('汇总数据已开始下载')
+      },
+      exportProcess(row) {
+        Store.downloadCsv(row.no + '-水位过程.csv', [
+          ['任务编号', row.no], ['任务名称', row.name], ['预报方式', Store.driverLabel(row.driver)],
+          ['起报时间', row.issueTime], ['预报起止', row.startTime + ' 至 ' + row.endTime], [],
+          ['时间'].concat(this.stations.map((station) => station.name + '（m）')).concat(['数据段']),
+          ...Store.processRows(row),
+        ])
+        ArcoVue.Message.success('过程数据已开始下载')
+      },
+      goResult(row) {
+        window.location.href = './field-forecast-result.html?task=' + encodeURIComponent(row.key)
+      },
+      goPlainTasks() {
+        window.location.href = './plain-forecast-tasks.html'
       },
     },
     template: `
       <div class="fw-page fw-forecast">
         <a-card class="general-card pro-page-card">
-          <div class="fw-stats">
-            <div v-for="(s, index) in stats" :key="index" class="fw-stat" :class="s.tone ? 'is-' + s.tone : ''">
-              <span class="fw-stat-label"><i class="fw-stat-dot"></i>{{ s.label }}</span>
-              <span class="fw-stat-value">{{ s.value }}<em>{{ s.unit }}</em></span>
-              <span class="fw-stat-extra">{{ s.extra }}</span>
-            </div>
-          </div>
-        </a-card>
-
-        <a-card class="general-card pro-page-card fw-search-card">
-          <a-form class="pro-search-form" :model="form" layout="horizontal" :label-col-props="{ flex: '6em' }" :wrapper-col-props="{ flex: 1 }" label-align="left">
-            <a-row :gutter="16">
-              <a-col :xs="24" :sm="12" :md="6">
-                <a-form-item field="type" label="预报类型">
-                  <a-select v-model="form.type" :options="typeOptions" placeholder="全部" allow-clear />
-                </a-form-item>
-              </a-col>
-              <a-col :xs="24" :sm="12" :md="6">
-                <a-form-item field="name" label="预报对象">
-                  <a-select v-model="form.name" :options="nameOptions" placeholder="全部" allow-clear allow-search />
-                </a-form-item>
-              </a-col>
-              <a-col :xs="24" :sm="12" :md="6">
-                <a-form-item field="date" label="起报日期">
-                  <a-date-picker v-model="form.date" value-format="YYYY-MM-DD" style="width: 100%" placeholder="请选择日期" />
-                </a-form-item>
-              </a-col>
-              <a-col :xs="24" :sm="12" :md="6">
-                <a-form-item field="status" label="状态">
-                  <a-select v-model="form.status" :options="statusOptions" placeholder="全部" allow-clear />
-                </a-form-item>
-              </a-col>
-            </a-row>
-          </a-form>
-          <div class="fw-search-actions">
-            <div class="fw-search-buttons">
+          <a-row class="pro-search-panel pro-search-panel--single">
+            <a-col :flex="isNarrow ? '100%' : 1">
+              <a-form class="pro-search-form is-collapsed" :model="form" :layout="isNarrow ? 'vertical' : 'horizontal'" :label-col-props="isNarrow ? undefined : { flex: '6em' }" :wrapper-col-props="isNarrow ? undefined : { flex: 1 }" label-align="left">
+                <a-row :gutter="16">
+                  <a-col :xs="24" :sm="12" :md="8">
+                    <a-form-item field="driver" label="预报方式">
+                      <a-select v-model="form.driver" :options="driverOptions" placeholder="全部" allow-clear />
+                    </a-form-item>
+                  </a-col>
+                  <a-col :xs="24" :sm="12" :md="8">
+                    <a-form-item field="keyword" label="预报任务">
+                      <a-input v-model="form.keyword" placeholder="任务名称或编号" allow-clear @press-enter="search" />
+                    </a-form-item>
+                  </a-col>
+                  <a-col :xs="24" :sm="12" :md="8">
+                    <a-form-item field="range" label="起报日期">
+                      <a-range-picker v-model="form.range" style="width: 100%" />
+                    </a-form-item>
+                  </a-col>
+                </a-row>
+              </a-form>
+            </a-col>
+            <a-col :flex="isNarrow ? '100%' : 'none'" class="pro-search-actions is-collapsed" :class="{ 'is-mobile': isNarrow }">
               <a-button type="primary" @click="search"><template #icon><icon-search /></template>查询</a-button>
               <a-button @click="reset">重置</a-button>
-            </div>
-          </div>
+            </a-col>
+          </a-row>
         </a-card>
 
         <a-card class="general-card pro-page-card">
-          <div class="fw-card-head">
-            <h3 class="fw-card-title">预报成果<span class="fw-count">{{ filtered.length }} 条</span></h3>
-            <div class="fw-card-extra">
-              <a-button @click="refresh"><template #icon><icon-refresh /></template>刷新</a-button>
+          <div class="pro-toolbar">
+            <h2 class="pro-menu-title">预报数据</h2>
+            <div class="pro-toolbar-right">
+              <a-button @click="goPlainTasks">平原预报任务</a-button>
+              <a-button :disabled="!filtered.length" @click="exportSummary"><template #icon><icon-download /></template>导出汇总</a-button>
+              <a-tooltip content="刷新">
+                <a-button class="pro-toolbar-icon-btn" @click="refresh"><template #icon><icon-refresh /></template></a-button>
+              </a-tooltip>
             </div>
           </div>
           <a-table
+            v-model:expanded-keys="expandedRowKeys"
             :columns="columns"
-            :data="filtered"
-            :pagination="{ pageSize: 8 }"
+            :data="pagedRows"
+            :pagination="false"
             :bordered="false"
-            :scroll="{ x: tableScrollX }"
-            row-key="id"
+            :scroll="{ x: 1200 }"
+            :expandable="{ width: 40 }"
+            row-key="key"
+            @row-click="onRowClick"
           >
             <template #name="{ record }">
-              <div class="fw-cell-main">{{ record.name }}</div>
-              <div class="fw-cell-sub">{{ record.scope }}</div>
+              <a class="fwf-station-name" @click="goResult(record)">{{ record.name }}</a>
             </template>
-            <template #type="{ record }">
-              <a-tag :color="record.type === '水库' ? 'cyan' : 'arcoblue'" size="small">{{ record.type }}</a-tag>
+            <template #range="{ record }">
+              <div class="fw-cell-main">{{ record.startTime }} 至 {{ record.endTime }}</div>
+              <div class="fw-cell-sub">预见期 {{ futureHours }} h · 起报前 {{ pastHours }} h 实测</div>
             </template>
-            <template #hours="{ record }">{{ record.hours }} h</template>
-            <template #peak="{ record }">
-              <span class="fw-kv-value is-primary">{{ record.peak.toFixed(2) }}</span>
-              <span class="fw-text-muted"> m</span>
+            <template #driver="{ record }">
+              <a-tag :color="driverMap[record.driver].color" size="small">{{ driverMap[record.driver].label }}</a-tag>
             </template>
-            <template #peakTime="{ record }">{{ peakTimeOf(record) }}</template>
-            <template #current="{ record }">{{ record.current.toFixed(2) }} m</template>
-            <template #exceed="{ record }">
-              <a-tag v-if="exceedOf(record) > 0" color="red" size="small">{{ record.type === '水库' ? '超汛限' : '超警' }} {{ exceedOf(record).toFixed(2) }} m</a-tag>
-              <a-tag v-else color="green" size="small">正常</a-tag>
-            </template>
-            <template #accuracy="{ record }">{{ record.accuracy.toFixed(1) }}%</template>
-            <template #status="{ record }">
-              <a-tag :color="statusMap[record.status].color" size="small">{{ statusMap[record.status].label }}</a-tag>
-            </template>
+            <template #pusher="{ record }">{{ pusherOf(record) }}</template>
             <template #operations="{ record }">
-              <a-button type="text" size="small" @click="openDetail(record)">查看</a-button>
+              <a-space :size="0">
+                <a-button type="text" size="small" @click="exportProcess(record)">导出过程</a-button>
+                <a-button type="text" size="small" status="danger" @click="unlink(record)">解除关联</a-button>
+              </a-space>
+            </template>
+            <template #expand-row="{ record }">
+              <div class="fwf-expand" @click.stop>
+                <div class="fw-batch-head"><span class="fw-batch-title">重要水位站预报极值</span><span class="fw-batch-sub">点击站点查看水位过程</span></div>
+                <a-table row-key="key" size="small" :columns="stationColumns" :data="stationRows(record)" :pagination="false" :bordered="false" :scroll="{ x: 840 }">
+                  <template #name="{ record: row }"><a class="fwf-station-name" @click="openStation(record, row)">{{ row.name }}站</a></template>
+                  <template #min="{ record: row }">{{ row.min.toFixed(2) }}</template>
+                  <template #max="{ record: row }"><span class="fw-kv-value is-primary">{{ row.max.toFixed(2) }}</span></template>
+                  <template #state="{ record: row }"><a-tag :color="stateText[row.state].color" size="small">{{ stateText[row.state].label }}</a-tag></template>
+                </a-table>
+              </div>
             </template>
           </a-table>
+
+          <div class="fw-list-footer">
+            <span class="fw-list-total">{{ rangeText }}</span>
+            <a-pagination
+              v-model:current="page"
+              :total="filtered.length"
+              :page-size="pageSize"
+              show-page-size
+              :page-size-options="[10, 20, 50]"
+              @page-size-change="onPageSizeChange"
+            />
+          </div>
         </a-card>
 
-        <a-drawer v-model:visible="drawerVisible" :width="drawerWidth" title="预报成果详情" :footer="false" unmount-on-close>
-          <div v-if="selected" class="fw-detail">
+        <a-drawer v-model:visible="drawerVisible" :width="drawerWidth" :footer="false" unmount-on-close>
+          <template #title>{{ selectedStation ? selectedStation.name + '站 水位过程' : '水位过程' }}</template>
+          <div v-if="selectedTask && selectedStation" class="fw-detail">
             <section class="fw-detail-section">
-              <h4 class="fw-detail-title">预报信息</h4>
               <div class="fw-kv-grid">
-                <div class="fw-kv"><span class="fw-kv-label">预报批次</span><span class="fw-kv-value">{{ selected.batch }}</span></div>
-                <div class="fw-kv"><span class="fw-kv-label">预报对象</span><span class="fw-kv-value">{{ selected.name }}</span></div>
-                <div class="fw-kv"><span class="fw-kv-label">预报类型</span><span class="fw-kv-value">{{ selected.type }}</span></div>
-                <div class="fw-kv"><span class="fw-kv-label">起报时间</span><span class="fw-kv-value">{{ selected.startTime }}</span></div>
-                <div class="fw-kv"><span class="fw-kv-label">预见期</span><span class="fw-kv-value">{{ selected.hours }} 小时</span></div>
-                <div class="fw-kv"><span class="fw-kv-label">预报发布</span><span class="fw-kv-value">{{ selected.publisher }}</span></div>
-                <div class="fw-kv"><span class="fw-kv-label">精度评定</span><span class="fw-kv-value">{{ selected.accuracy.toFixed(1) }}%</span></div>
-                <div class="fw-kv"><span class="fw-kv-label">状态</span><span class="fw-kv-value">{{ statusMap[selected.status].label }}</span></div>
-                <div class="fw-kv is-wide"><span class="fw-kv-label">预报范围</span><span class="fw-kv-value">{{ selected.scope }}</span></div>
+                <div class="fw-kv"><span class="fw-kv-label">预报任务</span><span class="fw-kv-value">{{ selectedTask.name }} · {{ selectedTask.no }}</span></div>
+                <div class="fw-kv"><span class="fw-kv-label">预报方式</span><span class="fw-kv-value">{{ driverMap[selectedTask.driver].label }}</span></div>
+                <div class="fw-kv"><span class="fw-kv-label">起报时间</span><span class="fw-kv-value">{{ selectedTask.issueTime }}</span></div>
+                <div class="fw-kv"><span class="fw-kv-label">预报时段</span><span class="fw-kv-value">{{ selectedTask.startTime }} 至 {{ selectedTask.endTime }}</span></div>
+                <div class="fw-kv"><span class="fw-kv-label">最低预报水位</span><span class="fw-kv-value">{{ selectedExtreme.min.toFixed(2) }} m · {{ selectedExtreme.minTime }}</span></div>
+                <div class="fw-kv"><span class="fw-kv-label">最高预报水位</span><span class="fw-kv-value is-primary">{{ selectedExtreme.max.toFixed(2) }} m · {{ selectedExtreme.maxTime }}</span></div>
+                <div class="fw-kv"><span class="fw-kv-label">警戒 / 保证</span><span class="fw-kv-value">{{ selectedStation.warn.toFixed(2) }} m / {{ selectedStation.ensure.toFixed(2) }} m</span></div>
+                <div class="fw-kv"><span class="fw-kv-label">状态</span><span class="fw-kv-value"><a-tag :color="stateText[selectedExtreme.state].color" size="small">{{ stateText[selectedExtreme.state].label }}</a-tag></span></div>
               </div>
             </section>
 
             <section class="fw-detail-section">
-              <h4 class="fw-detail-title">预报与实测过程</h4>
-              <div class="fw-chart-box">
-                <svg viewBox="0 0 640 180" role="img" aria-label="预报与实测水位过程">
-                  <line v-for="n in 4" :key="n" x1="8" :x2="632" :y1="18 + (n - 1) * 50" :y2="18 + (n - 1) * 50" stroke="var(--color-border-2)" stroke-dasharray="3 4" stroke-width="1" />
-                  <polyline :points="chartPoints.forecast" fill="none" stroke="rgb(37, 99, 235)" stroke-width="2" stroke-linejoin="round" />
-                  <polyline v-if="chartPoints.observed" :points="chartPoints.observed" fill="none" stroke="#f59e0b" stroke-width="2" stroke-dasharray="6 4" stroke-linejoin="round" />
-                </svg>
-              </div>
+              <h4 class="fw-detail-title">水位过程</h4>
+              <field-forecast-chart :record="selectedTask" :station-key="selectedStation.key" />
               <div class="fw-chart-legend">
                 <span><i class="is-solid"></i>预报水位</span>
                 <span><i class="is-dashed"></i>实测水位</span>
-                <span>纵轴范围：{{ chartPoints.range }}</span>
+                <span><i class="is-warn"></i>警戒</span>
+                <span><i class="is-ensure"></i>保证</span>
+                <span>阈值来源：{{ selectedStation.thresholdSource }}</span>
               </div>
             </section>
 
             <section class="fw-detail-section">
               <h4 class="fw-detail-title">过程数据</h4>
-              <a-table
-                :columns="[{ title: '时间', dataIndex: 'time', width: 150 }, { title: '预报水位（m）', dataIndex: 'forecast', width: 120 }, { title: '实测水位（m）', dataIndex: 'observed', width: 120, slotName: 'observed' }, { title: '预报流量（m³/s）', dataIndex: 'flow', width: 130 }, { title: '偏差（m）', dataIndex: 'diff', width: 100, slotName: 'diff' }]"
-                :data="processRows"
-                :pagination="false"
-                :bordered="false"
-                :scroll="{ x: 620 }"
-                row-key="time"
-              >
-                <template #observed="{ record }">{{ record.observed === null ? '—' : record.observed.toFixed(2) }}</template>
-                <template #diff="{ record }">
-                  <span v-if="record.diff === null">—</span>
-                  <span v-else :class="Math.abs(record.diff) > 0.1 ? 'fw-kv-value is-warning' : 'fw-kv-value is-success'">{{ record.diff > 0 ? '+' : '' }}{{ record.diff.toFixed(2) }}</span>
-                </template>
+              <a-table :columns="processColumns" :data="processRows" :pagination="{ pageSize: 12 }" :bordered="false" size="small" row-key="time">
+                <template #segment="{ record }"><a-tag :color="record.forecast ? 'arcoblue' : 'orange'" size="small">{{ record.forecast ? '预报' : '实测' }}</a-tag></template>
               </a-table>
-            </section>
-
-            <section class="fw-detail-section">
-              <h4 class="fw-detail-title">统计摘要</h4>
-              <div class="fw-kv-grid">
-                <div v-for="(item, index) in detailStats(selected)" :key="index" class="fw-kv">
-                  <span class="fw-kv-label">{{ item.label }}</span>
-                  <span class="fw-kv-value">{{ item.value }} {{ item.unit }}</span>
-                </div>
-              </div>
             </section>
           </div>
         </a-drawer>

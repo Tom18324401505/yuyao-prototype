@@ -34,6 +34,7 @@
           taskKey: 'RT1',
           id: 'RB20261108001-01',
           schemeVersion: '联合方案 v2.3',
+          submitter: '王立群',
           submitTime: '2026-11-08 09:12',
           calcStatus: 'success',
         },
@@ -41,6 +42,7 @@
           taskKey: 'RT1',
           id: 'RB20261108001-02',
           schemeVersion: '联合方案 v2.3',
+          submitter: '王立群',
           submitTime: '2026-11-08 09:40',
           calcStatus: 'running',
         },
@@ -48,6 +50,7 @@
           taskKey: 'RT1',
           id: 'RB20261108001-03',
           schemeVersion: '联合方案 v2.3',
+          submitter: '李晓东',
           submitTime: '2026-11-08 10:05',
           calcStatus: 'failed',
         },
@@ -67,6 +70,7 @@
           taskKey: 'RT2',
           id: 'RB20261107002-01',
           schemeVersion: '联合方案 v2.2',
+          submitter: '王立群',
           submitTime: '2026-11-07 20:18',
           calcStatus: 'success',
         },
@@ -86,6 +90,7 @@
           taskKey: 'RT3',
           id: 'RB20261108003-01',
           schemeVersion: '联合方案 v2.3',
+          submitter: '系统自动',
           submitTime: '2026-11-08 14:06',
           calcStatus: 'running',
         },
@@ -105,6 +110,7 @@
           taskKey: 'RT4',
           id: 'RB20261106004-01',
           schemeVersion: '联合方案 v2.2',
+          submitter: '李晓东',
           submitTime: '2026-11-06 09:36',
           calcStatus: 'failed',
         },
@@ -124,6 +130,7 @@
           taskKey: 'RT5',
           id: 'RB20261105005-01',
           schemeVersion: '联合方案 v2.1',
+          submitter: '王立群',
           submitTime: '2026-11-05 16:22',
           calcStatus: 'success',
         },
@@ -131,6 +138,7 @@
           taskKey: 'RT5',
           id: 'RB20261105005-02',
           schemeVersion: '联合方案 v2.2',
+          submitter: '王立群',
           submitTime: '2026-11-05 17:10',
           calcStatus: 'success',
         },
@@ -170,6 +178,7 @@
     data() {
       return {
         driverMap,
+        sourceTasks: {},
         batchStatusMap,
         eventOptions: [],
         stageOptions: [
@@ -205,17 +214,17 @@
         columns: [
           { title: '预报任务', dataIndex: 'name', minWidth: 260, slotName: 'taskName' },
           { title: '发起方式', dataIndex: 'driver', width: 100, slotName: 'driver' },
-          { title: '开始时间', dataIndex: 'startTime', width: 170 },
-          { title: '状态', dataIndex: 'status', width: 180, slotName: 'status' },
-          { title: '调度记录', dataIndex: 'batchCount', width: 100, slotName: 'batchCount' },
+          { title: '计算时段', dataIndex: 'startTime', width: 190, slotName: 'calculationRange' },
+          { title: '状态', dataIndex: 'status', width: 140, slotName: 'status' },
+          { title: '计算阶段', dataIndex: 'stage', width: 160, slotName: 'calcStage' },
           { title: '操作', dataIndex: 'operations', width: 240, fixed: 'right', slotName: 'taskOps' },
         ],
         batchColumns: [
-          { title: '调度号', dataIndex: 'id', width: 200 },
-          { title: '参数来源', dataIndex: 'schemeVersion', width: 150 },
+          { title: '调度号', dataIndex: 'id', width: 180 },
+          { title: '提交人', dataIndex: 'submitter', width: 100 },
           { title: '提交时间', dataIndex: 'submitTime', width: 170 },
-          { title: '计算状态', dataIndex: 'calcStatus', width: 130, slotName: 'calcStatus' },
-          { title: '操作', dataIndex: 'operations', width: 320, fixed: 'right', slotName: 'batchOps' },
+          { title: '计算状态', dataIndex: 'calcStatus', width: 110, slotName: 'calcStatus' },
+          { title: '操作', dataIndex: 'operations', width: 240, fixed: 'right', slotName: 'batchOps' },
         ],
       }
     },
@@ -248,10 +257,68 @@
       this.fetchData(1, this.pagination.pageSize)
     },
     methods: {
+      calculationEnd(task) {
+        const source = this.sourceTasks[task.key]
+        const bounds = String(source && source.timeRange || task.timeRange || '').match(/\d{4}-\d{2}-\d{2} \d{2}:\d{2}/g) || []
+        return bounds[1] || ''
+      },
+      inputSource(task) {
+        const source = this.sourceTasks[task.key]
+        if (!source) return '未提供'
+        if (source.demoCheck) return source.driver
+        const latest = source.dispatches.slice(-1)[0]
+        const snapshot = latest && latest.fullSnapshot || source.draft
+        if (!snapshot) return '历史资料'
+        if (snapshot.inputMode === 'DIRECT_INFLOW') return '直接入流'
+        return ({forecast:'天气预报',manual:'人工填报',design:'设计暴雨',historical:'历史暴雨'})[snapshot.rainfall && snapshot.rainfall.source] || '降雨驱动'
+      },
+      defaultSubmitter() {
+        return (window.Auth && Auth.getUserInfo && Auth.getUserInfo().name) || '王立群'
+      },
+      // 计算阶段：有分段调度时把各阶段名称一并展示，否则显示任务级阶段。
+      calcStages(task) {
+        const pickSegments = (list) => (list || []).find((item) => Array.isArray(item.segments) && item.segments.length)
+        const segmented = pickSegments(task.batches) || pickSegments(task.dispatches) || pickSegments(this.sourceTasks[task.key] && this.sourceTasks[task.key].dispatches)
+        if (segmented) {
+          return segmented.segments.map((item) => item.label).filter(Boolean).join('、') || '—'
+        }
+        const source = this.sourceTasks[task.key]
+        const latest = source && source.dispatches && source.dispatches.slice(-1)[0]
+        const snapshot = latest && latest.fullSnapshot || source && source.draft
+        if (snapshot && snapshot.stage && window.ReservoirTaskStore) {
+          const parts = ReservoirTaskStore.periods(snapshot.stage)
+          if (parts.length > 1) return parts.map((item) => item.label).join('、')
+        }
+        return task.stage || '—'
+      },
       loadCreatedTasks() {
         try {
-          const saved = ReservoirTaskStore.read().map(task => ({ ...task, driver:'manual', stage:({ '洪水前期':'前期预泄','洪水期':'来洪','洪水后期':'退水' })[task.stage] || task.stage, batches:task.dispatches.map(dispatch=>({taskKey:task.key,id:dispatch.id,schemeVersion:dispatch.schemeVersion,submitTime:dispatch.submitTime,calcStatus:dispatch.status})) }))
-          this.taskList = saved.concat(SEED_TASKS.filter(seed=>!saved.some(task=>task.key===seed.key)).map(task=>({...task,batches:task.batches.map(batch=>({...batch}))})))
+          this.sourceTasks = ForecastContext.waterTasks()
+          const submitter = this.defaultSubmitter()
+          const saved = ReservoirTaskStore.read().map(task => ({
+            ...task,
+            driver: 'manual',
+            stage: ({ '洪水前期': '前期预泄', '洪水期': '来洪', '洪水后期': '退水' })[task.stage] || task.stage,
+            batches: task.dispatches.map((dispatch) => ({
+              taskKey: task.key,
+              id: dispatch.id,
+              schemeVersion: dispatch.schemeVersion,
+              submitter: dispatch.submitter || submitter,
+              submitTime: dispatch.submitTime,
+              calcStatus: dispatch.status,
+            })),
+          }))
+          const stages = { '洪水前期': '前期预泄', '洪水期': '来洪', '洪水后期': '退水' }
+          const demo = ReservoirDispatchCheck.tasks.map(task => ({
+            ...task, stage: stages[task.stage], event: '预报校核', driver: 'manual',
+            batches: task.dispatches.map(dispatch => ({
+              ...dispatch,
+              taskKey: task.key,
+              calcStatus: dispatch.status,
+              submitter: dispatch.submitter || submitter,
+            })),
+          }))
+          this.taskList = saved.concat(demo, SEED_TASKS.filter(seed=>!saved.some(task=>task.key===seed.key)).map(task=>({...task,batches:task.batches.map(batch=>({...batch}))})))
           this.eventOptions = []
           const selected = new URLSearchParams(location.search).get('task')
           if (selected && saved.some(task=>task.key===selected)) this.expandedRowKeys=[selected]
@@ -268,6 +335,10 @@
         } catch (error) { ArcoVue.Message.error(error.message) }
       },
       taskProgress(task) { return ForecastContext.taskProgress(task) },
+      // 状态按下属调度汇总：已完成数/总数；已成功调度的成果保留，不因未完成项被覆盖。
+      statusLabel(task) {
+        return this.taskProgress(task).label
+      },
       filterRows() {
         const f = this.form
         return this.taskList.filter((r) => {
@@ -466,24 +537,6 @@
     },
     template: `
       <div class="ft-page">
-        <a-card class="general-card pro-page-card ft-top-card">
-          <div class="ft-toolbar">
-            <a-space>
-              <a-button type="primary" @click="goCreate">
-                <template #icon><icon-plus /></template>发起水库预报
-              </a-button>
-              <a-button @click="openAutoModal">
-                <template #icon><icon-settings /></template>自动预报设置
-              </a-button>
-            </a-space>
-            <div class="ft-auto">
-              <span class="ft-auto-label">自动预报</span>
-              <a-tag :color="autoForecast ? 'green' : 'gray'" size="small">{{ autoForecast ? '已开启' : '已关闭' }}</a-tag>
-              <span class="ft-auto-hint">宁波气象 · {{ autoIntervalHours }} 小时重算</span>
-            </div>
-          </div>
-        </a-card>
-
         <a-card class="general-card pro-page-card ft-search-card">
           <a-form
             class="pro-search-form"
@@ -494,19 +547,26 @@
             label-align="left"
           >
             <a-row :gutter="16">
-              <a-col :xs="24" :sm="12" :md="8">
+              <a-col :xs="24" :sm="12" :md="6">
                 <a-form-item field="stage" label="阶段">
                   <a-select v-model="form.stage" :options="stageOptions" placeholder="全部" allow-clear />
                 </a-form-item>
               </a-col>
-              <a-col :xs="24" :sm="12" :md="8">
+              <a-col :xs="24" :sm="12" :md="6">
                 <a-form-item field="status" label="任务状态">
                   <a-select v-model="form.status" :options="statusOptions" placeholder="全部" allow-clear />
                 </a-form-item>
               </a-col>
-              <a-col :xs="24" :sm="12" :md="8">
+              <a-col :xs="24" :sm="12" :md="6">
                 <a-form-item field="range" label="开始时间">
                   <a-range-picker v-model="form.range" style="width: 100%" />
+                </a-form-item>
+              </a-col>
+              <a-col :xs="24" :sm="12" :md="6">
+                <a-form-item field="keyword" label="任务名称">
+                  <a-input v-model="form.keyword" placeholder="搜索任务名称或编号" aria-label="搜索任务名称或编号" allow-clear @press-enter="onSearch" @clear="onSearch">
+                    <template #prefix><icon-search /></template>
+                  </a-input>
                 </a-form-item>
               </a-col>
             </a-row>
@@ -523,9 +583,21 @@
 
         <a-card class="general-card pro-page-card ft-table-card">
           <div class="pro-toolbar">
-            <h2 class="pro-menu-title">水库预报任务</h2>
+            <div class="pro-toolbar-main">
+              <h2 class="pro-menu-title">水库预报任务</h2>
+              <div class="ft-auto">
+                <span class="ft-auto-label">平原自动预报</span>
+                <a-tag :color="autoForecast ? 'green' : 'gray'" size="small">{{ autoForecast ? '已开启' : '已关闭' }}</a-tag>
+                <span class="ft-auto-hint">宁波气象 · {{ autoIntervalHours }} 小时重算</span>
+              </div>
+            </div>
             <div class="pro-toolbar-right">
-              <a-input v-model="form.keyword" class="ft-keyword" placeholder="搜索任务名称或编号" aria-label="搜索任务名称或编号" allow-clear @press-enter="onSearch" @clear="onSearch"><template #prefix><icon-search /></template></a-input>
+              <a-button type="primary" @click="goCreate">
+                <template #icon><icon-plus /></template>发起水库预报
+              </a-button>
+              <a-button @click="openAutoModal">
+                <template #icon><icon-settings /></template>平原自动预报设置
+              </a-button>
               <a-tooltip content="刷新">
                 <a-button class="pro-toolbar-icon-btn" @click="onRefreshTable">
                   <template #icon><icon-refresh /></template>
@@ -548,7 +620,7 @@
           >
             <template #taskName="{ record }">
               <button class="ft-task-name" @click.stop="goDetail(record)">{{ record.name }}</button>
-              <div class="ft-task-code">{{ record.no }}</div>
+              <div class="ft-task-context"><span>{{ inputSource(record) }}</span></div>
             </template>
             <template #taskType>
               <a-tag color="cyan" size="small">水库</a-tag>
@@ -556,10 +628,14 @@
             <template #driver="{ record }">
               <a-tag :color="driverMap[record.driver].color" size="small">{{ driverMap[record.driver].label }}</a-tag>
             </template>
-            <template #status="{ record }">
-              <a-tag :color="taskProgress(record).color" size="small">{{ taskProgress(record).label }}</a-tag>
+            <template #calculationRange="{ record }">
+              <div>{{ record.startTime }}</div>
+              <div v-if="calculationEnd(record)" class="ft-task-code">至 {{ calculationEnd(record) }}</div>
             </template>
-            <template #batchCount="{ record }">{{ record.batches.length }} 个</template>
+            <template #status="{ record }">
+              <a-tag :color="taskProgress(record).color" size="small">{{ statusLabel(record) }}</a-tag>
+            </template>
+            <template #calcStage="{ record }">{{ calcStages(record) }}</template>
             <template #taskOps="{ record: task }">
               <a-space class="pro-table-ops" :size="4">
                 <a-button type="text" size="small" @click.stop="editCreatedTask(task)">{{task.batches.length ? '配置新调度' : '继续编辑'}}</a-button>
@@ -579,7 +655,7 @@
                   :data="task.batches"
                   :pagination="false"
                   :bordered="false"
-                  :scroll="{ x: 980 }"
+                  :scroll="{ x: 800 }"
                   row-key="id"
                 >
                   <template #calcStatus="{ record }">
@@ -595,7 +671,7 @@
                         type="text"
                         size="small"
                         @click.stop="goResults(batch)"
-                      >计算与成果</a-button>
+                      >计算成果</a-button>
                       <a-button
                         v-if="batch.calcStatus === 'success'"
                         type="text"

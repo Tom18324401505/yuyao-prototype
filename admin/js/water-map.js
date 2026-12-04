@@ -49,7 +49,7 @@
   const LAYER_META = [
     { key: 'township', label: '乡镇／街道', group: 'division' },
     { key: 'riverZone', label: '河区', group: 'division' },
-    { key: 'spatialZone', label: '分区／圩区', group: 'division' },
+    { key: 'spatialZone', label: '分区', group: 'division' },
     { key: 'waterSystem', label: '水系', group: 'division' },
     { key: 'reservoir', label: '水库', group: 'engineering' },
     { key: 'sluice', label: '水闸', group: 'engineering' },

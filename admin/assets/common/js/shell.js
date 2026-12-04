@@ -959,7 +959,7 @@
           :icon="breadcrumbIcon"
         />
         <component :is="pageComponent" v-if="pageComponent" />
-        <footer v-if="showFooter" class="pro-footer">© VibePM 产品协作与设计资产分享平台</footer>
+        <footer v-if="showFooter" class="pro-footer">© 浙江中泓智水科技有限公司</footer>
       </div>
     `,
   }

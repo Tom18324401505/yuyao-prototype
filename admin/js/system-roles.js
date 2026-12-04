@@ -15,7 +15,7 @@
     title: '角色分组与角色',
     listTitle: '角色组',
     countUnit: '个',
-    searchPh: '搜索角色组名称 / 编码',
+    searchPh: '搜索角色组名称',
     filterAll: '全部状态',
     statusEnabled: '启用',
     statusDisabled: '停用',
@@ -59,9 +59,14 @@
     colMenuCount: '菜单授权数',
     colOps: '操作',
     opEdit: '编辑',
+    opDelete: '删除',
     opAuth: '菜单授权',
     opMembers: '成员管理',
     emptyRoles: '该角色组暂无角色',
+    deleteRoleTitle: '删除角色',
+    deleteRoleOk: '角色已删除',
+    deleteGroupTitle: '删除角色组',
+    deleteGroupOk: '角色组已删除',
     // 菜单授权弹窗
     authTip: '仅授权本应用菜单。勾选页面只授予页面访问，勾选功能会自动带上所属页面；取消目录或页面会联动取消其下功能。',
     authSaved: '已保存菜单授权',
@@ -76,16 +81,6 @@
     scopePickBasin: '选择流域',
     scopePickEngineering: '选择工程',
     scopeRequired: '请选择业务数据范围',
-    // 有效权限
-    sectionPreview: '有效权限预览',
-    ruleOne: '仅合并有效组内启用角色的菜单权限。',
-    ruleTwo: '全部角色组无效时用户在本应用无菜单功能权限，能否登录由门户应用授权决定。',
-    ruleThree: '一个组到期仅失效本组权限。',
-    colMenuName: '菜单名称',
-    colMenuCode: '菜单编码',
-    colModule: '统计模块',
-    colSource: '来源角色（合并）',
-    previewEmpty: '当前无生效菜单权限，用户在本应用无菜单功能权限',
     // 变更记录
     sectionRecords: '变更记录',
     colTime: '时间',
@@ -135,6 +130,20 @@
 
   function emptyGroupEditor() {
     return { id: '', name: '', code: '', validity: 'permanent', start: '', end: '', remark: '' }
+  }
+
+  function nextGroupCode(groups) {
+    const used = {}
+    ;(groups || []).forEach((group) => {
+      used[String(group.code || '').trim().toUpperCase()] = true
+    })
+    let index = (groups || []).length + 1
+    let code = 'GRP-' + String(index).padStart(2, '0')
+    while (used[code]) {
+      index += 1
+      code = 'GRP-' + String(index).padStart(2, '0')
+    }
+    return code
   }
 
   function emptyRoleEditor() {
@@ -200,6 +209,10 @@
         // 变更记录按角色组在页内维护：groupId → records
         recordsMap: {},
         selectedId: '',
+        detailTab: 'roles',
+        rolePage: 1,
+        recordPage: 1,
+        pageSize: 10,
         // 菜单授权弹窗：目录默认展开，已勾选功能的页面一并展开
         expandedKeys: [],
         authVisible: false,
@@ -256,6 +269,14 @@
       records() {
         return this.recordsMap[this.selectedId] || []
       },
+      pagedRoles() {
+        const start = (this.rolePage - 1) * this.pageSize
+        return this.roles.slice(start, start + this.pageSize)
+      },
+      pagedRecords() {
+        const start = (this.recordPage - 1) * this.pageSize
+        return this.records.slice(start, start + this.pageSize)
+      },
       // 菜单授权弹窗的当前角色
       authRole() {
         return this.roles.find((r) => r.id === this.authRoleId) || null
@@ -309,39 +330,6 @@
           .filter((userId) => memberIds.indexOf(userId) === -1)
           .map((userId) => this.memberRow(userId, false))
       },
-      // 有效权限：合并全部有效组内启用角色的菜单
-      previewMenus() {
-        const map = {}
-        this.groups.forEach((g) => {
-          if (!this.isGroupEffective(g)) return
-          g.roles
-            .filter((r) => r.enabled)
-            .forEach((r) => {
-              r.menuKeys.forEach((key) => {
-                const menu = this.menuById[key]
-                if (!menu) return
-                if (!map[key]) {
-                  map[key] = {
-                    key,
-                    code: menu.code,
-                    name: menu.name,
-                    moduleCode: menu.moduleCode || '',
-                    sources: [],
-                  }
-                }
-                map[key].sources.push(g.name + ' / ' + r.name)
-              })
-            })
-        })
-        return Object.keys(map).map((key) => map[key])
-      },
-      previewRows() {
-        return this.previewMenus.map((item) => ({
-          ...item,
-          moduleText: this.moduleName(item.moduleCode) || '—',
-          sourceText: item.sources.join('、'),
-        }))
-      },
       validityRangeText() {
         const g = this.selectedGroup
         if (!g) return '-'
@@ -355,15 +343,7 @@
           { title: t.colStatus, slotName: 'status', width: 90 },
           { title: t.colUserCount, slotName: 'userCount', width: 80 },
           { title: t.colMenuCount, slotName: 'menuCount', width: 110 },
-          { title: t.colOps, slotName: 'op', width: 240 },
-        ]
-      },
-      previewColumns() {
-        return [
-          { title: t.colMenuName, dataIndex: 'name', width: 130 },
-          { title: t.colMenuCode, dataIndex: 'code', width: 170, ellipsis: true, tooltip: true },
-          { title: t.colModule, dataIndex: 'moduleText', width: 150 },
-          { title: t.colSource, dataIndex: 'sourceText' },
+          { title: t.colOps, slotName: 'op', width: 300 },
         ]
       },
       recordColumns() {
@@ -383,7 +363,6 @@
       groupRules() {
         return {
           name: [{ required: true, message: t.nameRequired }],
-          code: [{ required: true, message: t.codeRequired }],
           validity: [{ required: true, message: t.validityRequired }],
         }
       },
@@ -445,10 +424,6 @@
         return Object.keys(userMembers).filter((userId) => ((userMembers[userId] || {}).roleIds || []).indexOf(roleId) > -1)
           .length
       },
-      moduleName(code) {
-        const module = Store.findModule(this.mgmt.modules, code)
-        return module ? module.name : ''
-      },
       scopeTextOf(scope) {
         const data = scope || { type: 'all', keys: [] }
         if (data.type !== 'basin' && data.type !== 'engineering') return t.scopeAll
@@ -466,6 +441,9 @@
       onSelectGroup(group) {
         if (this.selectedId === group.id) return
         this.selectedId = group.id
+        this.detailTab = 'roles'
+        this.rolePage = 1
+        this.recordPage = 1
       },
       isGroupEffective(group) {
         if (!group.enabled) return false
@@ -542,7 +520,7 @@
               this.groups.unshift({
                 id,
                 name: String(ed.name || '').trim(),
-                code: String(ed.code || '').trim(),
+                code: nextGroupCode(this.groups),
                 validity: ed.validity,
                 start: ed.validity === 'range' ? ed.start : '',
                 end: ed.validity === 'range' ? ed.end : '',
@@ -562,7 +540,6 @@
             const group = this.selectedGroup
             if (!group) return
             group.name = String(ed.name || '').trim()
-            group.code = String(ed.code || '').trim()
             group.validity = ed.validity
             group.start = ed.validity === 'range' ? ed.start : ''
             group.end = ed.validity === 'range' ? ed.end : ''
@@ -601,6 +578,35 @@
             this.pushRecord(group.id, next ? '启用角色组' : '停用角色组', t.resultOk)
             this.persist()
             ArcoVue.Message.success(next ? t.enableOk : t.disableOk)
+          },
+        })
+      },
+      deleteGroup() {
+        const group = this.selectedGroup
+        if (!group) return
+        openConfirm({
+          title: t.deleteGroupTitle,
+          content: '确认删除角色组「' + group.name + '」？组内角色一并删除。',
+          okText: t.opDelete,
+          cancelText: t.cancel,
+          okButtonProps: { status: 'danger' },
+          onOk: () => {
+            const roleIds = (group.roles || []).map((role) => role.id)
+            const members = this.mgmt.userMembers || {}
+            Object.keys(members).forEach((userId) => {
+              const ids = (members[userId] && members[userId].roleIds) || []
+              members[userId].roleIds = ids.filter((id) => roleIds.indexOf(id) === -1)
+            })
+            const index = this.groups.findIndex((item) => item.id === group.id)
+            if (index > -1) this.groups.splice(index, 1)
+            delete this.recordsMap[group.id]
+            const next = this.groups[index] || this.groups[index - 1] || null
+            this.selectedId = next ? next.id : ''
+            this.detailTab = 'roles'
+            this.rolePage = 1
+            this.recordPage = 1
+            this.persist()
+            ArcoVue.Message.success(t.deleteGroupOk)
           },
         })
       },
@@ -645,12 +651,6 @@
         const formRef = this.$refs.roleFormRef
         const run = () => {
           const ed = this.roleEditor
-          const leaves = this.scopeLeafKeys
-          const keys = ed.scopeKeys.filter((key) => leaves.indexOf(key) > -1)
-          if (ed.scopeType !== 'all' && !keys.length) {
-            ArcoVue.Message.error(t.scopeRequired)
-            return
-          }
           // 新增角色的编码在本次操作中填写，须在本应用内唯一；编辑时编码不可改
           const code = String(ed.code || '').trim()
           if (this.roleMode === 'create') {
@@ -683,9 +683,10 @@
                 remark: ed.remark,
                 menuKeys: [],
                 funcKeys: [],
-                dataScope: { type: ed.scopeType, keys: ed.scopeType === 'all' ? [] : keys },
+                dataScope: { type: 'all', keys: [] },
               })
               this.pushRecord(this.selectedId, '新增角色（' + code + '）', t.resultOk)
+              this.rolePage = Math.max(1, Math.ceil(group.roles.length / this.pageSize))
               this.roleSaving = false
               this.roleModalVisible = false
               this.persist()
@@ -700,7 +701,6 @@
             role.name = String(ed.name || '').trim()
             role.enabled = ed.enabled
             role.remark = ed.remark
-            role.dataScope = { type: ed.scopeType, keys: ed.scopeType === 'all' ? [] : keys }
             this.pushRecord(this.selectedId, '编辑角色（' + role.code + '）', t.resultOk)
             this.roleSaving = false
             this.roleModalVisible = false
@@ -716,6 +716,31 @@
         } else {
           run()
         }
+      },
+      deleteRole(record) {
+        if (!record) return
+        openConfirm({
+          title: t.deleteRoleTitle,
+          content: '确认删除角色「' + record.name + '」？',
+          okText: t.opDelete,
+          cancelText: t.cancel,
+          okButtonProps: { status: 'danger' },
+          onOk: () => {
+            const group = this.selectedGroup
+            if (!group) return
+            group.roles = (group.roles || []).filter((role) => role.id !== record.id)
+            const members = this.mgmt.userMembers || {}
+            Object.keys(members).forEach((userId) => {
+              const roleIds = (members[userId] && members[userId].roleIds) || []
+              members[userId].roleIds = roleIds.filter((id) => id !== record.id)
+            })
+            this.pushRecord(this.selectedId, '删除角色（' + record.name + '）', t.resultOk)
+            const maxPage = Math.max(1, Math.ceil(group.roles.length / this.pageSize))
+            if (this.rolePage > maxPage) this.rolePage = maxPage
+            this.persist()
+            ArcoVue.Message.success(t.deleteRoleOk)
+          },
+        })
       },
       toggleRole(record) {
         const next = !record.enabled
@@ -811,10 +836,7 @@
             <a-card class="general-card pro-page-card" :bordered="false">
               <div class="list-md-master-header">
                 <div class="list-md-master-title-row">
-                  <div class="sr-master-heading">
-                    <span class="list-md-master-title">{{ t.listTitle }}</span>
-                    <a-tag class="sr-app-tag" size="small" color="arcoblue">{{ appName }}</a-tag>
-                  </div>
+                  <span class="list-md-master-title">{{ t.listTitle }}</span>
                   <div class="rg-master-actions">
                     <span class="list-md-master-count">{{ filteredGroups.length }} {{ t.countUnit }}</span>
                     <a-button type="primary" size="small" @click="openCreateGroup">
@@ -822,6 +844,7 @@
                     </a-button>
                   </div>
                 </div>
+                <a-tag class="sr-app-tag" size="small" color="arcoblue">{{ appName }}</a-tag>
                 <a-input-search v-model="keyword" allow-clear :placeholder="t.searchPh" />
                 <a-select v-model="statusFilter" :options="statusOptions" allow-clear />
               </div>
@@ -844,7 +867,6 @@
                       </a-tag>
                     </div>
                     <div class="list-md-item-meta">
-                      <span class="list-md-item-id">{{ item.code }}</span>
                       <span>{{ item.roles.length }} {{ t.roleCountSuffix }}</span>
                       <a-badge
                         v-if="item.enabled"
@@ -874,7 +896,6 @@
                     <div class="list-md-detail-heading">
                       <h3 class="list-md-detail-title">{{ selectedGroup.name }}</h3>
                       <div class="list-md-detail-tags">
-                        <span class="list-md-detail-id">{{ selectedGroup.code }}</span>
                         <a-badge
                           v-if="selectedGroup.enabled"
                           status="success"
@@ -895,6 +916,7 @@
                         :status="selectedGroup.enabled ? 'warning' : 'success'"
                         @click="toggleGroup"
                       >{{ selectedGroup.enabled ? t.disable : t.enable }}</a-button>
+                      <a-button status="danger" @click="deleteGroup">{{ t.opDelete }}</a-button>
                     </a-space>
                   </div>
                   <div class="list-md-metric-grid list-md-metric-grid--header">
@@ -910,160 +932,99 @@
                       <div class="list-md-metric-label">{{ t.metricRoleCount }}</div>
                       <div class="list-md-metric-value">{{ selectedGroup.roles.length }} {{ t.metricUnitRole }}</div>
                     </div>
-                    <div class="list-md-metric">
-                      <div class="list-md-metric-label">{{ t.metricMenuCount }}</div>
-                      <div class="list-md-metric-value">{{ previewMenus.length }} {{ t.metricUnitMenu }}</div>
+                    <div class="list-md-metric list-md-metric--remark">
+                      <div class="list-md-metric-label">{{ t.fieldRemark }}</div>
+                      <div class="list-md-metric-value">{{ selectedGroup.remark || '—' }}</div>
                     </div>
                   </div>
                 </div>
 
                 <div class="list-md-detail-stack">
-                  <section class="list-md-detail-section">
-                    <h4 class="list-md-detail-section-title">{{ t.sectionGroup }}</h4>
-                    <div class="list-md-field-grid">
-                      <div class="list-md-field">
-                        <div class="list-md-field-label">{{ t.fieldName }}</div>
-                        <div class="list-md-field-value">{{ selectedGroup.name }}</div>
+                  <a-tabs v-model:active-key="detailTab" class="sr-detail-tabs">
+                    <a-tab-pane key="roles" :title="t.sectionRoles">
+                      <div class="pro-toolbar sr-roles-toolbar">
+                        <div class="pro-toolbar-right">
+                          <a-button type="primary" size="small" @click="openCreateRole">
+                            <template #icon><icon-plus /></template>{{ t.addRole }}
+                          </a-button>
+                        </div>
                       </div>
-                      <div class="list-md-field">
-                        <div class="list-md-field-label">{{ t.fieldCode }}</div>
-                        <div class="list-md-field-value">{{ selectedGroup.code }}</div>
+                      <div class="list-md-table-wrap">
+                        <a-table
+                          v-if="roles.length"
+                          row-key="id"
+                          :columns="roleColumns"
+                          :data="pagedRoles"
+                          :pagination="false"
+                          :bordered="false"
+                        >
+                          <template #status="{ record }">
+                            <a-tag size="small" :color="record.enabled ? 'green' : 'gray'">
+                              {{ record.enabled ? t.statusEnabled : t.statusDisabled }}
+                            </a-tag>
+                          </template>
+                          <template #userCount="{ record }">
+                            <span>{{ userCountOf(record.id) }}</span>
+                          </template>
+                          <template #menuCount="{ record }">
+                            <span>{{ record.menuKeys.length }} 项</span>
+                          </template>
+                          <template #op="{ record }">
+                            <a-space class="pro-table-ops">
+                              <a-button type="text" size="mini" @click="openRoleEditor(record)">{{ t.opEdit }}</a-button>
+                              <a-button
+                                type="text"
+                                size="mini"
+                                :status="record.enabled ? 'warning' : 'success'"
+                                @click="toggleRole(record)"
+                              >{{ record.enabled ? t.disable : t.enable }}</a-button>
+                              <a-button type="text" size="mini" @click="openAuthModal(record)">{{ t.opAuth }}</a-button>
+                              <a-button type="text" size="mini" @click="openMemberModal(record)">{{ t.opMembers }}</a-button>
+                              <a-button type="text" size="mini" status="danger" @click="deleteRole(record)">{{ t.opDelete }}</a-button>
+                            </a-space>
+                          </template>
+                        </a-table>
+                        <div v-else class="rg-empty-tip">
+                          <a-empty :description="t.emptyRoles" />
+                        </div>
                       </div>
-                      <div class="list-md-field">
-                        <div class="list-md-field-label">{{ t.fieldValidity }}</div>
-                        <div class="list-md-field-value">{{ validityOf(selectedGroup).label }}</div>
+                      <div v-if="roles.length" class="pro-table-footer">
+                        <a-pagination
+                          v-model:current="rolePage"
+                          :total="roles.length"
+                          :page-size="pageSize"
+                          show-total
+                        />
                       </div>
-                      <div class="list-md-field">
-                        <div class="list-md-field-label">{{ t.fieldStart }}</div>
-                        <div class="list-md-field-value">{{ selectedGroup.validity === 'permanent' ? '不限' : (selectedGroup.start || '-') }}</div>
+                    </a-tab-pane>
+                    <a-tab-pane key="records" :title="t.sectionRecords">
+                      <div class="list-md-table-wrap">
+                        <a-table
+                          v-if="records.length"
+                          row-key="id"
+                          :columns="recordColumns"
+                          :data="pagedRecords"
+                          :pagination="false"
+                          :bordered="false"
+                        >
+                          <template #result="{ record }">
+                            <a-tag size="small" color="green">{{ record.result }}</a-tag>
+                          </template>
+                        </a-table>
+                        <div v-else class="rg-empty-tip">
+                          <a-empty :description="t.emptyRecords" />
+                        </div>
                       </div>
-                      <div class="list-md-field">
-                        <div class="list-md-field-label">{{ t.fieldEnd }}</div>
-                        <div class="list-md-field-value">{{ selectedGroup.validity === 'permanent' ? '不限' : (selectedGroup.end || '-') }}</div>
+                      <div v-if="records.length" class="pro-table-footer">
+                        <a-pagination
+                          v-model:current="recordPage"
+                          :total="records.length"
+                          :page-size="pageSize"
+                          show-total
+                        />
                       </div>
-                      <div class="list-md-field">
-                        <div class="list-md-field-label">{{ t.fieldStatus }}</div>
-                        <div class="list-md-field-value">{{ selectedGroup.enabled ? t.statusEnabled : t.statusDisabled }}</div>
-                      </div>
-                      <div class="list-md-field">
-                        <div class="list-md-field-label">{{ t.fieldRoleCount }}</div>
-                        <div class="list-md-field-value">{{ selectedGroup.roles.length }} {{ t.metricUnitRole }}</div>
-                      </div>
-                      <div class="list-md-field">
-                        <div class="list-md-field-label">{{ t.fieldCreated }}</div>
-                        <div class="list-md-field-value">{{ selectedGroup.createdAt }}</div>
-                      </div>
-                      <div class="list-md-field list-md-field--full">
-                        <div class="list-md-field-label">{{ t.fieldRemark }}</div>
-                        <div class="list-md-field-value">{{ selectedGroup.remark || '-' }}</div>
-                      </div>
-                    </div>
-                    <div class="rg-tip">
-                      <icon-info-circle />
-                      <span>{{ t.validityTip }}</span>
-                    </div>
-                  </section>
-
-                  <section class="list-md-detail-section">
-                    <div class="pro-toolbar sr-roles-toolbar">
-                      <h4 class="list-md-detail-section-title">{{ t.sectionRoles }}</h4>
-                      <div class="pro-toolbar-right">
-                        <a-button type="primary" size="small" @click="openCreateRole">
-                          <template #icon><icon-plus /></template>{{ t.addRole }}
-                        </a-button>
-                      </div>
-                    </div>
-                    <div class="list-md-table-wrap">
-                      <a-table
-                        v-if="roles.length"
-                        row-key="id"
-                        :columns="roleColumns"
-                        :data="roles"
-                        :pagination="false"
-                        :bordered="false"
-                      >
-                        <template #status="{ record }">
-                          <a-tag size="small" :color="record.enabled ? 'green' : 'gray'">
-                            {{ record.enabled ? t.statusEnabled : t.statusDisabled }}
-                          </a-tag>
-                        </template>
-                        <template #userCount="{ record }">
-                          <span>{{ userCountOf(record.id) }}</span>
-                        </template>
-                        <template #menuCount="{ record }">
-                          <span>{{ record.menuKeys.length }} 项</span>
-                        </template>
-                        <template #op="{ record }">
-                          <a-space class="pro-table-ops">
-                            <a-button type="text" size="mini" @click="openRoleEditor(record)">{{ t.opEdit }}</a-button>
-                            <a-button
-                              type="text"
-                              size="mini"
-                              :status="record.enabled ? 'warning' : 'success'"
-                              @click="toggleRole(record)"
-                            >{{ record.enabled ? t.disable : t.enable }}</a-button>
-                            <a-button type="text" size="mini" @click="openAuthModal(record)">{{ t.opAuth }}</a-button>
-                            <a-button type="text" size="mini" @click="openMemberModal(record)">{{ t.opMembers }}</a-button>
-                          </a-space>
-                        </template>
-                      </a-table>
-                      <div v-else class="rg-empty-tip">
-                        <a-empty :description="t.emptyRoles" />
-                      </div>
-                    </div>
-                  </section>
-
-                  <section class="list-md-detail-section">
-                    <h4 class="list-md-detail-section-title">{{ t.sectionPreview }}</h4>
-                    <ul class="rg-rule-list">
-                      <li class="rg-rule-item">
-                        <span class="rg-rule-index">1</span>
-                        <span>{{ t.ruleOne }}</span>
-                      </li>
-                      <li class="rg-rule-item">
-                        <span class="rg-rule-index">2</span>
-                        <span>{{ t.ruleTwo }}</span>
-                      </li>
-                      <li class="rg-rule-item">
-                        <span class="rg-rule-index">3</span>
-                        <span>{{ t.ruleThree }}</span>
-                      </li>
-                    </ul>
-                    <div class="list-md-table-wrap">
-                      <a-table
-                        v-if="previewRows.length"
-                        row-key="key"
-                        :columns="previewColumns"
-                        :data="previewRows"
-                        :pagination="false"
-                        :bordered="false"
-                      />
-                      <div v-else class="rg-empty-tip">
-                        <a-empty :description="t.previewEmpty" />
-                      </div>
-                    </div>
-                  </section>
-
-                  <section class="list-md-detail-section">
-                    <h4 class="list-md-detail-section-title">{{ t.sectionRecords }}</h4>
-                    <div class="list-md-table-wrap">
-                      <a-table
-                        v-if="records.length"
-                        row-key="id"
-                        :columns="recordColumns"
-                        :data="records"
-                        :pagination="false"
-                        :bordered="false"
-                      >
-                        <template #result="{ record }">
-                          <a-tag size="small" color="green">{{ record.result }}</a-tag>
-                        </template>
-                      </a-table>
-                      <div v-else class="rg-empty-tip">
-                        <a-empty :description="t.emptyRecords" />
-                      </div>
-                    </div>
-                  </section>
+                    </a-tab-pane>
+                  </a-tabs>
                 </div>
               </div>
             </a-card>
@@ -1081,9 +1042,6 @@
           <a-form ref="groupFormRef" :model="groupEditor" :rules="groupRules" layout="vertical">
             <a-form-item :label="t.fieldName" field="name" required asterisk-position="end">
               <a-input v-model="groupEditor.name" :placeholder="t.phName" allow-clear />
-            </a-form-item>
-            <a-form-item :label="t.fieldCode" field="code" required asterisk-position="end">
-              <a-input v-model="groupEditor.code" :placeholder="t.phCode" allow-clear />
             </a-form-item>
             <a-form-item :label="t.fieldValidity" field="validity" required asterisk-position="end">
               <a-radio-group v-model="groupEditor.validity">
@@ -1146,28 +1104,6 @@
                 :options="[{ label: t.statusEnabled, value: true }, { label: t.statusDisabled, value: false }]"
               />
             </a-form-item>
-            <a-form-item :label="t.fieldDataScope" field="scopeType">
-              <a-radio-group v-model="roleEditor.scopeType" @change="onScopeTypeChange">
-                <a-radio value="all">{{ t.scopeAll }}</a-radio>
-                <a-radio value="basin">{{ t.scopeBasin }}</a-radio>
-                <a-radio value="engineering">{{ t.scopeEngineering }}</a-radio>
-              </a-radio-group>
-            </a-form-item>
-            <a-form-item
-              v-if="roleEditor.scopeType !== 'all'"
-              :label="roleEditor.scopeType === 'basin' ? t.scopePickBasin : t.scopePickEngineering"
-              field="scopeKeys"
-            >
-              <div class="sr-scope-tree">
-                <a-tree
-                  :data="scopeTreeData"
-                  block-node
-                  checkable
-                  v-model:checked-keys="roleEditor.scopeKeys"
-                  v-model:expanded-keys="scopeExpandedKeys"
-                />
-              </div>
-            </a-form-item>
             <a-form-item :label="t.fieldRemark" field="remark">
               <a-textarea
                 v-model="roleEditor.remark"
@@ -1202,7 +1138,6 @@
           v-if="memberVisible"
           :visible="true"
           :role="memberRole"
-          :description="memberDescription"
           :members="members"
           :candidates="memberCandidates"
           show-dept

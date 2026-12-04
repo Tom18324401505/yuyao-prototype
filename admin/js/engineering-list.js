@@ -26,11 +26,13 @@
         commonFields: store.commonFields,
         structureConfigs: store.structureConfigs,
         runStatusMap: store.runStatusMap,
-        basinOptions: [
-          { label: '姚江流域', value: '姚江流域' },
-          { label: '慈江流域', value: '慈江流域' },
-          { label: '其他流域', value: '其他流域' },
-        ],
+        basinOptions: (() => {
+          const spatial = window.SpatialArchive
+          const list = spatial && spatial.data && Array.isArray(spatial.data.basins)
+            ? spatial.data.basins.map((item) => ({ label: item.name, value: item.name }))
+            : []
+          return list.concat([{ label: '其他流域', value: '其他流域' }])
+        })(),
         runStatusOptions: Object.entries(store.runStatusMap).map(([value, item]) => ({ label: item.label, value })),
         form: emptyForm(),
         searchExpanded: false,

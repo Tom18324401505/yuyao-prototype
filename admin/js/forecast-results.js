@@ -6,7 +6,7 @@
     name:'ForecastResultsPage',
     data(){return {
       narrow:innerWidth<700,tasks:[],taskKey:query.get('task')||'',dispatchId:query.get('dispatch')||'',error:'',segmentKey:'',metric:'level',activeTab:'chart',
-      retryVisible:false,retryReason:'',retryRequest:null,
+      retryVisible:false,retryReason:'',retryRequest:null,linkVersion:0,
       columns:[{title:'时间',dataIndex:'time',width:175},{title:'库水位（m）',slotName:'level',width:135},{title:'入库流量（m³/s）',slotName:'inflow',width:165},{title:'出库流量（m³/s）',slotName:'outflow',width:165},{title:'降雨量（mm）',slotName:'rain',width:145},{title:'库容（万m³）',slotName:'capacity',width:150}],
     }},
     created(){this.refresh(false)},
@@ -64,12 +64,15 @@
         if(this.dispatch.status==='running')return '模型计算中，成果生成前不展示过程与指标'
         return this.process.reason
       },
+      // 平原预报关联到现场工作·预报数据；linkVersion 用于推送后刷新
+      linkRecord(){this.linkVersion;const store=window.FieldForecastStore;if(!store||!this.task||this.task.kind!=='plain'||!this.dispatch)return null;const hit=store.findBySource(this.task.key,this.dispatch.id);return hit&&hit.linked!==false?hit:null},
+      canLinkPlain(){return !!(this.task&&this.task.kind==='plain'&&this.dispatch&&this.dispatch.status==='success')},
     },
     methods:{
       updateViewport() { this.narrow = innerWidth < 700 },
       time(value) { return F.formatTime(value) },
       refresh(notify=true){
-        try{this.tasks=F.allTasks();this.error='';this.selectDispatch();if(notify)ArcoVue.Message.success('已重新读取当前调度记录')}catch(e){this.error=e.message}
+        try{this.tasks=F.allTasks();this.error='';this.selectDispatch();this.linkVersion+=1;if(notify)ArcoVue.Message.success('已重新读取当前调度记录')}catch(e){this.error=e.message}
       },
       selectTask(){this.dispatchId='';this.segmentKey='';this.retryRequest=null;this.error='';this.syncUrl()},
       selectDispatch(){
@@ -96,10 +99,18 @@
       exportData(){
         if(!this.points.length||!this.dispatch)return
         const cell=value=>'"'+String(value===undefined||value===null?'':typeof value==='string'&&/^[=+\-@]/.test(value)?"'"+value:value).replace(/"/g,'""')+'"'
-        const rows=[['审核状态','未审核'],['任务',this.task.no],['调度',this.dispatch.id],['工程',this.process.engineering],['阶段',this.activeData.label||this.task.stage],['时间','库水位(m)','入库流量(m³/s)','出库流量(m³/s)','降雨量(mm)','库容(万m³)'],...this.points.map(p=>[p.time,p.level,p.inflow,p.outflow,p.rain,p.capacity])]
+        const rows=[['关联状态',this.linkRecord?'已关联预报数据':'未关联'],['任务',this.task.no],['调度',this.dispatch.id],['工程',this.process.engineering],['阶段',this.activeData.label||this.task.stage],['时间','库水位(m)','入库流量(m³/s)','出库流量(m³/s)','降雨量(mm)','库容(万m³)'],...this.points.map(p=>[p.time,p.level,p.inflow,p.outflow,p.rain,p.capacity])]
         const blob=new Blob(['\uFEFF'+rows.map(row=>row.map(cell).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'})
-        const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=this.dispatch.id+'-'+(this.segmentKey||'result')+'-未审核.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)
+        const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=this.dispatch.id+'-'+(this.segmentKey||'result')+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)
       },
+      linkToForecast(){
+        const store=window.FieldForecastStore
+        if(!store||!this.canLinkPlain)return
+        const record=store.linkPlain(this.task,this.dispatch)
+        this.linkVersion+=1
+        ArcoVue.Message.success(record?'已关联到预报数据':'关联失败')
+      },
+      goForecastData(){if(!this.linkRecord)return;location.href='./field-forecast-result.html?task='+encodeURIComponent(this.linkRecord.key)},
     },
     template:`
       <div class="fr-page">
@@ -107,7 +118,7 @@
         <a-card class="general-card pro-page-card">
           <div class="fr-context-picker"><a-form-item label="任务"><a-select v-model="taskKey" :options="taskOptions" allow-search placeholder="选择预报任务" @change="selectTask" /></a-form-item><a-form-item label="调度"><a-select v-model="dispatchId" :options="dispatchOptions" :disabled="!task" placeholder="选择所属调度" @change="selectDispatch" /></a-form-item></div>
           <a-alert v-if="contextError" type="error" :closable="false">{{contextError}}</a-alert>
-          <template v-if="dispatch&&!contextError"><div class="fr-card-head"><span class="fr-card-title">{{task.name}}</span><a-space><a-tag :color="status.color">{{status.label}}</a-tag><a-tag v-if="dispatch.status==='success'" color="orange">未审核</a-tag></a-space></div>
+          <template v-if="dispatch&&!contextError"><div class="fr-card-head"><span class="fr-card-title">{{task.name}}</span><a-space><a-tag :color="status.color">{{status.label}}</a-tag><a-tag v-if="canLinkPlain" :color="linkRecord?'green':'gray'">{{linkRecord?'已关联预报数据':'未关联预报数据'}}</a-tag></a-space></div>
             <a-descriptions :column="narrow?1:2" :label-style="{width:'100px'}"><a-descriptions-item label="任务编号">{{task.no}}</a-descriptions-item><a-descriptions-item label="执行调度">{{dispatch.id}}</a-descriptions-item><a-descriptions-item label="方案版本">{{dispatch.schemeVersion||'未关联'}}</a-descriptions-item><a-descriptions-item label="成果版本">{{dispatch.resultVersion||'未提供'}}</a-descriptions-item></a-descriptions>
           </template><a-empty v-else-if="!contextError" :description="task&&!task.dispatches.length?'该任务尚未创建调度':'请选择任务和调度'" />
         </a-card>
@@ -117,7 +128,7 @@
             <a-alert v-if="dispatch.status!=='success'" :type="dispatch.status==='failed'?'error':'info'" :closable="false" class="fr-status-alert">{{noResultReason}}</a-alert>
           </a-card>
           <a-card v-if="dispatch.status==='success'" class="general-card pro-page-card">
-            <div class="fr-card-head"><span class="fr-card-title">成果过程与分析</span><a-space wrap><a-button :disabled="!points.length" @click="exportData">导出分析数据</a-button><a-tooltip content="正式采用及执行方案须经人工审核确认"><a-button disabled>正式采用</a-button></a-tooltip></a-space></div>
+            <div class="fr-card-head"><span class="fr-card-title">成果过程与分析</span><a-space wrap><a-button :disabled="!points.length" @click="exportData">导出分析数据</a-button><a-button v-if="linkRecord" @click="goForecastData">查看预报数据</a-button><a-button v-if="canLinkPlain" type="primary" @click="linkToForecast">{{linkRecord?'重新关联':'关联到预报数据'}}</a-button></a-space></div>
             <div v-if="segments.length" class="fr-period-bar"><a-radio-group v-model="segmentKey" type="button"><a-radio v-for="segment in segments" :key="segment.key" :value="segment.key">{{segment.label}}</a-radio></a-radio-group></div>
             <a-descriptions v-if="activeData" :column="1" :label-style="{width:'100px'}"><a-descriptions-item label="计算时段">{{activeData.range||task.timeRange||'未提供'}}</a-descriptions-item><a-descriptions-item label="资料来源">{{source}}</a-descriptions-item><a-descriptions-item v-if="process.engineering" label="成果工程">{{process.engineering}}</a-descriptions-item></a-descriptions>
             <a-empty v-if="!points.length" :description="noResultReason" />

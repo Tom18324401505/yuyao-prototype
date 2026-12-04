@@ -18,6 +18,7 @@
   const SEED = [
     {
       id: 'br-1',
+      typhoonId: 'ty-1',
       typhoon: '30号蔷薇',
       title: '蔷薇台风简报',
       startTime: '2026-10-23 08:00',
@@ -37,9 +38,10 @@
     },
     {
       id: 'br-2',
+      typhoonId: 'ty-1',
       typhoon: '30号蔷薇',
       title: '蔷薇台风简报',
-      startTime: '2026-10-22 12:00',
+      startTime: '2026-10-23 08:00',
       endTime: '2026-10-24 10:00',
       generateTime: '2026-10-24 10:00',
       creator: '周扬扬',
@@ -56,9 +58,10 @@
     },
     {
       id: 'br-3',
+      typhoonId: 'ty-1',
       typhoon: '30号蔷薇',
       title: '蔷薇台风简报',
-      startTime: '2026-10-22 12:00',
+      startTime: '2026-10-23 08:00',
       endTime: '2026-10-23 17:00',
       generateTime: '2026-10-23 17:00',
       creator: '周扬扬',
@@ -83,6 +86,9 @@
       return {
         statusMap: STATUS,
         list: clone(SEED),
+        typhoons: window.FieldTyphoonStore.read(),
+        form: { typhoonId: '', keyword: '' },
+        query: { typhoonId: '', keyword: '' },
         page: 1,
         pageSize: 10,
         modalVisible: false,
@@ -93,9 +99,24 @@
         previewId: '',
       }
     },
+    mounted() {
+      const typhoonId = new URLSearchParams(window.location.search).get('typhoon') || ''
+      if (typhoonId && this.typhoons.some((item) => item.id === typhoonId)) {
+        this.form.typhoonId = typhoonId
+        this.query.typhoonId = typhoonId
+      }
+    },
     computed: {
       filtered() {
-        return this.list
+        const keyword = String(this.query.keyword || '').trim().toLowerCase()
+        return this.list.filter((row) => {
+          if (this.query.typhoonId && row.typhoonId !== this.query.typhoonId) return false
+          if (keyword && !this.formatName(row.title, row.generateTime).toLowerCase().includes(keyword)) return false
+          return true
+        })
+      },
+      typhoonOptions() {
+        return this.typhoons.map((item) => ({ label: item.name + '（' + item.code + '）', value: item.id }))
       },
       pagedRows() {
         const start = (this.page - 1) * this.pageSize
@@ -117,6 +138,7 @@
     methods: {
       emptyEditor() {
         return {
+          typhoonId: '',
           title: '蔷薇台风简报',
           startTime: '',
           endTime: D.nowStamp(),
@@ -126,8 +148,30 @@
       formatName(title, generateTime) {
         return String(title || '').trim() + '-' + nameTime(generateTime)
       },
+      typhoonText(row) {
+        const typhoon = this.typhoons.find((item) => item.id === row.typhoonId)
+        return typhoon ? typhoon.name : (row.typhoon || '—')
+      },
+      briefingStart(row) {
+        const typhoon = this.typhoons.find((item) => item.id === row.typhoonId)
+        return typhoon ? typhoon.startTime : row.startTime
+      },
+      onTyphoonChange(typhoonId) {
+        const typhoon = this.typhoons.find((item) => item.id === typhoonId)
+        this.editor.startTime = typhoon ? typhoon.startTime : ''
+      },
+      search() {
+        this.query = { ...this.form }
+        this.page = 1
+      },
+      reset() {
+        this.form = { typhoonId: '', keyword: '' }
+        this.query = { typhoonId: '', keyword: '' }
+        this.page = 1
+      },
       refresh() {
         this.list = clone(SEED)
+        this.typhoons = window.FieldTyphoonStore.read()
         this.page = 1
         ArcoVue.Message.success('已刷新')
       },
@@ -144,9 +188,11 @@
       openEdit(row) {
         this.modalMode = 'edit'
         this.editingId = row.id
+        const typhoon = this.typhoons.find((item) => item.id === row.typhoonId)
         this.editor = {
+          typhoonId: row.typhoonId || '',
           title: row.title,
-          startTime: row.startTime,
+          startTime: typhoon ? typhoon.startTime : row.startTime,
           endTime: row.endTime,
           generateTime: row.generateTime,
         }
@@ -154,12 +200,17 @@
       },
       validateEditor() {
         const form = this.editor
-        if (!String(form.title || '').trim()) {
-          ArcoVue.Message.warning('请填写抬头')
+        const typhoon = this.typhoons.find((item) => item.id === form.typhoonId)
+        if (!typhoon) {
+          ArcoVue.Message.warning('请选择台风')
           return false
         }
-        if (!form.startTime) {
-          ArcoVue.Message.warning('请选择开始时间')
+        if (!typhoon.startTime) {
+          ArcoVue.Message.warning('所选台风未维护开始时间')
+          return false
+        }
+        if (!String(form.title || '').trim()) {
+          ArcoVue.Message.warning('请填写抬头')
           return false
         }
         if (!form.endTime) {
@@ -170,8 +221,8 @@
           ArcoVue.Message.warning('请选择生成时间')
           return false
         }
-        if (form.endTime < form.startTime) {
-          ArcoVue.Message.warning('截止时间不能早于开始时间')
+        if (form.endTime < typhoon.startTime) {
+          ArcoVue.Message.warning('截止时间不能早于台风开始时间')
           return false
         }
         if (form.generateTime < form.endTime) {
@@ -183,13 +234,15 @@
       saveBriefing() {
         if (!this.validateEditor()) return
         const form = this.editor
+        const typhoon = this.typhoons.find((item) => item.id === form.typhoonId)
         const name = this.formatName(form.title, form.generateTime)
         if (this.modalMode === 'create') {
           this.list.unshift({
             id: 'br-' + Date.now(),
-            typhoon: '30号蔷薇',
+            typhoonId: typhoon.id,
+            typhoon: typhoon.name,
             title: String(form.title).trim(),
-            startTime: form.startTime,
+            startTime: typhoon.startTime,
             endTime: form.endTime,
             generateTime: form.generateTime,
             creator: '王立群',
@@ -206,8 +259,10 @@
         } else {
           const target = this.list.find((item) => item.id === this.editingId)
           if (target) {
+            target.typhoonId = typhoon.id
+            target.typhoon = typhoon.name
             target.title = String(form.title).trim()
-            target.startTime = form.startTime
+            target.startTime = typhoon.startTime
             target.endTime = form.endTime
             target.generateTime = form.generateTime
           }
@@ -226,6 +281,11 @@
           onOk: () => {
             row.status = 'running'
             setTimeout(() => {
+              const typhoon = this.typhoons.find((item) => item.id === row.typhoonId)
+              if (typhoon) {
+                row.typhoon = typhoon.name
+                row.startTime = typhoon.startTime
+              }
               row.status = 'generated'
               row.createdAt = D.nowStamp()
               row.generateTime = D.nowStamp()
@@ -263,7 +323,7 @@
           'h1{text-align:center;font-size:20px}table{border-collapse:collapse;width:100%;margin:8px 0}',
           'td,th{border:1px solid #999;padding:6px 8px;font-size:13px}th{background:#f2f2f2}</style></head><body>',
           '<h1>余姚市水雨情简报（' + row.title + '）</h1>',
-          '<p style="text-align:center">' + row.typhoon + ' · 统计时段 ' + row.startTime + ' 至 ' + row.endTime + '</p>',
+          '<p style="text-align:center">' + this.typhoonText(row) + ' · 统计时段 ' + this.briefingStart(row) + ' 至 ' + row.endTime + '</p>',
           '<h3>一、雨情</h3><p>统计时段全市面雨量 ' + data.areal + ' mm，最大站点为' + data.maxStation + ' ' + data.maxValue + ' mm。</p>',
           '<h3>二、水情</h3><p>超警河道站 ' + data.overWarn + ' 个，超汛限水库 ' + data.overLimit + ' 座。</p>',
           '<h3>三、趋势研判</h3><p>' + row.trend + '</p>',
@@ -286,8 +346,34 @@
     template: `
       <div class="fw-page fw-brief">
         <a-card class="general-card pro-page-card">
-          <div class="fw-brief-toolbar">
-            <div class="fw-card-extra">
+          <a-row class="pro-search-panel pro-search-panel--single">
+            <a-col :flex="isNarrow ? '100%' : 1">
+              <a-form class="pro-search-form is-collapsed" :model="form" :layout="isNarrow ? 'vertical' : 'horizontal'" :label-col-props="isNarrow ? undefined : { flex: '6em' }" :wrapper-col-props="isNarrow ? undefined : { flex: 1 }" label-align="left">
+                <a-row :gutter="16">
+                  <a-col :xs="24" :sm="12" :md="12">
+                    <a-form-item field="typhoonId" label="台风">
+                      <a-select v-model="form.typhoonId" :options="typhoonOptions" placeholder="全部" allow-clear allow-search />
+                    </a-form-item>
+                  </a-col>
+                  <a-col :xs="24" :sm="12" :md="12">
+                    <a-form-item field="keyword" label="简报名称">
+                      <a-input v-model="form.keyword" placeholder="搜索简报名称" allow-clear @press-enter="search" />
+                    </a-form-item>
+                  </a-col>
+                </a-row>
+              </a-form>
+            </a-col>
+            <a-col :flex="isNarrow ? '100%' : 'none'" class="pro-search-actions is-collapsed" :class="{ 'is-mobile': isNarrow }">
+              <a-button type="primary" @click="search"><template #icon><icon-search /></template>查询</a-button>
+              <a-button @click="reset">重置</a-button>
+            </a-col>
+          </a-row>
+        </a-card>
+
+        <a-card class="general-card pro-page-card">
+          <div class="pro-toolbar">
+            <h2 class="pro-menu-title">水雨情简报</h2>
+            <div class="pro-toolbar-right">
               <a-button type="primary" @click="openCreate"><template #icon><icon-plus /></template>生成简报</a-button>
               <a-button @click="refresh"><template #icon><icon-refresh /></template>刷新</a-button>
             </div>
@@ -295,9 +381,9 @@
 
           <a-table
             :columns="[
-              { title: '台风', dataIndex: 'typhoon', width: 120 },
+              { title: '台风', dataIndex: 'typhoon', width: 120, slotName: 'typhoon' },
               { title: '简报名称', dataIndex: 'name', minWidth: 250, slotName: 'name' },
-              { title: '开始时间', dataIndex: 'startTime', width: 150 },
+              { title: '开始时间', dataIndex: 'startTime', width: 150, slotName: 'startTime' },
               { title: '截止时间', dataIndex: 'endTime', width: 150 },
               { title: '生成时间', dataIndex: 'generateTime', width: 150 },
               { title: '创建人', dataIndex: 'creator', width: 95 },
@@ -312,6 +398,8 @@
             :scroll="{ x: isNarrow ? 900 : 1440 }"
             row-key="id"
           >
+            <template #typhoon="{ record }">{{ typhoonText(record) }}</template>
+            <template #startTime="{ record }">{{ briefingStart(record) }}</template>
             <template #name="{ record }">
               <span class="fw-brief-name">{{ formatName(record.title, record.generateTime) }}</span>
             </template>
@@ -348,7 +436,7 @@
         <a-drawer v-model:visible="previewVisible" :width="isNarrow ? '100%' : 760" title="简报预览" :footer="false" unmount-on-close>
           <div v-if="previewRow" class="fw-brief-preview">
             <h2 class="fw-preview-title">余姚市水雨情简报</h2>
-            <div class="fw-preview-sub">{{ previewRow.title }} · {{ previewRow.typhoon }} · {{ previewRow.startTime }} 至 {{ previewRow.endTime }}</div>
+            <div class="fw-preview-sub">{{ previewRow.title }} · {{ typhoonText(previewRow) }} · {{ briefingStart(previewRow) }} 至 {{ previewRow.endTime }}</div>
             <div class="fw-preview-sub">编制：{{ previewRow.creator }} · 生成时间：{{ previewRow.generateTime }} · 数据匹配：{{ previewRow.match }}/{{ previewRow.total }}</div>
 
             <section class="fw-detail-section">
@@ -380,18 +468,14 @@
 
         <a-modal v-model:visible="modalVisible" :title="modalTitle" :width="isNarrow ? '96%' : 480" unmount-on-close :mask-closable="false">
           <a-form :model="editor" layout="vertical">
+            <a-form-item label="台风" required>
+              <a-select v-model="editor.typhoonId" :options="typhoonOptions" placeholder="请选择台风" allow-search @change="onTyphoonChange" />
+            </a-form-item>
+            <a-form-item label="开始时间">
+              <a-input :model-value="editor.startTime" disabled placeholder="选择台风后自动带出" />
+            </a-form-item>
             <a-form-item label="抬头" required>
               <a-input v-model="editor.title" placeholder="如：蔷薇台风简报" allow-clear />
-            </a-form-item>
-            <a-form-item label="开始时间" required>
-              <a-date-picker
-                v-model="editor.startTime"
-                show-time
-                format="YYYY-MM-DD HH时"
-                value-format="YYYY-MM-DD HH:mm"
-                style="width: 100%"
-                placeholder="2026-10-23 08时"
-              />
             </a-form-item>
             <a-form-item label="截止时间" required>
               <a-date-picker

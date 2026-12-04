@@ -1,4 +1,4 @@
-/* 水库预报任务详情：任务摘要 / 调度切换 / 阶段入参 / 成果图表 */
+/* 水库预报任务详情：任务摘要 / 调度切换 / 入参信息 / 预报成果 / 统计分析与校核比对 */
 
 .rftd-page {
   min-width: 0;
@@ -14,10 +14,11 @@
   margin-bottom: 0;
 }
 
+/* 顶部返回条 */
 .rftd-topbar {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px 12px;
   flex-wrap: wrap;
   margin-bottom: 12px;
 }
@@ -29,19 +30,23 @@
   color: var(--color-text-1);
 }
 
-.rftd-topbar-hint {
-  font-size: 12px;
-  line-height: 20px;
-  color: var(--color-text-3);
+/* 任务摘要卡 */
+.rftd-summary-card .arco-card-body {
+  padding: 16px 20px;
 }
 
 .rftd-summary-head {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 16px;
+  gap: 12px 16px;
   flex-wrap: wrap;
-  margin-bottom: 16px;
+  margin-bottom: 12px;
+}
+
+.rftd-summary-title {
+  min-width: 0;
+  flex: 1 1 260px;
 }
 
 .rftd-summary-title h2 {
@@ -50,6 +55,7 @@
   font-weight: 600;
   line-height: 26px;
   color: var(--color-text-1);
+  overflow-wrap: anywhere;
 }
 
 .rftd-summary-title p {
@@ -60,13 +66,20 @@
 }
 
 .rftd-dispatch-picker {
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  align-items: center;
+  max-width: 100%;
 }
 
 .rftd-picker-label {
   font-size: 13px;
   line-height: 32px;
   color: var(--color-text-2);
+  white-space: nowrap;
+}
+
+.rftd-dispatch-select {
+  width: min(360px, 68vw);
 }
 
 .rftd-summary-desc {
@@ -74,11 +87,17 @@
   border-top: 1px solid var(--color-border-2);
 }
 
+.rftd-summary-desc .arco-descriptions-item-value {
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 卡片标题行（统一 15px 标题 + 左侧主题色条，垂直居中对齐） */
 .rftd-card-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 8px 12px;
   flex-wrap: wrap;
   margin-bottom: 14px;
 }
@@ -87,6 +106,7 @@
   display: inline-flex;
   align-items: center;
   gap: 8px;
+  margin: 0;
   font-size: 15px;
   font-weight: 600;
   line-height: 24px;
@@ -97,7 +117,7 @@
   content: '';
   flex-shrink: 0;
   width: 3px;
-  height: 14px;
+  height: 15px;
   border-radius: 2px;
   background: rgb(var(--primary-6));
 }
@@ -114,202 +134,989 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* 标题行内的 h3 不保留浏览器默认外边距，与同页其它卡片标题对齐 */
-.rftd-card-head > h3.rftd-card-title {
-  margin: 0;
+.rftd-rain-totals {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px 16px;
+}
+
+.rftd-rain-totals > span {
+  white-space: nowrap;
+}
+
+@media (max-width: 639px) {
+  .rftd-rain-totals {
+    justify-content: flex-start;
+  }
 }
 
 .rftd-alert {
-  margin-top: 12px;
-}
-
-.rftd-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 12px;
-  flex-wrap: wrap;
-  margin-top: 16px;
+  margin-bottom: 12px;
 }
 
 .rftd-table {
   margin-top: 12px;
 }
 
-.rftd-metrics {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 12px;
-  margin-bottom: 16px;
+/* 顶层详情页签：圆角白底页签栏 + 清晰间距承接下方卡片 */
+.rftd-detail-tabs {
+  min-width: 0;
 }
 
-.rftd-metric {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: 12px 14px;
-  border: 1px solid var(--color-border-2);
+.rftd-detail-tabs > .arco-tabs-nav {
+  background: var(--color-bg-2);
+  padding: 0 20px;
   border-radius: 6px;
-  background: var(--color-fill-1);
 }
 
-.rftd-metric-label {
-  font-size: 12px;
-  line-height: 20px;
-  color: var(--color-text-3);
+.rftd-detail-tabs > .arco-tabs-nav::before {
+  display: none;
 }
 
-.rftd-metric-value {
-  font-size: 20px;
-  font-weight: 600;
-  line-height: 28px;
-  color: var(--color-text-1);
-  font-variant-numeric: tabular-nums;
+.rftd-detail-tabs > .arco-tabs-content {
+  padding-top: 12px;
 }
 
-.rftd-chart-wrap {
-  width: 100%;
-  overflow-x: auto;
-  padding: 4px 0;
+.rftd-detail-tabs .arco-tabs-pane > .arco-card:last-child,
+.rftd-detail-tabs .arco-tabs-pane > div > .arco-card:last-child {
+  margin-bottom: 0;
 }
 
-.rftd-chart {
-  display: block;
-  width: 100%;
-  min-width: 680px;
-  height: auto;
+/* 入参过程图 + 表双栏布局 */
+.forecast-input-series {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: 16px 20px;
+  margin: 12px 0 4px;
+  align-items: start;
 }
 
-.rftd-axis {
-  stroke: var(--color-border-2);
-  stroke-width: 1;
+.forecast-input-series > .arco-table {
+  min-width: 0;
 }
-
-.rftd-grid {
-  stroke: var(--color-border-1);
-  stroke-width: 1;
-  stroke-dasharray: 3 4;
-}
-
-.rftd-area {
-  fill: rgb(var(--primary-1));
-  opacity: 0.6;
-}
-
-.rftd-line {
-  fill: none;
-  stroke: rgb(var(--primary-6));
-  stroke-width: 2;
-  stroke-linejoin: round;
-  stroke-linecap: round;
-}
-
-.rftd-point {
-  fill: var(--color-bg-2);
-  stroke: rgb(var(--primary-6));
-  stroke-width: 2;
-}
-
-.rftd-tick {
-  fill: var(--color-text-3);
-  font-size: 11px;
-}
-
-.rftd-axis-text {
-  fill: var(--color-text-2);
-  font-size: 12px;
-}
-
-.rftd-note {
-  margin: 8px 0 0;
-  font-size: 12px;
-  line-height: 20px;
-  color: var(--color-text-3);
-}
-
-.rftd-detail-tabs > .arco-tabs-nav { background:var(--color-bg-2);padding:0 20px; }
-.rftd-result-toolbar { display:flex;gap:16px;align-items:center;flex-wrap:wrap;margin-bottom:16px;color:var(--color-text-3); }
-.rftd-result-grid { display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:24px;margin-top:20px; }
-.rftd-result-chart,.rftd-result-table { min-width:0; }
-.rftd-result-table .arco-table-td { white-space:nowrap; }
-.rftd-result-grid h3 { font-size:14px;margin:0 0 16px;color:var(--color-text-1); }
-.rftd-chart-missing { height:110px;display:grid;place-content:center;background:var(--color-fill-1);color:var(--color-text-3);margin-bottom:12px; }
-.rftd-metric-value small { font-size:12px;font-weight:400; }
-@media(max-width:1100px){.rftd-result-grid{grid-template-columns:minmax(0,1fr)}}
 
 @media (max-width: 1024px) {
-  .rftd-metrics {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+  .forecast-input-series {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
+/* 调度入参方案弹窗 */
+.rftd-plan-modal .arco-table {
+  margin-top: 16px;
+}
+
+/* 水库预报成果：默认单栏清晰间距；容器 >= 1080px（.is-wide）切双栏 */
+.rftd-reservoir-tabs > .arco-tabs-content {
+  padding-top: 14px;
+}
+
+.rftd-result-panel {
+  position: relative;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  scroll-margin-top: 80px;
+}
+
+.rftd-result-panel.is-wide {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(360px, 0.9fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.rftd-result-panel:fullscreen {
+  background: var(--color-bg-2);
+  padding: 24px;
+  overflow: auto;
+}
+
+.rftd-visual-main,
+.rftd-visual-side {
+  min-width: 0;
+}
+
+/* 成果图信息栏与操作栏 */
+.rftd-result-meta {
+  display: flex;
+  gap: 6px 20px;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--color-text-3);
+}
+
+.rftd-result-meta strong {
+  color: var(--color-text-1);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.rftd-result-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+
+.rftd-result-title {
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 24px;
+  color: var(--color-text-1);
+}
+
+.rftd-result-actions {
+  flex-shrink: 0;
+}
+
+.rftd-series-toggles {
+  display: flex;
+  gap: 6px 8px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+
+.rftd-series-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 10px;
+  border: 1px solid var(--color-border-2);
+  border-radius: 14px;
+  background: var(--color-bg-2);
+  color: var(--color-text-2);
+  font-size: 12px;
+  line-height: 20px;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.rftd-series-toggle:hover {
+  border-color: var(--dot);
+  color: var(--color-text-1);
+}
+
+.rftd-series-toggle i {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--dot);
+}
+
+.rftd-series-toggle.is-active {
+  border-color: var(--dot);
+  background: var(--dot);
+  color: #fff;
+}
+
+.rftd-series-toggle.is-active i {
+  background: #fff;
+}
+
+/* 阶段标签独立轨道（位于绘图区上方，不与雨量单位/起报标签冲突） */
+.rftd-stage-header {
+  position: relative;
+  height: 24px;
+  margin-bottom: 2px;
+  pointer-events: none;
+}
+
+.rftd-stage-band {
+  position: absolute;
+  top: 2px;
+  height: 20px;
+  text-align: center;
+  overflow: hidden;
+}
+
+.rftd-stage-band span {
+  display: inline-block;
+  max-width: 100%;
+  padding: 0 10px;
+  border-radius: 10px;
+  background: rgba(29, 33, 41, 0.8);
+  color: #fff;
+  font-size: 11px;
+  line-height: 20px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 组合绘图区：高度与左右边距通过 CSS 变量与 JS 完全同步 */
+.rftd-plot-stack {
+  position: relative;
+}
+
+.rftd-rain-wrap {
+  position: relative;
+}
+
+.rftd-rain-unit {
+  position: absolute;
+  left: 4px;
+  top: 2px;
+  z-index: 3;
+  padding: 0 4px;
+  border-radius: 3px;
+  background: var(--color-bg-2);
+  font-size: 11px;
+  line-height: 18px;
+  color: var(--color-text-3);
+  pointer-events: none;
+}
+
+.rftd-rain-plot {
+  width: 100%;
+  height: var(--rftd-rain-h, 148px);
+}
+
+.rftd-main-wrap {
+  position: relative;
+  height: var(--rftd-main-h, 326px);
+}
+
+.rftd-main-plot,
+.rftd-level-plot {
+  position: absolute;
+  inset: 0;
+}
+
+.rftd-level-plot {
+  pointer-events: none;
+}
+
+.rftd-advice-highlight {
+  position: absolute;
+  z-index: 1;
+  inset-block: 0;
+  border-inline: 1px solid rgba(var(--primary-6), 0.25);
+  background: rgba(var(--primary-6), 0.08);
+  pointer-events: none;
+}
+
+.rftd-stage-divider {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  z-index: 2;
+  border-left: 1px dashed var(--color-neutral-5, #86909c);
+  pointer-events: none;
+}
+
+.rftd-forecast-start {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  z-index: 2;
+  border-left: 1px dashed #f04469;
+  pointer-events: none;
+}
+
+/* 起报标签置于主图顶部，与雨量单位及顶部阶段轨道垂直错层 */
+.rftd-forecast-badge {
+  position: absolute;
+  top: 2px;
+  z-index: 3;
+  pointer-events: none;
+  transform: translateX(6px);
+}
+
+.rftd-forecast-badge.is-flip {
+  transform: translateX(calc(-100% - 6px));
+}
+
+.rftd-forecast-badge span {
+  display: inline-block;
+  padding: 0 5px;
+  border-radius: 3px;
+  background: var(--color-bg-2);
+  color: #f04469;
+  font-size: 11px;
+  line-height: 18px;
+  white-space: nowrap;
+}
+
+/* 悬浮提示 */
+.rftd-hover-tip {
+  position: absolute;
+  z-index: 6;
+  box-sizing: border-box;
+  padding: 10px 12px;
+  border-radius: 6px;
+  background: rgba(29, 33, 41, 0.94);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.18);
+  color: #fff;
+  font-size: 12px;
+  line-height: 20px;
+  pointer-events: none;
+}
+
+.rftd-hover-time {
+  margin-bottom: 4px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.18);
+  font-weight: 600;
+}
+
+.rftd-hover-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.rftd-hover-row span {
+  color: rgba(255, 255, 255, 0.72);
+}
+
+.rftd-hover-row b {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 蓄泄时段时间轴：左右 margin 与绘图区留白一致 */
+.rftd-advice-timeline {
+  position: relative;
+  height: 34px;
+  margin: 8px var(--rftd-pad-r, 58px) 0 var(--rftd-pad-l, 58px);
+  box-sizing: border-box;
+}
+
+.rftd-advice-timeline button {
+  position: absolute;
+  top: 2px;
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
+  height: 28px;
+  padding: 0 8px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  border: 1px solid var(--color-border-2);
+  border-radius: 4px;
+  background: var(--color-fill-2);
+  color: var(--color-text-2);
+  cursor: pointer;
+  font: inherit;
+  font-size: 12px;
+  transition: border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease;
+}
+
+.rftd-advice-timeline button:hover {
+  border-color: rgb(var(--primary-5));
+  color: var(--color-text-1);
+}
+
+.rftd-advice-timeline button[aria-pressed="true"] {
+  border-color: rgb(var(--primary-6));
+  background: rgba(var(--primary-6), 0.1);
+  color: rgb(var(--primary-6));
+  font-weight: 500;
+}
+
+.rftd-result-legend {
+  display: flex;
+  justify-content: center;
+  gap: 8px 20px;
+  flex-wrap: wrap;
+  margin-top: 8px;
+  font-size: 12px;
+  color: var(--color-text-2);
+}
+
+.rftd-result-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.rftd-result-legend i {
+  display: inline-block;
+  border-radius: 2px;
+}
+
+.rftd-levels {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--color-border-2);
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--color-text-2);
+}
+
+.rftd-levels b {
+  color: var(--color-text-1);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 右侧/下方副栏（调度建议 / 过程明细 / 站点雨量） */
+.rftd-visual-side {
+  border: 1px solid var(--color-border-2);
+  border-radius: 6px;
+  padding: 0 14px 14px;
+  background: var(--color-bg-2);
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  box-sizing: border-box;
+  overflow: hidden;
+}
+
+.rftd-result-panel.is-wide .rftd-visual-side {
+  min-height: var(--rftd-main-height, auto);
+  max-height: max(var(--rftd-main-height, 640px), 620px);
+}
+
+.rftd-visual-side > .arco-tabs {
+  flex: 1;
+  min-height: 0;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.rftd-visual-side > .arco-tabs > .arco-tabs-nav {
+  flex-shrink: 0;
+}
+
+.rftd-visual-side > .arco-tabs > .arco-tabs-content {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  padding-top: 10px;
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+
+.rftd-visual-side > .arco-tabs > .arco-tabs-content > .arco-tabs-content-list {
+  display: flex;
+  width: 100%;
+  height: auto;
+}
+
+.rftd-visual-side > .arco-tabs > .arco-tabs-content .arco-tabs-content-item,
+.rftd-visual-side > .arco-tabs > .arco-tabs-content .arco-tabs-pane {
+  box-sizing: border-box;
+  flex: 0 0 100%;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  height: auto;
+}
+
+.rftd-visual-side > .arco-tabs > .arco-tabs-content .arco-tabs-content-item:not(.arco-tabs-content-item-active) {
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.rftd-stage-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.rftd-stage-block {
+  padding-top: 12px;
+  border-top: 1px solid var(--color-border-2);
+}
+
+.rftd-stage-block:first-child {
+  padding-top: 2px;
+  border-top: 0;
+}
+
+.rftd-stage-label {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 22px;
+  color: var(--color-text-1);
+}
+
+.rftd-visual-side .rftd-advice {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.rftd-visual-side .rftd-advice-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+  flex-wrap: wrap;
+}
+
+.rftd-advice-head > .arco-btn,
+.rftd-advice-head > .rftd-advice-action {
+  margin-left: auto;
+}
+
+.rftd-advice-action.arco-btn {
+  height: 24px;
+  padding: 0 10px;
+  border-radius: 4px;
+  font-size: 12px;
+  line-height: 22px;
+}
+
+.rftd-visual-side .rftd-advice-summary {
+  display: grid;
+  grid-template-columns: 118px minmax(0, 1fr);
+  gap: 6px 12px;
+  margin: 8px 0 0;
+  align-items: baseline;
+}
+
+.rftd-visual-side .rftd-advice-field {
+  display: contents;
+}
+
+.rftd-visual-side .rftd-advice-summary dt {
+  margin: 0;
+  font-size: 13px;
+  line-height: 22px;
+  color: var(--color-text-3);
+  white-space: nowrap;
+}
+
+.rftd-visual-side .rftd-advice-summary dd {
+  margin: 0;
+  font-size: 13px;
+  line-height: 22px;
+  color: var(--color-text-1);
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+
+.rftd-visual-side .rftd-advice-basis {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--color-border-2);
+}
+
+/* 人工研判弹窗表单 */
+.rftd-advice-form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+  gap: 12px 16px;
+  margin: 4px 0;
+}
+
+.rftd-advice-form label {
+  display: grid;
+  gap: 4px;
+  color: var(--color-text-2);
+  font-size: 13px;
+}
+
+.rftd-advice-form select,
+.rftd-advice-form input {
+  box-sizing: border-box;
+  min-width: 0;
+  width: 100%;
+  min-height: 32px;
+  padding: 4px 8px;
+  border: 1px solid var(--color-border-2);
+  border-radius: 4px;
+  background: var(--color-bg-2);
+  color: var(--color-text-1);
+  font: inherit;
+}
+
+.rftd-advice-form-actions {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.rftd-advice-form-actions [role="alert"] {
+  color: rgb(var(--danger-6));
+  font-size: 12px;
+}
+
+/* 过程明细与内联校核表 */
+.rftd-advice-detail {
+  margin-top: 0;
+}
+
+.rftd-advice-table {
+  overflow: auto;
+  max-height: 460px;
+  border: 1px solid var(--color-border-2);
+  border-radius: 4px;
+}
+
+.rftd-result-panel.is-wide .rftd-visual-side .rftd-advice-table {
+  max-height: none;
+}
+
+.rftd-advice-table--page {
+  max-height: none;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
+.rftd-table-pager {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 8px;
+}
+
+.rftd-advice-table table {
+  width: 100%;
+  border-collapse: collapse;
+  white-space: nowrap;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.rftd-advice-table th,
+.rftd-advice-table td {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--color-border-2);
+  text-align: right;
+}
+
+.rftd-advice-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.rftd-advice-table tbody tr:hover td {
+  background: var(--color-fill-1);
+}
+
+.rftd-advice-table th:first-child,
+.rftd-advice-table td:first-child {
+  text-align: left;
+}
+
+.rftd-advice-table th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--color-fill-2);
+  color: var(--color-text-1);
+  font-weight: 500;
+}
+
+.rftd-visual-side .rftd-advice-table th {
+  white-space: normal;
+  min-width: 72px;
+}
+
+.rftd-visual-side .rftd-advice-table th:first-child {
+  min-width: 126px;
+}
+
+.rftd-advice-detail .rftd-advice-table th:first-child,
+.rftd-advice-detail .rftd-advice-table td:first-child {
+  position: sticky;
+  left: 0;
+  background: var(--color-bg-2);
+  z-index: 1;
+}
+
+.rftd-advice-detail .rftd-advice-table th:first-child {
+  z-index: 2;
+  background: var(--color-fill-2);
+}
+
+.rftd-check-modal .arco-modal-body {
+  padding-top: 12px;
+}
+
+.rftd-check-modal-body .rftd-advice-table {
+  max-height: min(60vh, 520px);
+}
+
+.rftd-check-modal-body .rftd-advice-table th:nth-child(2),
+.rftd-check-modal-body .rftd-advice-table td:nth-child(2),
+.rftd-check-modal-body .rftd-advice-table th:last-child,
+.rftd-check-modal-body .rftd-advice-table td:last-child {
+  text-align: left;
+  white-space: normal;
+  min-width: 120px;
+}
+
+.rftd-check-note,
+.rftd-check-links {
+  margin: 0 0 8px;
+  font-size: 12px;
+  color: var(--color-text-3);
+}
+
+.rftd-check-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.rftd-source summary {
+  cursor: pointer;
+}
+
+.rftd-source span {
+  display: block;
+  color: var(--color-text-2);
+  font-size: 12px;
+}
+
+/* 校核状态与可点击汇总按钮（统计分析表与成果面板共用） */
+.rftd-check-jump {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  flex-wrap: wrap;
+  cursor: pointer;
+  padding: 3px 8px;
+  min-height: 28px;
+  border: 1px solid var(--color-border-2);
+  background: var(--color-fill-1);
+  border-radius: 4px;
+  color: var(--color-text-2);
+  font: inherit;
+  font-size: 12px;
+  line-height: 18px;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.rftd-check-jump:hover,
+.rftd-check-jump[aria-pressed="true"],
+.rftd-check-jump[aria-expanded="true"] {
+  background: var(--color-fill-2);
+  border-color: rgb(var(--primary-5));
+}
+
+.rftd-check-jump:focus-visible {
+  outline: 2px solid rgb(var(--primary-6));
+  outline-offset: 2px;
+}
+
+.rftd-check-fail {
+  color: rgb(var(--danger-6));
+  font-weight: 600;
+}
+
+.rftd-check-pending {
+  color: rgb(var(--warning-6));
+  font-weight: 600;
+}
+
+.rftd-check-pass {
+  color: rgb(var(--success-6));
+  font-weight: 500;
+}
+
+/* 统计分析：逐库指标 + 联合合计 + 四库校核比对合并表 */
+.rftd-analysis-head-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px 12px;
+  flex-wrap: wrap;
+  margin-left: auto;
+}
+
+.rftd-analysis-range {
+  margin-left: 0;
+}
+
+.rftd-analysis-mode {
+  display: block;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 18px;
+  color: var(--color-text-3);
+  white-space: nowrap;
+}
+
+.rftd-analysis-summary-title {
+  color: rgb(var(--primary-6));
+  font-weight: 600;
+}
+
+.rftd-analysis-table .rftd-analysis-summary-col {
+  background: var(--color-primary-light-1, rgba(22, 93, 255, 0.04));
+  border-left: 1px solid var(--color-border-2);
+}
+
+.rftd-analysis-table .rftd-analysis-group-row .rftd-analysis-summary-col {
+  border-left: 0;
+}
+
+.rftd-analysis-group {
+  font-weight: 600;
+  font-size: 13px;
+  color: var(--color-text-1);
+}
+
+.rftd-analysis-note {
+  margin-left: 4px;
+  color: var(--color-text-4);
+  vertical-align: -2px;
+  cursor: help;
+}
+
+.rftd-analysis-cell-wrap {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-end;
+}
+
+.rftd-analysis-time,
+.rftd-analysis-sub {
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--color-text-3);
+}
+
+.rftd-tone-danger {
+  color: rgb(var(--danger-6));
+  font-weight: 600;
+}
+
+.rftd-tone-warning {
+  color: rgb(var(--warning-6));
+  font-weight: 600;
+}
+
+.rftd-tone-success {
+  color: rgb(var(--success-6));
+  font-weight: 500;
+}
+
+.rftd-tone-muted {
+  color: var(--color-text-3);
+}
+
+.rftd-analysis-sub.rftd-tone-danger,
+.rftd-analysis-sub.rftd-tone-warning,
+.rftd-analysis-sub.rftd-tone-success {
+  font-weight: 400;
+}
+
+.rftd-check-summary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.rftd-analysis-table .arco-table-td {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.rftd-analysis-table .arco-table-col-fixed-left {
+  white-space: normal;
+}
+
+.rftd-analysis-table .arco-table-cell-align-right {
+  justify-content: flex-end;
+}
+
+.rftd-analysis-table .rftd-analysis-group-row .arco-table-td {
+  height: 36px;
+  background: var(--color-fill-2) !important;
+}
+
+.rftd-analysis-table .rftd-analysis-group-row .rftd-analysis-group {
+  position: sticky;
+  left: 16px;
+}
+
+.rftd-analysis-table .rftd-analysis-group-row .arco-table-cell {
+  padding-top: 6px;
+  padding-bottom: 6px;
+}
+
+.rftd-check-cell {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 3px;
+}
+
+.rftd-check-issues {
+  font-size: 11px;
+  line-height: 16px;
+  color: rgb(var(--danger-6));
+  white-space: normal;
+  text-align: right;
+  max-width: 170px;
+}
+
+.rftd-check-issues.is-pending {
+  color: rgb(var(--warning-6));
+}
+
+/* 响应式断点适配 */
 @media (max-width: 768px) {
-  .rftd-metrics {
-    grid-template-columns: minmax(0, 1fr);
+  .rftd-summary-card .arco-card-body {
+    padding: 14px;
+  }
+
+  .rftd-detail-tabs > .arco-tabs-nav {
+    padding: 0 12px;
   }
 
   .rftd-dispatch-picker {
     width: 100%;
+    display: flex;
   }
 
+  .rftd-dispatch-picker > .arco-space-item:last-child {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .rftd-dispatch-select,
   .rftd-dispatch-picker .arco-select {
     width: 100% !important;
   }
+
+  .rftd-visual-side {
+    padding: 0 12px 12px;
+  }
+
+  .rftd-analysis-head-right,
+  .rftd-analysis-range {
+    margin-left: 0;
+  }
 }
 
-/* 水库预报成果：降雨－水位－出入库组合图 */
-.rftd-result-panel { position: relative; min-width: 0; }
-.rftd-result-panel:fullscreen { background: #fff; padding: 24px; overflow: auto; }
-.rftd-result-meta { display: flex; gap: 24px; flex-wrap: wrap; margin-bottom: 8px; font-size: 12px; color: var(--color-text-3); }
-.rftd-result-meta strong { color: var(--color-text-1); font-weight: 600; }
-.rftd-result-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
-.rftd-result-title { font-size: 15px; font-weight: 600; color: var(--color-text-1); }
-.rftd-series-toggles { display: flex; gap: 8px; flex-wrap: wrap; }
-.rftd-series-toggle { display: inline-flex; align-items: center; gap: 6px; padding: 2px 10px; border: 1px solid var(--color-border-2); border-radius: 14px; background: #fff; color: var(--color-text-2); font-size: 12px; line-height: 20px; cursor: pointer; }
-.rftd-series-toggle i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--dot); }
-.rftd-series-toggle.is-active { border-color: var(--dot); background: var(--dot); color: #fff; }
-.rftd-series-toggle.is-active i { background: #fff; }
-.rftd-result-actions { margin-left: auto; }
-.rftd-plot-stack { position: relative; }
-.rftd-rain-wrap { position: relative; }
-.rftd-rain-unit { position: absolute; left: 4px; top: 2px; z-index: 1; font-size: 12px; color: var(--color-text-3); }
-.rftd-rain-plot { width: 100%; height: 150px; }
-.rftd-main-wrap { position: relative; height: 330px; }
-.rftd-main-plot, .rftd-level-plot { position: absolute; inset: 0; }
-.rftd-level-plot { pointer-events: none; }
-.rftd-result-legend { display: flex; justify-content: center; gap: 20px; flex-wrap: wrap; margin-top: 6px; font-size: 12px; color: var(--color-text-2); }
-.rftd-result-legend span { display: inline-flex; align-items: center; gap: 6px; }
-.rftd-result-legend i { display: inline-block; border-radius: 2px; }
-.rftd-levels { display: flex; flex-wrap: wrap; gap: 6px 20px; margin-top: 14px; padding-top: 12px; border-top: 1px dashed var(--color-border-2); font-size: 12px; color: var(--color-text-2); }
-.rftd-levels b { color: var(--color-text-1); font-weight: 600; }
-.rftd-hover-tip { position: absolute; z-index: 6; min-width: 176px; padding: 10px 12px; border-radius: 4px; background: rgba(29, 33, 41, 0.94); box-shadow: 0 6px 16px rgba(0, 0, 0, 0.18); color: #fff; font-size: 12px; line-height: 20px; pointer-events: none; transform: translateX(14px); }
-.rftd-hover-tip.is-left { transform: translateX(calc(-100% - 14px)); }
-.rftd-hover-time { margin-bottom: 4px; padding-bottom: 6px; border-bottom: 1px solid rgba(255, 255, 255, 0.18); font-weight: 600; }
-.rftd-hover-row { display: flex; align-items: center; justify-content: space-between; gap: 18px; }
-.rftd-hover-row span { color: rgba(255, 255, 255, 0.72); }
-.rftd-hover-row b { font-weight: 600; font-variant-numeric: tabular-nums; }
-.rftd-forecast-start { position: absolute; top: 0; bottom: 0; z-index: 2; border-left: 1px dashed #f04469; pointer-events: none; }
-.rftd-forecast-start span { position: absolute; top: 0; left: 6px; padding: 0 4px; background: #fff; color: #f04469; font-size: 11px; line-height: 16px; white-space: nowrap; }
+@media (max-width: 520px) {
+  .rftd-visual-side .rftd-advice-summary {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
+  }
 
-/* 全过程阶段标注：区间名称居中显示在绘图区顶部，阶段之间以细虚线分隔 */
-.rftd-stage-band { position: absolute; top: 2px; z-index: 3; height: 20px; pointer-events: none; text-align: center; }
-.rftd-stage-band span { display: inline-block; padding: 0 10px; border-radius: 10px; background: rgba(29, 33, 41, 0.78); color: #fff; font-size: 12px; line-height: 20px; white-space: nowrap; }
-.rftd-stage-divider { position: absolute; top: 0; bottom: 0; z-index: 2; border-left: 1px dashed #86909c; pointer-events: none; }
-
-@media (max-width: 768px) {
-  .rftd-rain-plot { height: 120px; }
-  .rftd-main-wrap { height: 280px; }
-  .rftd-result-actions { margin-left: 0; }
+  .rftd-visual-side .rftd-advice-summary dd {
+    margin-bottom: 6px;
+  }
 }
 
-.forecast-input-series{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:20px;margin:16px 0}.forecast-input-series>.arco-table{min-width:0}@media(max-width:1000px){.forecast-input-series{grid-template-columns:minmax(0,1fr)}}
-
-/* 调度入参方案弹窗：规则 / 开度过程表与上方参数表的间距 */
-.rftd-plan-modal .arco-table { margin-top: 16px; }
-
-/* 统计分析：逐库指标横向对比表 */
-.rftd-analysis-range { margin-left: auto; }
-.rftd-analysis-mode { display: block; font-size: 12px; font-weight: 400; line-height: 18px; color: var(--color-text-3); white-space: nowrap; }
-.rftd-analysis-group { font-weight: 600; color: var(--color-text-1); }
-.rftd-analysis-note { margin-left: 4px; color: var(--color-text-4); vertical-align: -2px; }
-.rftd-analysis-time { font-size: 12px; line-height: 18px; color: var(--color-text-3); }
-.rftd-analysis-table .arco-table-td { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.rftd-action-help { display: block; margin-top: 6px; color: var(--color-text-3); font-size: 12px; line-height: 1.6; }

@@ -59,6 +59,15 @@
   line-height: 1.5;
 }
 
+.spatial-auto-parents .spatial-form-tip {
+  color: rgb(var(--warning-6));
+}
+
+.spatial-auto-empty {
+  color: var(--color-text-3);
+  font-size: 12px;
+}
+
 .spatial-link-row {
   display: grid;
   grid-template-columns: minmax(140px, 1fr) minmax(120px, 1fr) minmax(140px, 1.2fr);

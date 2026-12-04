@@ -25,7 +25,9 @@
   }
   function matches(row, region) {
     // 旧数据只有区域名称：仅在名称能对应目录时继承，不将干流/片区冒充河区档案。
-    return row.regionId ? row.regionId === region.id : row.region === region.name
+    // 预置代表站可能仍使用工程档案接入前的示例标识，按区域名称衔接到当前目录。
+    if (row.regionId && row.regionId === region.id) return true
+    return row.region === region.name && (!row.regionId || !!row.preset)
   }
   // 区域在参数预设中的代表站与权重；未配置时为空，不补示例站点。
   function defaults(region) {
@@ -115,10 +117,10 @@
 
   // 过程柱图：series 为时段雨量柱，compare 为同坐标的对照过程（如调整前的原雨型）。
   const RainProcessChart = {
-    props: { series: { type: Array, default: () => [] }, compare: { type: Array, default: () => [] }, times: { type: Array, default: () => [] } },
+    props: { series: { type: Array, default: () => [] }, compare: { type: Array, default: () => [] }, times: { type: Array, default: () => [] }, cumulative: Boolean },
     computed: {
       model() {
-        const width = 640, height = 240, padL = 44, padR = 12, padT = 18, padB = 34
+        const width = 640, height = 240, padL = 44, padR = this.cumulative ? 48 : 12, padT = 18, padB = 34
         const innerH = height - padT - padB
         const series = this.series.map(Number), compare = this.compare.map(Number)
         const max = series.concat(compare).reduce((m, v) => (Number.isFinite(v) && v > m ? v : m), 1)
@@ -132,14 +134,21 @@
         const labels = this.times.map((time, index) => ({ x: +(padL + index * bw + bw / 2).toFixed(2), text: axisLabel(time) })).filter((item, index) => index % stepN === 0)
         const points = compare.map((value, index) => [+(padL + index * bw + bw / 2).toFixed(2), +(padT + innerH - (Number.isFinite(value) ? value : 0) / max * innerH).toFixed(2)])
         const peak = series.reduce((best, value, index) => (Number.isFinite(value) && value > best.value ? { value, index } : best), { value: 0, index: -1 })
-        return { w: width, h: height, padL, padR, padT, padB, bars, ticks, labels, points, peakIndex: peak.index }
+        let running = 0
+        const cumulative = this.cumulative ? series.map((value) => { running += Number.isFinite(value) ? value : 0; return running }) : []
+        const cumulativeMax = cumulative.reduce((m, value) => value > m ? value : m, 1)
+        const cumulativeTicks = this.cumulative ? [0, 0.5, 1].map(part => ({ y: +(padT + innerH * (1 - part)).toFixed(2), label: (cumulativeMax * part).toFixed(1) })) : []
+        const cumulativePoints = cumulative.map((value, index) => [+(padL + index * bw + bw / 2).toFixed(2), +(padT + innerH - value / cumulativeMax * innerH).toFixed(2)])
+        return { w: width, h: height, padL, padR, padT, padB, bars, ticks, labels, points, peakIndex: peak.index, cumulativeTicks, cumulativePoints }
       },
     },
-    template: `<svg class="ds-chart" :viewBox="'0 0 ' + model.w + ' ' + model.h" role="img" aria-label="时段降雨过程柱状图">
+    template: `<svg class="ds-chart" :viewBox="'0 0 ' + model.w + ' ' + model.h" preserveAspectRatio="none" role="img" aria-label="时段降雨过程柱状图">
       <line v-for="(t, i) in model.ticks" :key="'grid' + i" class="ds-grid-line" :x1="model.padL" :x2="model.w - model.padR" :y1="t.y" :y2="t.y" />
       <text v-for="(t, i) in model.ticks" :key="'ty' + i" class="ds-axis-text" :x="model.padL - 8" :y="t.y + 4" text-anchor="end">{{ t.label }}</text>
       <text class="ds-axis-text" :x="model.padL - 8" :y="model.padT - 6" text-anchor="end">mm</text>
+      <text v-for="(t, i) in model.cumulativeTicks" :key="'cy' + i" class="ds-axis-text" :x="model.w - model.padR + 8" :y="t.y + 4">{{ t.label }}</text>
       <polyline v-if="model.points.length > 1" class="ds-compare-line" :points="model.points.map(p => p.join(',')).join(' ')" />
+      <polyline v-if="model.cumulativePoints.length > 1" class="ds-cum-line" :points="model.cumulativePoints.map(p => p.join(',')).join(' ')" />
       <rect v-for="(b, i) in model.bars" :key="'bar' + i" class="ds-bar" :class="{ 'is-peak': b.index === model.peakIndex }" :x="b.x" :y="b.y" :width="b.w" :height="b.h" rx="1.5">
         <title>{{ times[b.index] }}：{{ b.value }} mm</title>
       </rect>

@@ -2,6 +2,7 @@
   window.SpatialRuntime.mount({
   "entity": "basin",
   "view": "hierarchy",
-  "childEntity": "subBasin"
+  "childEntity": "subBasin",
+  "levels": ["basin", "subBasin", "riverZone"]
 })
 })()

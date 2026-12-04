@@ -25,20 +25,20 @@
       reach: '河段',
       section: '控制断面',
       riverZone: '河区',
-      spatialZone: '分区／圩区',
+      spatialZone: '分区',
     }[entity] || '空间对象'
   }
 
   function moduleTitle(entity) {
     return {
       township: '项目行政区划',
-      basin: '流域管理',
-      subBasin: '流域管理',
+      basin: '流域与河区',
+      subBasin: '流域与河区',
       river: '河流管理',
       reach: '河流管理',
-      section: '控制断面管理',
-      riverZone: '河区管理',
-      spatialZone: '分区／圩区管理',
+      section: '断面管理',
+      riverZone: '流域与河区',
+      spatialZone: '分区管理',
     }[entity] || '空间关系'
   }
 
@@ -78,6 +78,16 @@
     if (field.type === 'zoneRef') {
       return value ? store.nameOf('riverZone', value) : '未划区'
     }
+    if (field.type === 'riverParents') {
+      const info = store.riverAutoParents(record)
+      const parts = []
+      if (info.tags.length) parts.push(info.tags.map((tag) => tag.label).join('、'))
+      if (info.orphanZones.length) parts.push('所选河区未归属子流域：' + info.orphanZones.join('、'))
+      return parts.length ? parts.join('；') : '—'
+    }
+    if (field.type === 'linkedRivers') {
+      return store.riversLinkedTo(entity, record.key).map((river) => river.name).join('、') || '—'
+    }
     if (field.type === 'water') {
       const w = value || {}
       return [
@@ -90,18 +100,12 @@
         .map((link) => store.nameOf('reach', link.reachKey) + (link.stake ? '（' + link.stake + '）' : ''))
         .join('、') || '—'
     }
-    if (field.type === 'reachZone') {
-      return (value || []).map((k) => store.nameOf('reach', k)).join('、') || '—'
-    }
     if (field.key === 'code') {
       const code = store.publicCode(value)
       return code || '—'
     }
     if (field.type === 'stations') {
       return (value || []).map((s) => s.name + '/' + (s.purpose || '—') + '/' + (s.point || '—')).join('；') || '—'
-    }
-    if (field.type === 'modelMaps') {
-      return (value || []).map((m) => m.template + '/' + m.version + '/' + m.objectId).join('；') || '未映射'
     }
     return value === null || value === undefined || value === '' ? '—' : value
   }
@@ -115,7 +119,10 @@
       source: '人工维护',
       basinKey: entity === 'subBasin' ? (parentKey || undefined) : undefined,
       riverKey: entity === 'reach' ? (parentKey || undefined) : undefined,
+      subBasinKey: entity === 'riverZone' ? (parentKey || '') : undefined,
+      basinKeys: [],
       subBasinKeys: [],
+      riverZoneKeys: [],
       townshipKeys: [],
       reachKeys: [],
       reachLinks: [],
@@ -126,9 +133,7 @@
       bed: null,
       water: { warn: null, ensure: null },
       stations: [],
-      modelMaps: [],
       stationsText: '',
-      modelText: '',
     }
     return base
   }
@@ -142,7 +147,6 @@
     }
     if (entity === 'spatialZone') {
       form.stationsText = (record.stations || []).map((s) => s.name + '/' + (s.purpose || '') + '/' + (s.point || '')).join('\n')
-      form.modelText = (record.modelMaps || []).map((m) => m.template + '/' + m.version + '/' + m.objectId).join('\n')
     }
     return form
   }
@@ -172,35 +176,34 @@
       delete payload.stationsText
     }
     if (entity === 'spatialZone') {
+      payload.zoneType = '分区'
       payload.stations = parseLines(payload.stationsText, (line) => {
         const [name, purpose, point] = line.split('/')
         return { name: name || line, purpose: purpose || '—', point: point || '—' }
       })
-      payload.modelMaps = parseLines(payload.modelText, (line) => {
-        const [template, version, objectId] = line.split('/')
-        return { template: template || line, version: version || '—', objectId: objectId || '—' }
-      })
       delete payload.stationsText
-      delete payload.modelText
+      delete payload.source
     }
     delete payload.stationsText
-    delete payload.modelText
     return payload
   }
 
   function saveRecord(entity, form, editingKey) {
-    if (entity === 'riverZone') {
-      const conflict = (form.reachKeys || []).find((reachKey) => {
-        const owner = store.reachZoneOwner(reachKey)
-        return owner && owner.key !== (form.key || editingKey)
-      })
-      if (conflict) {
-        const owner = store.reachZoneOwner(conflict)
-        ArcoVue.Message.error('河段已归属' + owner.name + '，不可重复划区')
+    if (entity === 'river') {
+      const linkCount = (form.basinKeys || []).length + (form.subBasinKeys || []).length + (form.riverZoneKeys || []).length
+      if (!linkCount) {
+        ArcoVue.Message.error('请至少直接关联一个流域、子流域或河区')
         return null
       }
     }
     const payload = formToRecord(entity, form)
+    if (entity === 'basin' && editingKey) {
+      const existing = store.byKey(store.data.basins, editingKey)
+      if (existing) {
+        payload.name = existing.name
+        payload.code = existing.code
+      }
+    }
     const regions = entity === 'township' ? store.administrativeRegions() : collectionOf(entity)
     const duplicated = regions.some((item) => item.code === payload.code && item.key !== (payload.key || editingKey))
     if (duplicated) {
@@ -213,15 +216,6 @@
       return store.data.administrativeRoot
     }
     const list = entity === 'township' ? store.data.townships : regions
-    if (entity === 'riverZone') {
-      store.data.reaches.forEach((reach) => {
-        if (reach.zoneKey === payload.key && !(payload.reachKeys || []).includes(reach.key)) reach.zoneKey = ''
-      })
-      ;(payload.reachKeys || []).forEach((reachKey) => {
-        const reach = store.byKey(store.data.reaches, reachKey)
-        if (reach) reach.zoneKey = payload.key
-      })
-    }
     const index = list.findIndex((item) => item.key === payload.key)
     if (index >= 0) list.splice(index, 1, payload)
     else list.push(payload)
@@ -238,7 +232,7 @@
               class="pro-detail-field"
               v-for="field in detailFields"
               :key="field.key"
-              :class="{ 'is-full': field.span === 24 || field.type === 'water' || field.type === 'reachLinks' || field.type === 'stations' || field.type === 'modelMaps' }"
+              :class="{ 'is-full': field.span === 24 || field.type === 'water' || field.type === 'reachLinks' || field.type === 'stations' || field.type === 'riverParents' || field.type === 'linkedRivers' }"
             >
               <div class="pro-detail-label">
                 {{ field.label }}
@@ -292,9 +286,6 @@
               <a-form-item v-else-if="field.type === 'status'" :label="field.label" :field="field.key">
                 <a-select v-model="editor.status" :options="statusEditOptions" :disabled="!!field.formReadonly" />
               </a-form-item>
-              <a-form-item v-else-if="field.type === 'zoneType'" :label="field.label" :field="field.key">
-                <a-select v-model="editor.zoneType" :options="zoneTypeOptions" />
-              </a-form-item>
               <a-form-item
                 v-else-if="field.type === 'select'"
                 :label="field.label"
@@ -307,6 +298,7 @@
                   :options="selectOptions(field)"
                   :placeholder="'请选择' + field.label"
                   allow-clear
+                  allow-search
                   :disabled="!!field.formReadonly"
                 />
               </a-form-item>
@@ -318,20 +310,21 @@
                   :options="selectOptions(field)"
                   multiple
                   allow-clear
+                  allow-search
                   :placeholder="'请选择' + field.label"
                 />
               </a-form-item>
+              <a-form-item v-else-if="field.type === 'riverParents'" :label="field.label">
+                <div class="spatial-auto-parents">
+                  <a-space wrap>
+                    <a-tag v-for="tag in riverAutoParentInfo.tags" :key="tag.level + ':' + tag.key" size="small" color="arcoblue">{{ tag.label }}</a-tag>
+                    <span v-if="!riverAutoParentInfo.tags.length" class="spatial-auto-empty">—</span>
+                  </a-space>
+                  <p v-if="riverAutoParentInfo.orphanZones.length" class="spatial-form-tip">所选河区未归属子流域：{{ riverAutoParentInfo.orphanZones.join('、') }}，暂无法自动关联上级。</p>
+                </div>
+              </a-form-item>
               <a-form-item v-else-if="field.type === 'zoneRef'" :label="field.label">
                 <a-input :model-value="editor.zoneKey ? store.nameOf('riverZone', editor.zoneKey) : '未划区（河区管理维护）'" disabled />
-              </a-form-item>
-              <a-form-item v-else-if="field.type === 'reachZone'" :label="field.label" :field="field.key">
-                <a-select
-                  v-model="editor.reachKeys"
-                  :options="reachZoneOptions"
-                  multiple
-                  allow-clear
-                  placeholder="选择已有河段；冲突项禁选"
-                />
               </a-form-item>
               <a-form-item v-else-if="field.type === 'reachLinks'" :label="field.label">
                 <a-select
@@ -356,9 +349,6 @@
               </a-form-item>
               <a-form-item v-else-if="field.type === 'stations'" :label="field.label">
                 <a-textarea v-model="editor.stationsText" :auto-size="{ minRows: 2, maxRows: 5 }" placeholder="每行：站点/用途/测点" />
-              </a-form-item>
-              <a-form-item v-else-if="field.type === 'modelMaps'" :label="field.label">
-                <a-textarea v-model="editor.modelText" :auto-size="{ minRows: 2, maxRows: 5 }" placeholder="每行：模板/版本/对象标识；空则未映射" />
               </a-form-item>
             </a-col>
           </template>
@@ -405,12 +395,6 @@
           { label: '停用', value: 'disabled' },
         ]
       },
-      zoneTypeOptions() {
-        return [
-          { label: '分区', value: '分区' },
-          { label: '圩区', value: '圩区' },
-        ]
-      },
       editorRules() {
         const rules = {}
         store.fieldsOf(this.editorEntity, 'form').forEach((field) => {
@@ -420,17 +404,9 @@
         })
         return rules
       },
-      reachZoneOptions() {
-        const currentKey = this.editor.key
-        return store.data.reaches.map((reach) => {
-          const owner = store.reachZoneOwner(reach.key)
-          const taken = owner && owner.key !== currentKey
-          return {
-            label: reach.name + (taken ? '（已归属' + owner.name + '）' : !owner ? '（未划区）' : ''),
-            value: reach.key,
-            disabled: !!taken,
-          }
-        })
+      riverAutoParentInfo() {
+        if (this.editorEntity !== 'river' || !this.editor) return { tags: [], orphanZones: [] }
+        return store.riverAutoParents(this.editor)
       },
       detailRelationTitle() {
         return {
@@ -474,7 +450,7 @@
           return store.data.subBasins.filter((i) => i.basinKey === r.key).map((i) => ({ key: i.key, name: i.name, code: i.code, entity: 'subBasin' }))
         }
         if (entity === 'subBasin') {
-          return store.data.rivers.filter((i) => (i.subBasinKeys || []).includes(r.key)).map((i) => ({ key: i.key, name: i.name, code: i.code, entity: 'river' }))
+          return store.data.rivers.filter((i) => store.riverEffectiveSubBasinKeys(i).includes(r.key)).map((i) => ({ key: i.key, name: i.name, code: i.code, entity: 'river' }))
         }
         if (entity === 'river') {
           return store.data.reaches.filter((i) => i.riverKey === r.key).map((i) => ({ key: i.key, name: i.name, code: i.code, entity: 'reach' }))
@@ -529,6 +505,7 @@
         return store.options(field.options)
       },
       openDetail(entity, key) {
+        if (entity === 'river') { global.location.href = store.href('river', 'detail', { id: key }); return }
         if (entity === 'section') { global.location.href = store.href(entity, 'detail', { id: key }); return }
         const record = store.byKey(collectionOf(entity), key)
         this.detailEntity = entity
@@ -536,6 +513,11 @@
         this.detailVisible = true
       },
       openCreate(entity, parentKey) {
+        if (entity === 'basin') {
+          ArcoVue.Message.warning('八大流域为内置数据，不支持新增')
+          return
+        }
+        if (entity === 'river') { global.location.href = store.href('river', 'create'); return }
         if (entity === 'section') { global.location.href = store.href(entity, 'create'); return }
         this.suppressDirty = true
         this.editorMode = 'create'
@@ -546,6 +528,7 @@
         this.$nextTick(() => { this.suppressDirty = false })
       },
       openEdit(entity, key) {
+        if (entity === 'river') { global.location.href = store.href('river', 'edit', { id: key }); return }
         if (entity === 'section') { global.location.href = store.href(entity, 'edit', { id: key }); return }
         const record = store.byKey(collectionOf(entity), key)
         if (!record) {
@@ -718,10 +701,7 @@
         riverOptions() {
           const basinKey = this.form.basinKey
           return store.data.rivers
-            .filter((river) => !basinKey || (river.subBasinKeys || []).some((key) => {
-              const sub = store.byKey(store.data.subBasins, key)
-              return sub && sub.basinKey === basinKey
-            }))
+            .filter((river) => !basinKey || store.riverEffectiveBasinKeys(river).indexOf(basinKey) >= 0)
             .map((river) => ({ label: river.name, value: river.key }))
         },
         zoneOptions() {
@@ -739,13 +719,6 @@
             { label: '市级', value: 'city' },
             { label: '乡镇', value: 'township' },
             { label: '街道', value: 'street' },
-          ]
-        },
-        zoneTypeOptionsFilter() {
-          return [
-            { label: '全部', value: '' },
-            { label: '分区', value: '分区' },
-            { label: '圩区', value: '圩区' },
           ]
         },
         columns() {
@@ -772,10 +745,19 @@
               { title: '操作', dataIndex: 'operations', width: 180, slotName: 'operations' },
             ]
           }
+          if (entity === 'river') {
+            return [
+              { title: '河流名称', dataIndex: 'name', width: 200 },
+              { title: '河流编码', dataIndex: 'code', width: 130 },
+              { title: '所属流域河区', dataIndex: 'lineageText', width: 260, ellipsis: true, tooltip: true },
+              { title: '长度（km）', dataIndex: 'lengthText', width: 110 },
+              { title: '状态', dataIndex: 'status', width: 100, slotName: 'status' },
+              { title: '操作', dataIndex: 'operations', width: 140, slotName: 'operations' },
+            ]
+          }
           return [
             { title: '名称', dataIndex: 'name', width: 180 },
             { title: '编码', dataIndex: 'code', width: 120 },
-            { title: '类型', dataIndex: 'zoneType', width: 100 },
             { title: '上级分区', dataIndex: 'parentName', width: 140 },
             { title: '状态', dataIndex: 'status', width: 90, slotName: 'status' },
             { title: '操作', dataIndex: 'operations', width: 180, slotName: 'operations' },
@@ -828,12 +810,8 @@
           })) return false
           if (f.basinKey && !reachKeys.some((key) => {
             const reach = reachOf(key)
-            if (!reach) return false
-            const river = store.byKey(store.data.rivers, reach.riverKey)
-            return river && (river.subBasinKeys || []).some((sbKey) => {
-              const sub = store.byKey(store.data.subBasins, sbKey)
-              return sub && sub.basinKey === f.basinKey
-            })
+            const river = reach && store.byKey(store.data.rivers, reach.riverKey)
+            return river && store.riverEffectiveBasinKeys(river).indexOf(f.basinKey) >= 0
           })) return false
           if (f.zoneKey && !reachKeys.some((key) => {
             const reach = reachOf(key)
@@ -906,6 +884,12 @@
             row.code = store.publicCode(item.code)
             row.catalogTypeLabel = item.catalogType === 'street' ? '街道' : item.catalogType === 'township' ? '乡镇' : (item.zoneType || '—')
             row.parentName = item.parentKey ? store.nameOf('spatialZone', item.parentKey) : '—'
+            if (entity === 'river') {
+              row.lineageText = store.riverLineageText(item)
+              row.lengthText = item.lengthKm === null || item.lengthKm === undefined || item.lengthKm === '' || !Number.isFinite(Number(item.lengthKm))
+                ? '—'
+                : Number(item.lengthKm).toFixed(2)
+            }
             if (entity === 'section') {
               row.reachText = (item.reachLinks || []).map((link) => store.nameOf('reach', link.reachKey)).filter(Boolean).join('、') || '—'
               const numText = (value) => (value === null || value === undefined || value === '' || !Number.isFinite(Number(value)) ? '—' : Number(value).toFixed(2))
@@ -948,9 +932,9 @@
                         <a-input v-model="form.keyword" placeholder="输入查询内容" allow-clear @press-enter="onSearch" />
                       </a-form-item>
                     </a-col>
-                    <a-col v-if="entity === 'township' || entity === 'spatialZone'" :xs="24" :sm="12" :md="8">
-                      <a-form-item field="catalogType" :label="entity === 'township' ? '目录类型' : '类型'">
-                        <a-select v-model="form.catalogType" :options="entity === 'township' ? catalogTypeOptions : zoneTypeOptionsFilter" allow-clear />
+                    <a-col v-if="entity === 'township'" :xs="24" :sm="12" :md="8">
+                      <a-form-item field="catalogType" label="目录类型">
+                        <a-select v-model="form.catalogType" :options="catalogTypeOptions" allow-clear />
                       </a-form-item>
                     </a-col>
                     <a-col :xs="24" :sm="12" :md="8">
@@ -1028,7 +1012,7 @@
           entity,
           readonly,
           menuTitle: moduleTitle(entity),
-          createLabel: entity === 'section' ? '新增断面' : entity === 'spatialZone' ? '新增分区' : '新增',
+          createLabel: entity === 'section' ? '新增断面' : entity === 'spatialZone' ? '新增分区' : entity === 'river' ? '新增河流' : '新增',
         }
       },
     }
@@ -1038,7 +1022,9 @@
   function createHierarchyPage(cfg) {
     const entity = cfg.entity
     const childEntity = cfg.childEntity
-    const associateChild = !!cfg.associateChild
+    const levels = Array.isArray(cfg.levels) && cfg.levels.length ? cfg.levels.slice() : [entity, childEntity].filter(Boolean)
+    const rootEntity = levels[0]
+    const supportsZones = levels.indexOf('riverZone') >= 0
     const focusChild = !!cfg.focusChild
 
     return {
@@ -1048,16 +1034,16 @@
         const saved = store.loadListState(entity)
         const q = store.query()
         const expand = q.get('expand') || ''
+        const defaultExpanded = saved.expandedKeys && saved.expandedKeys.length
+          ? saved.expandedKeys
+          : (expand ? [expand] : (entity === 'basin' ? collectionOf(entity).map((item) => item.key) : []))
         return Object.assign(createOverlayState(), {
           form: { keyword: saved.keyword || '', status: saved.status || '' },
           isMobile: global.innerWidth <= 768,
           data: [],
           loading: false,
-          expandedKeys: saved.expandedKeys || (expand ? [expand] : []),
+          expandedKeys: defaultExpanded,
           pagination: { current: saved.page || 1, pageSize: saved.pageSize || 10, total: 0 },
-          associateVisible: false,
-          associateParent: null,
-          associateSelected: [],
         })
       },
       computed: Object.assign(createOverlayComputed(), {
@@ -1069,24 +1055,14 @@
           ]
         },
         columns() {
-          return [
+          const cols = [
             { title: '层级对象', dataIndex: 'name', width: 200, slotName: 'name' },
             { title: '类型', dataIndex: 'typeLabel', width: 96 },
-            { title: '状态／归属', dataIndex: 'statusText', width: 140, slotName: 'statusText' },
-            { title: '操作', dataIndex: 'operations', width: 280, slotName: 'operations' },
           ]
-        },
-        associateOptions() {
-          if (!this.associateParent) return []
-          return store.data.reaches.map((reach) => {
-            const owner = store.reachZoneOwner(reach.key)
-            const taken = owner && owner.key !== this.associateParent.key
-            return {
-              label: reach.name + (taken ? '（已归属' + owner.name + '）' : !owner ? '（未划区）' : ''),
-              value: reach.key,
-              disabled: !!taken,
-            }
-          })
+          if (entity === 'river') cols.push({ title: '归属空间', dataIndex: 'linkText', width: 240, ellipsis: true, tooltip: true })
+          cols.push({ title: '状态／归属', dataIndex: 'statusText', width: 140, slotName: 'statusText' })
+          cols.push({ title: '操作', dataIndex: 'operations', width: levels.length > 2 ? 340 : 280, slotName: 'operations' })
+          return cols
         },
       }),
       watch: {
@@ -1123,56 +1099,98 @@
             expandedKeys: this.expandedKeys,
           })
         },
-        childrenOf(parentKey) {
-          if (childEntity === 'subBasin') return store.data.subBasins.filter((item) => item.basinKey === parentKey)
-          if (childEntity === 'reach' && entity === 'river') return store.data.reaches.filter((item) => item.riverKey === parentKey)
-          if (childEntity === 'reach' && entity === 'riverZone') {
-            const zone = store.byKey(store.data.riverZones, parentKey)
-            return (zone?.reachKeys || []).map((key) => store.byKey(store.data.reaches, key)).filter(Boolean)
-          }
+        childLevelOf(level) {
+          const index = levels.indexOf(level)
+          return index >= 0 ? (levels[index + 1] || '') : ''
+        },
+        childrenOf(parentKey, parentLevel) {
+          const childLevel = this.childLevelOf(parentLevel)
+          if (childLevel === 'subBasin') return store.data.subBasins.filter((item) => item.basinKey === parentKey)
+          if (childLevel === 'riverZone') return store.data.riverZones.filter((item) => item.subBasinKey === parentKey)
+          if (childLevel === 'reach') return store.data.reaches.filter((item) => item.riverKey === parentKey)
           return []
+        },
+        rowOf(item, level) {
+          const childLevel = this.childLevelOf(level)
+          const children = childLevel ? this.childrenOf(item.key, level).map((child) => this.rowOf(child, childLevel)) : []
+          const row = {
+            key: item.key,
+            name: item.name,
+            code: store.publicCode(item.code),
+            typeLabel: store.TYPE_LABEL[level],
+            entity: level,
+            level,
+            isChild: level !== rootEntity,
+            status: item.status,
+            statusText: store.statusText(item.status),
+            subBasinKey: item.subBasinKey || '',
+            linkText: level === 'river' ? store.riverLineageText(item) : '',
+          }
+          if (children.length) row.children = children
+          return row
+        },
+        buildTree() {
+          const rows = collectionOf(entity).map((item) => this.rowOf(item, entity))
+          if (supportsZones) {
+            const validSubKeys = store.data.subBasins.map((item) => item.key)
+            const orphans = store.data.riverZones.filter((zone) => !zone.subBasinKey || validSubKeys.indexOf(zone.subBasinKey) < 0)
+            if (orphans.length) {
+              rows.push({
+                key: '__unassigned-river-zones__',
+                name: '未归属子流域的河区',
+                code: '',
+                typeLabel: '分组',
+                entity: 'group',
+                level: 'group',
+                isChild: false,
+                status: '',
+                statusText: '待归属',
+                children: orphans.map((zone) => this.rowOf(zone, 'riverZone')),
+              })
+            }
+          }
+          return rows
+        },
+        pruneRows(rows) {
+          const keyword = this.form.keyword
+          const status = this.form.status
+          const out = []
+          ;(rows || []).forEach((row) => {
+            const selfMatch = store.matchKeyword(row, keyword) && (row.entity === 'group' ? !status : store.matchStatus(row, status))
+            const allChildren = row.children || []
+            const matchedChildren = this.pruneRows(allChildren)
+            if (selfMatch) out.push(Object.assign({}, row, allChildren.length ? { children: allChildren } : {}))
+            else if (matchedChildren.length) out.push(Object.assign({}, row, { children: matchedChildren }))
+          })
+          return out
+        },
+        allKeys(rows) {
+          return (rows || []).reduce((keys, row) => keys.concat(row.key, this.allKeys(row.children || [])), [])
         },
         fetchData(page, pageSize) {
           this.loading = true
-          const parents = collectionOf(entity).filter((item) => {
-            const children = this.childrenOf(item.key)
-            const selfMatch = store.matchKeyword(item, this.form.keyword) && store.matchStatus(item, this.form.status)
-            const childMatch = children.some((child) => store.matchKeyword(child, this.form.keyword) && store.matchStatus(child, this.form.status))
-            if (this.form.keyword || this.form.status) return selfMatch || childMatch
-            return true
-          })
-          this.pagination.total = parents.length
+          const tree = this.pruneRows(this.buildTree())
+          this.pagination.total = tree.length
           this.pagination.current = page
           this.pagination.pageSize = pageSize
           const start = (page - 1) * pageSize
-          this.data = parents.slice(start, start + pageSize).map((parent) => ({
-            key: parent.key,
-            name: parent.name,
-            code: store.publicCode(parent.code),
-            typeLabel: store.TYPE_LABEL[entity],
-            entity,
-            status: parent.status,
-            statusText: store.statusText(parent.status),
-            isChild: false,
-            children: this.childrenOf(parent.key).map((child) => ({
-              key: child.key,
-              name: child.name,
-              code: store.publicCode(child.code),
-              typeLabel: store.TYPE_LABEL[childEntity],
-              entity: childEntity,
-              parentKey: parent.key,
-              status: child.status,
-              statusText: entity === 'riverZone' ? '归属' + parent.name : store.statusText(child.status),
-              isChild: true,
-            })),
-          }))
+          this.data = tree.slice(start, start + pageSize)
+          if (this.form.keyword || this.form.status) this.expandedKeys = this.allKeys(this.data)
           this.persist()
           this.loading = false
         },
         afterSave(saved) {
-          if (saved && (saved.basinKey || saved.riverKey || entity === 'riverZone')) {
-            const expandKey = saved.basinKey || saved.riverKey || saved.key
-            if (expandKey && !this.expandedKeys.includes(expandKey)) this.expandedKeys = this.expandedKeys.concat(expandKey)
+          if (saved) {
+            const keys = [saved.key]
+            if (saved.basinKey) keys.push(saved.basinKey)
+            if (saved.subBasinKey) {
+              keys.push(saved.subBasinKey)
+              const sub = store.byKey(store.data.subBasins, saved.subBasinKey)
+              if (sub && sub.basinKey) keys.push(sub.basinKey)
+            }
+            if (saved.riverKey) keys.push(saved.riverKey)
+            if (store.data.riverZones.some((zone) => zone.key === saved.key) && !saved.subBasinKey) keys.push('__unassigned-river-zones__')
+            this.expandedKeys = Array.from(new Set(this.expandedKeys.concat(keys.filter(Boolean))))
           }
           this.fetchData(this.pagination.current, this.pagination.pageSize)
         },
@@ -1181,37 +1199,43 @@
           this.form = { keyword: '', status: '' }
           this.fetchData(1, this.pagination.pageSize)
         },
-        expandAll() { this.expandedKeys = this.data.map((row) => row.key) },
+        expandAll() { this.expandedKeys = this.allKeys(this.data) },
         collapseAll() { this.expandedKeys = [] },
         onPageChange(page) { this.fetchData(page, this.pagination.pageSize) },
         onPageSizeChange(pageSize) { this.fetchData(1, pageSize) },
-        openAssociate(record) {
-          this.associateParent = store.byKey(store.data.riverZones, record.key)
-          this.associateSelected = (this.associateParent?.reachKeys || []).slice()
-          this.associateVisible = true
-        },
-        saveAssociate() {
-          const conflict = this.associateSelected.find((reachKey) => {
-            const owner = store.reachZoneOwner(reachKey)
-            return owner && owner.key !== this.associateParent.key
-          })
-          if (conflict) {
-            const owner = store.reachZoneOwner(conflict)
-            ArcoVue.Message.error('河段已归属' + owner.name + '，不可重复划区')
+        onDeleteRiverZone(record) {
+          const reaches = store.data.reaches.filter((reach) => reach.zoneKey === record.key)
+          const engineering = Object.keys(store.data.engineeringSpatial || {})
+            .map((id) => store.data.engineeringSpatial[id])
+            .filter((item) => item && item.riverZoneKey === record.key)
+          const townships = store.administrativeRegions().filter((region) => (region.coverZones || []).indexOf(record.key) >= 0)
+          if (reaches.length || engineering.length || townships.length) {
+            const parts = []
+            if (reaches.length) parts.push(reaches.length + ' 个河段')
+            if (engineering.length) parts.push(engineering.length + ' 个工程档案')
+            if (townships.length) parts.push(townships.length + ' 个行政区')
+            ArcoVue.Modal.warning({
+              title: '无法删除河区',
+              content: '「' + record.name + '」仍被 ' + parts.join('、') + ' 引用，暂不能删除。请先解除关联，或将河区改为停用。',
+              okText: '知道了',
+            })
             return
           }
-          store.data.reaches.forEach((reach) => {
-            if (reach.zoneKey === this.associateParent.key && !this.associateSelected.includes(reach.key)) reach.zoneKey = ''
+          ArcoVue.Modal.confirm({
+            title: '删除河区',
+            content: '确定删除「' + record.name + '」？删除后不可恢复。',
+            okText: '删除',
+            cancelText: '取消',
+            okButtonProps: { status: 'danger' },
+            onOk: () => {
+              const list = store.data.riverZones
+              const index = list.findIndex((zone) => zone.key === record.key)
+              if (index >= 0) list.splice(index, 1)
+              store.persistRecords()
+              ArcoVue.Message.success('河区已删除')
+              this.fetchData(this.pagination.current, this.pagination.pageSize)
+            },
           })
-          this.associateSelected.forEach((reachKey) => {
-            const reach = store.byKey(store.data.reaches, reachKey)
-            if (reach) reach.zoneKey = this.associateParent.key
-          })
-          this.associateParent.reachKeys = this.associateSelected.slice()
-          store.persistRecords()
-          this.associateVisible = false
-          ArcoVue.Message.success('划区关系已保存')
-          this.fetchData(this.pagination.current, this.pagination.pageSize)
         },
       }),
       template: `
@@ -1247,7 +1271,7 @@
               <div class="pro-toolbar-right">
                 <a-button @click="expandAll">展开全部</a-button>
                 <a-button @click="collapseAll">收起全部</a-button>
-                <a-button type="primary" @click="openCreate(entity)">
+                <a-button v-if="entity !== 'basin'" type="primary" @click="openCreate(entity)">
                   <template #icon><icon-plus /></template>{{ createLabel }}
                 </a-button>
               </div>
@@ -1265,24 +1289,37 @@
               <template #name="{ record }">
                 <span>{{ record.name }}</span>
                 <span v-if="record.code" class="spatial-code">{{ record.code }}</span>
+                <a-tag v-if="record.entity === 'riverZone' && !record.subBasinKey" size="small" color="orange" style="margin-left:8px">未归属子流域</a-tag>
               </template>
               <template #statusText="{ record }">
-                <a-tag v-if="!record.isChild || entity !== 'riverZone'" :color="record.status === 'enabled' ? 'green' : 'gray'" size="small">{{ record.statusText }}</a-tag>
-                <span v-else>{{ record.statusText }}</span>
+                <a-tag v-if="record.entity === 'group'" size="small" color="orange">{{ record.statusText }}</a-tag>
+                <a-tag v-else :color="record.status === 'enabled' ? 'green' : 'gray'" size="small">{{ record.statusText }}</a-tag>
               </template>
               <template #operations="{ record }">
                 <div class="pro-table-ops">
-                  <template v-if="!record.isChild">
+                  <template v-if="record.entity === 'basin'">
                     <a-button type="text" @click="openDetail(record.entity, record.key)"><template #icon><icon-eye /></template>查看</a-button>
                     <a-button type="text" @click="openEdit(record.entity, record.key)"><template #icon><icon-edit /></template>编辑</a-button>
-                    <a-button v-if="!associateChild" type="text" @click="openCreate(childEntity, record.key)">
-                      <template #icon><icon-plus /></template>{{ childEntity === 'subBasin' ? '新增子流域' : '新增河段' }}
-                    </a-button>
-                    <a-button v-else type="text" @click="openAssociate(record)"><template #icon><icon-link /></template>关联河段</a-button>
+                    <a-button type="text" @click="openCreate('subBasin', record.key)"><template #icon><icon-plus /></template>新增子流域</a-button>
                   </template>
-                  <template v-else>
-                    <a-button type="text" @click="openDetail(record.entity, record.key)"><template #icon><icon-eye /></template>{{ entity === 'riverZone' ? '查看河段' : '查看' }}</a-button>
-                    <a-button type="text" @click="openEdit(record.entity, record.key)"><template #icon><icon-edit /></template>{{ entity === 'riverZone' ? '编辑河段' : '编辑' }}</a-button>
+                  <template v-else-if="record.entity === 'subBasin'">
+                    <a-button type="text" @click="openDetail(record.entity, record.key)"><template #icon><icon-eye /></template>查看</a-button>
+                    <a-button type="text" @click="openEdit(record.entity, record.key)"><template #icon><icon-edit /></template>编辑</a-button>
+                    <a-button type="text" @click="openCreate('riverZone', record.key)"><template #icon><icon-plus /></template>新增河区</a-button>
+                  </template>
+                  <template v-else-if="record.entity === 'riverZone'">
+                    <a-button type="text" @click="openDetail(record.entity, record.key)"><template #icon><icon-eye /></template>查看</a-button>
+                    <a-button type="text" @click="openEdit(record.entity, record.key)"><template #icon><icon-edit /></template>编辑</a-button>
+                    <a-button type="text" status="danger" @click="onDeleteRiverZone(record)">删除</a-button>
+                  </template>
+                  <template v-else-if="record.entity === 'river'">
+                    <a-button type="text" @click="openDetail(record.entity, record.key)"><template #icon><icon-eye /></template>查看</a-button>
+                    <a-button type="text" @click="openEdit(record.entity, record.key)"><template #icon><icon-edit /></template>编辑</a-button>
+                    <a-button type="text" @click="openCreate('reach', record.key)"><template #icon><icon-plus /></template>新增河段</a-button>
+                  </template>
+                  <template v-else-if="record.entity === 'reach'">
+                    <a-button type="text" @click="openDetail(record.entity, record.key)"><template #icon><icon-eye /></template>查看</a-button>
+                    <a-button type="text" @click="openEdit(record.entity, record.key)"><template #icon><icon-edit /></template>编辑</a-button>
                   </template>
                 </div>
               </template>
@@ -1299,18 +1336,6 @@
               />
             </div>
           </a-card>
-
-          <a-modal
-            v-model:visible="associateVisible"
-            title="关联已有河段"
-            :width="560"
-            unmount-on-close
-            @ok="saveAssociate"
-            @cancel="associateVisible = false"
-          >
-            <a-select v-model="associateSelected" :options="associateOptions" multiple allow-clear placeholder="选择未划区或本河区已关联河段" style="width:100%" />
-            <p class="spatial-form-tip">同一河段最多归属一个河区；冲突项已禁选。</p>
-          </a-modal>
           ${overlayChrome(false)}
         </div>
       `,
@@ -1318,10 +1343,8 @@
         return {
           store,
           entity,
-          childEntity,
-          associateChild,
           menuTitle: moduleTitle(entity),
-          createLabel: entity === 'basin' ? '新增流域' : entity === 'river' ? '新增河流' : '新增河区',
+          createLabel: entity === 'basin' ? '新增流域' : entity === 'river' ? '新增河流' : '新增',
         }
       },
     }
@@ -1341,7 +1364,7 @@
       if (q.get('id')) params.set('id', q.get('id'))
       if (q.get('parent')) params.set('parent', q.get('parent'))
     }
-    if (entity === 'subBasin' || entity === 'reach') params.set('child', entity)
+    if (entity === 'subBasin' || entity === 'reach' || entity === 'riverZone') params.set('child', entity)
     const listEntity = listEntityOf(entity)
     const file = store.FILES[listEntity].list
     global.location.replace('./' + file + '?' + params.toString())

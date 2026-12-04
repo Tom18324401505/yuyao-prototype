@@ -19,7 +19,7 @@
   }
 
   function emptyEditor() {
-    return { id: '', account: '', name: '', orgKey: undefined, deptId: undefined, roleIds: [], status: 'enabled' }
+    return { id: '', account: '', name: '', phone: '', orgKey: undefined, deptId: undefined, roleIds: [], status: 'enabled' }
   }
 
   function openConfirm(options) {
@@ -66,12 +66,14 @@
         editorRules: {
           account: [{ required: true, message: '请输入账号' }],
           name: [{ required: true, message: '请输入姓名' }],
+          phone: [{ required: true, message: '请输入电话' }],
           orgKey: [{ required: true, message: '请选择所属机构单位' }],
         },
         // 设了 scroll.x 后未指定 width 的列会均分宽度，角色与授权来源两列需容纳两个标签，故全部显式定宽
         columns: [
           { title: '账号', dataIndex: 'account', width: 110 },
           { title: '姓名', dataIndex: 'name', width: 90 },
+          { title: '电话', dataIndex: 'phone', width: 130 },
           { title: '机构单位', dataIndex: 'orgKey', width: 150, slotName: 'orgKey' },
           { title: '科室', dataIndex: 'deptId', width: 130, slotName: 'dept' },
           { title: '角色', dataIndex: 'roleIds', width: 196, slotName: 'roles' },
@@ -247,6 +249,7 @@
           id: user.id,
           account: user.account,
           name: user.name,
+          phone: user.phone || '',
           orgKey: user.orgKey,
           deptId: (member && member.deptId) || undefined,
           roleIds: ((member && member.roleIds) || []).slice(),
@@ -291,6 +294,7 @@
         const res = Store.createUser({
           account: String(editor.account || '').trim(),
           name: String(editor.name || '').trim(),
+          phone: String(editor.phone || '').trim(),
           orgKey: editor.orgKey,
           status: editor.status,
           sourceAppId: APP_KEY,
@@ -324,6 +328,7 @@
         const editor = this.editor
         Store.updateUser(editor.id, {
           name: String(editor.name || '').trim(),
+          phone: String(editor.phone || '').trim(),
           orgKey: editor.orgKey,
           status: editor.status,
         })
@@ -525,6 +530,13 @@
               <a-col :span="isMobile ? 24 : 12">
                 <a-form-item label="姓名" field="name" required asterisk-position="end">
                   <a-input v-model="editor.name" placeholder="请输入姓名" allow-clear />
+                </a-form-item>
+              </a-col>
+            </a-row>
+            <a-row :gutter="16">
+              <a-col :span="isMobile ? 24 : 12">
+                <a-form-item label="电话" field="phone" required asterisk-position="end">
+                  <a-input v-model="editor.phone" placeholder="请输入电话" allow-clear />
                 </a-form-item>
               </a-col>
             </a-row>

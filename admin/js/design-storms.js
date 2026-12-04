@@ -1,11 +1,40 @@
 ;(function () {
-  const FREQ_OPTIONS = [
-    { label: 'P=0.5%', value: 'P=0.5%' },
-    { label: 'P=1%', value: 'P=1%' },
-    { label: 'P=2%', value: 'P=2%' },
-    { label: 'P=5%', value: 'P=5%' },
-    { label: 'P=10%', value: 'P=10%' },
-    { label: 'P=20%', value: 'P=20%' },
+  const RETURN_OPTIONS = [
+    { label: '5年一遇', value: '5年一遇' },
+    { label: '10年一遇', value: '10年一遇' },
+    { label: '20年一遇', value: '20年一遇' },
+    { label: '50年一遇', value: '50年一遇' },
+    { label: '100年一遇', value: '100年一遇' },
+    { label: '200年一遇', value: '200年一遇' },
+  ]
+
+  const FREQ_TO_RETURN = {
+    'P=20%': '5年一遇',
+    'P=10%': '10年一遇',
+    'P=5%': '20年一遇',
+    'P=2%': '50年一遇',
+    'P=1%': '100年一遇',
+    'P=0.5%': '200年一遇',
+  }
+
+  const RETURN_TO_FREQ = {
+    '5年一遇': 'P=20%',
+    '10年一遇': 'P=10%',
+    '20年一遇': 'P=5%',
+    '50年一遇': 'P=2%',
+    '100年一遇': 'P=1%',
+    '200年一遇': 'P=0.5%',
+  }
+
+  // 设计暴雨只导入这 7 个区域的降雨，不在系统内生成或换算。
+  const IMPORT_REGIONS = [
+    { id: 'zone:yaojiang', type: '流域', name: '姚江流域' },
+    { id: 'admin:330281', type: '行政区划', name: '余姚市' },
+    { id: 'zone:fenghui', type: '平原', name: '丰惠平原' },
+    { id: 'zone:siminghu', type: '库区', name: '四明湖水库' },
+    { id: 'zone:lianghui', type: '库区', name: '梁辉水库' },
+    { id: 'reservoir:x-sxk-reservoir', type: '库区', name: '双溪口水库' },
+    { id: 'zone:lubu', type: '库区', name: '陆埠水库' },
   ]
 
   const DURATION_OPTIONS = [
@@ -41,7 +70,7 @@
   }
 
   function emptyForm() {
-    return { freq: '', duration: '', pattern: '', keyword: '', regionType: '', regionId: '' }
+    return { returnPeriod: '', duration: '', keyword: '' }
   }
 
   // 默认区域为余姚市与参与水库的库区，代表站取参数预设中已配置的部分；未配置的保持为空。
@@ -50,28 +79,45 @@
     return region
   }
 
+  function importRegions() {
+    return IMPORT_REGIONS.map((region) => ({ id: region.id, type: region.type, name: region.name, amount: null, series: [], total: null, pattern: [] }))
+  }
+
+  // 命名雨型只提供峰现位置，具体时段权重由历时均分后的相对位置生成。
+  function patternAmounts(name, count) {
+    if (!(count > 0)) return []
+    if (!name || name === '平均') return Array.from({ length: count }, () => 1)
+    const peakRatio = { 烟花雨型: 0.42, 菲特雨型: 0.35, 深圳暴雨: 0.55, 利奇马雨型: 0.48 }[name] || 0.4
+    const peak = (count - 1) * peakRatio
+    return Array.from({ length: count }, (_, index) => {
+      const distance = Math.abs(index - peak) / count
+      return Number(Math.exp(-distance * 8).toFixed(6))
+    })
+  }
+
+  function returnLabel(record) {
+    if (!record) return '—'
+    if (record.returnPeriod) return record.returnPeriod
+    return FREQ_TO_RETURN[record.freq] || record.freq || '—'
+  }
+
   function emptyEditor() {
     return {
-      inputPath: 'DESIGN_CONDITIONS',
+      inputPath: 'IMPORTED',
       step: 1,
       duration: '24h',
       times: [],
       durations: [],
-      regions: RainfallDataset.defaultRegionDefs().map((def) => withRuleStations(RainfallDataset.regionDef(def))),
-      stationInput: [],
-      seriesName: '',
-      // 设计条件：总量控制方式、场次总量、雨型时间分布与统一雨强调整系数。
-      design: { totalControlMode: 'EVENT', targetEventTotal: null, amounts: [], coef: 1 },
-      result: null,
-      resultSignature: '',
-      processError: '',
-      activeRegion: '',
+      regions: importRegions(),
+      fileName: '',
       code: '',
       name: '',
-      freq: 'P=5%',
+      returnPeriod: '20年一遇',
       pattern: '平均',
-      combo: '',
+      coef: 1,
+      basis: '',
       note: '',
+      activeRegion: IMPORT_REGIONS[0].id,
       _id: '',
     }
   }
@@ -99,7 +145,8 @@
     mixins: [RainfallPageTools.DatasetEditor],
     data() {
       return {
-        freqOptions: FREQ_OPTIONS,
+        freqOptions: RETURN_OPTIONS,
+        importRegions: IMPORT_REGIONS,
         durationOptions: DURATION_OPTIONS,
         patternOptions: PATTERN_OPTIONS,
         form: emptyForm(),
@@ -118,12 +165,9 @@
           { title: '编码', dataIndex: 'code', width: 110 },
           { title: '名称', dataIndex: 'name', width: 200, ellipsis: true, tooltip: true },
           { title: '适用区域', dataIndex: 'regionText', width: 190, ellipsis: true, tooltip: true, slotName: 'regionText' },
-          { title: '频率', dataIndex: 'freq', width: 90 },
+          { title: '重现期', dataIndex: 'returnPeriod', width: 110, slotName: 'returnPeriod' },
           { title: '历时', dataIndex: 'duration', width: 70 },
           { title: '场次总量 (mm)', dataIndex: 'eventTotal', width: 120, align: 'right', slotName: 'eventTotal' },
-          { title: '雨型', dataIndex: 'pattern', width: 110 },
-          { title: '输入方式', dataIndex: 'inputPath', width: 120, slotName: 'inputPath' },
-          { title: '就绪状态', dataIndex: 'readiness', width: 100, slotName: 'readiness' },
           { title: '更新时间', dataIndex: 'updatedAt', width: 160 },
           { title: '操作', dataIndex: 'operations', width: 200, fixed: 'right', slotName: 'operations' },
         ],
@@ -131,6 +175,9 @@
         drawerMode: 'create',
         editor: emptyEditor(),
         saving: false,
+        editorProcessPage: 1,
+        detailProcessPage: 1,
+        legacyProcessPage: 1,
       }
     },
     computed: {
@@ -201,6 +248,44 @@
           ? Number((this.liveSummary.eventMeanTotal - target).toFixed(3))
           : null
       },
+      editorProcess() {
+        return this.editor.regions.find((region) => region.id === this.editor.activeRegion) || this.editor.regions[0] || null
+      },
+      editorProcessRows() {
+        const process = this.editorProcess
+        const times = (this.editor && this.editor.times) || []
+        if (!process || !process.series) return []
+        return times.map((time, index) => ({
+          key: time + '-' + index,
+          time,
+          value: this.num(process.series[index]),
+        }))
+      },
+      editorProcessPageRows() {
+        const start = (this.editorProcessPage - 1) * 8
+        return this.editorProcessRows.slice(start, start + 8)
+      },
+      detailProcess() {
+        const picked = IMPORT_REGIONS.find((region) => region.id === this.detailRegion) || IMPORT_REGIONS[0]
+        const rows = (this.dataset && this.dataset.regions) || (this.selected && this.selected.regions) || []
+        return rows.find((region) => region.name === picked.name) || null
+      },
+      detailProcessRows() {
+        const process = this.detailProcess
+        const times = (this.dataset && this.dataset.times) || []
+        const durations = (this.dataset && this.dataset.durations) || []
+        if (!process || !process.series) return []
+        return times.map((time, index) => ({
+          key: time + '-' + index,
+          time,
+          value: this.num(process.series[index]),
+          intensity: this.num(durations[index] ? process.series[index] / durations[index] : null),
+        }))
+      },
+      detailProcessPageRows() {
+        const start = (this.detailProcessPage - 1) * 8
+        return this.detailProcessRows.slice(start, start + 8)
+      },
       legacyTimes() {
         const selected = this.selected
         if (!selected || this.dataset) return []
@@ -217,6 +302,16 @@
           return { time: this.legacyTimes[index] || '', value: amount.toFixed(2), intensity: durations[index] > 0 ? (amount / durations[index]).toFixed(2) : '—', cum: cumulative.toFixed(2) }
         })
       },
+      legacyPageRows() {
+        const start = (this.legacyProcessPage - 1) * 8
+        return this.legacyRows.slice(start, start + 8)
+      },
+    },
+    watch: {
+      'editor.activeRegion'() { this.editorProcessPage = 1 },
+      'editor.times'() { this.editorProcessPage = 1 },
+      detailRegion() { this.detailProcessPage = 1 },
+      selectedId() { this.legacyProcessPage = 1 },
     },
     mounted() {
       this._onResize = () => {
@@ -271,9 +366,8 @@
         const form = this.form
         return this.mockList.filter((record) => {
           if (!this.inRegion(record)) return false
-          if (form.freq && record.freq !== form.freq) return false
+          if (form.returnPeriod && returnLabel(record) !== form.returnPeriod) return false
           if (form.duration && record.duration !== form.duration) return false
-          if (form.pattern && record.pattern !== form.pattern) return false
           const keyword = String(form.keyword || '').trim()
           if (keyword && String(record.code).indexOf(keyword) === -1 && String(record.name).indexOf(keyword) === -1) return false
           return true
@@ -317,7 +411,7 @@
       },
       goDetail(record) {
         this.selectRow(record)
-        this.detailRegion = record.dataset && record.dataset.regions[0] ? record.dataset.regions[0].id : ''
+        this.detailRegion = IMPORT_REGIONS[0].id
         this.detailVisible = true
       },
       closeDetail() {
@@ -337,7 +431,6 @@
         this.drawerMode = 'create'
         this.editor = emptyEditor()
         this.editor.code = nextCode(this.mockList)
-        this.editor.activeRegion = this.editor.regions[0] ? this.editor.regions[0].id : ''
         this.drawerVisible = true
       },
       // 旧资料只有单一区域过程与其他区域的累计量：原过程作为雨型时间分布或站点过程主输入带入，各区域总量沿用已保存值。
@@ -375,43 +468,147 @@
       openEdit(record) {
         this.drawerMode = 'edit'
         const editor = emptyEditor()
-        const dataset = record.dataset
+        const source = (record.dataset && record.dataset.regions) || record.regions || []
         Object.assign(editor, {
           code: record.code,
           name: record.name,
-          freq: record.freq,
-          pattern: record.pattern,
+          returnPeriod: returnLabel(record),
+          pattern: record.pattern || '平均',
+          coef: record.coef > 0 ? Number(record.coef) : 1,
           duration: record.duration,
-          combo: record.combo || '',
+          basis: record.basis || '',
           note: record.note || '',
           step: Number(record.step) || 1,
           _id: record.id,
         })
-        if (dataset) {
-          editor.inputPath = dataset.inputPath
-          editor.times = (dataset.times || []).slice()
-          editor.durations = (dataset.durations || []).slice()
-          editor.regions = dataset.regions.map((r) => ({
-            id: r.id, type: r.type, name: r.name,
-            areaCoef: r.areaCoef, intensityCoef: r.intensityCoef, partitionId: r.partitionId || '', baseTotal: r.baseTotal,
-            stations: (r.stations || []).map((s) => ({ code: s.code, name: s.name, weight: Number(s.weight), _key: s.code })),
-            pattern: (r.pattern || []).slice(), generated: (r.generated || []).slice(), series: (r.series || []).slice(), edited: !!r.edited,
-          }))
-          if (dataset.design) editor.design = RainfallPageTools.clone(dataset.design)
-          if (dataset.inputPath === 'STATION_PROCESS') editor.stationInput = (dataset.stationInput || []).map((s) => ({ code: s.code, name: s.name, series: (s.series || []).slice() }))
-        } else {
-          this.applyLegacy(editor, record)
+        editor.regions.forEach((region) => {
+          const hit = source.find((item) => item.name === region.name)
+          if (!hit) return
+          if (hit.series && hit.series.length) region.series = hit.series.slice()
+          if (hit.pattern && hit.pattern.length) region.pattern = hit.pattern.slice()
+          if (hit.total !== undefined && hit.total !== null) {
+            region.total = Number(hit.total)
+            region.amount = Number(hit.total)
+          }
+        })
+        const count = editor.regions[0] && editor.regions[0].series ? editor.regions[0].series.length : 0
+        if (count) {
+          editor.durations = RainfallDataset.durations(count * editor.step, editor.step)
+          editor.times = RainfallDataset.timeAxis(editor.durations)
         }
-        editor.activeRegion = editor.regions[0] ? editor.regions[0].id : ''
         this.editor = editor
-        if (dataset) {
-          editor.result = { at: Date.now() }
-          editor.resultSignature = this.inputSignature
-        }
         this.drawerVisible = true
       },
       closeDrawer() {
         this.drawerVisible = false
+      },
+      returnText(record) {
+        return returnLabel(record)
+      },
+      regionAmount(record, name) {
+        const rows = (record && record.dataset && record.dataset.regions) || (record && record.regions) || []
+        const hit = rows.find((item) => item.name === name)
+        if (!hit) return null
+        if (hit.series && hit.series.length) return Number(hit.series.reduce((sum, value) => sum + Number(value || 0), 0).toFixed(1))
+        if (hit.total !== undefined && hit.total !== null && hit.total !== '') return Number(hit.total)
+        return null
+      },
+      amountText(record, name) {
+        const value = this.regionAmount(record, name)
+        return value === null || Number.isNaN(value) ? '0.0' : value.toFixed(1)
+      },
+      editorAmount(region) {
+        if (region.series && region.series.length) return region.series.reduce((sum, value) => sum + Number(value || 0), 0).toFixed(1)
+        if (region.total !== undefined && region.total !== null && region.total !== '') return Number(region.total).toFixed(1)
+        return '0.0'
+      },
+      downloadImportTemplate() {
+        const count = RainfallDataset.durations(durationHours(this.editor.duration), this.editor.step).length
+        if (!(count > 0) || count > 10000) return ArcoVue.Message.warning('请先选择有效的历时和步长')
+        const header = ['时段'].concat(IMPORT_REGIONS.map((region) => region.name))
+        const rows = []
+        for (let i = 1; i <= count; i += 1) rows.push([i].concat(IMPORT_REGIONS.map(() => '')))
+        RainfallPageTools.downloadCsv('设计暴雨区域降雨模板.csv', header, rows)
+      },
+      pickImportFile() {
+        if (this.$refs.importFile) this.$refs.importFile.click()
+      },
+      onImportFile(event) {
+        const file = event.target.files && event.target.files[0]
+        event.target.value = ''
+        if (!file) return
+        const reader = new FileReader()
+        reader.onload = () => {
+          try {
+            const series = this.parseRegionCsv(String(reader.result || ''))
+            const count = series[0].length
+            this.editor.regions.forEach((region, index) => {
+              region.series = series[index]
+              region.pattern = []
+              region.total = Number(series[index].reduce((sum, value) => sum + value, 0).toFixed(1))
+              region.amount = region.total
+            })
+            this.editor.durations = this.editor.regions[0].series.map(() => this.editor.step)
+            this.editor.times = RainfallDataset.timeAxis(this.editor.durations)
+            this.editor.fileName = file.name
+            this.editor.inputPath = 'IMPORTED'
+            this.editor.activeRegion = IMPORT_REGIONS[0].id
+            ArcoVue.Message.success('已导入 ' + count + ' 个时段的区域降雨')
+          } catch (error) {
+            ArcoVue.Message.warning(error.message)
+          }
+        }
+        reader.readAsText(file, 'utf-8')
+      },
+      parseRegionCsv(text) {
+        const lines = String(text || '').replace(/^\uFEFF/, '').split(/\r?\n/).map((line) => line.trim()).filter(Boolean)
+        if (lines.length < 2) throw new Error('导入文件至少包含表头和一行雨量')
+        const header = lines[0].split(',').map((cell) => cell.trim())
+        const indexes = IMPORT_REGIONS.map((region) => header.indexOf(region.name))
+        if (indexes.some((index) => index < 0)) throw new Error('表头须包含：' + IMPORT_REGIONS.map((region) => region.name).join('、'))
+        const series = IMPORT_REGIONS.map(() => [])
+        lines.slice(1).forEach((line, rowIndex) => {
+          const cols = line.split(',').map((cell) => cell.trim())
+          indexes.forEach((col, index) => {
+            if (cols[col] === '' || cols[col] === undefined) throw new Error('第 ' + (rowIndex + 2) + ' 行存在未填写的雨量')
+            const value = Number(cols[col])
+            if (!Number.isFinite(value) || value < 0) throw new Error('第 ' + (rowIndex + 2) + ' 行雨量须为不小于 0 的数字')
+            series[index].push(value)
+          })
+        })
+        return series
+      },
+      ensureAxis() {
+        const list = RainfallDataset.durations(durationHours(this.editor.duration), this.editor.step)
+        if (!(list.length > 0) || list.length > 10000) {
+          ArcoVue.Message.warning('请先选择有效的历时和步长')
+          return false
+        }
+        this.editor.durations = list
+        this.editor.times = RainfallDataset.timeAxis(list)
+        return true
+      },
+      convertByPattern() {
+        if (!this.ensureAxis()) return
+        const coef = Number(this.editor.coef)
+        if (!Number.isFinite(coef) || coef <= 0) return ArcoVue.Message.warning('相关系数须大于 0')
+        const missing = this.editor.regions.filter((region) => region.amount === null || region.amount === '' || !Number.isFinite(Number(region.amount)) || Number(region.amount) < 0)
+        if (missing.length) return ArcoVue.Message.warning('请填写各区域降雨量')
+        const amounts = patternAmounts(this.editor.pattern, this.editor.durations.length)
+        try {
+          this.editor.regions.forEach((region) => {
+            const result = RainfallDataset.generate(region.amount, { amounts, coef }, this.editor.durations)
+            region.series = result.series
+            region.pattern = result.original
+            region.total = Number(result.series.reduce((sum, value) => sum + value, 0).toFixed(1))
+          })
+          this.editor.inputPath = 'PATTERN'
+          this.editor.fileName = ''
+          if (!this.editor.activeRegion) this.editor.activeRegion = IMPORT_REGIONS[0].id
+          ArcoVue.Message.success('已按雨型换算各区域降雨过程')
+        } catch (error) {
+          ArcoVue.Message.warning(error.message)
+        }
       },
       selectInputPath(path) {
         if (path === this.editor.inputPath) return
@@ -556,34 +753,73 @@
         const editor = this.editor
         if (!String(editor.code || '').trim()) return ArcoVue.Message.warning('请填写编码')
         if (!String(editor.name || '').trim()) return ArcoVue.Message.warning('请填写名称')
-        if (!editor.regions.length) return ArcoVue.Message.warning('请至少选择一个区域')
-        if (this.mockList.some((r) => r.id !== editor._id && r.code === editor.code.trim())) return ArcoVue.Message.warning('方案编码重复')
-        if (!this.axisCurrent) return ArcoVue.Message.warning(editor.times.length ? '历时或步长已变化，请重新建立时段' : '请先建立时段')
-        if (!editor.result) return ArcoVue.Message.warning(editor.inputPath === 'DESIGN_CONDITIONS' ? '请先生成各区域过程' : '请先计算面雨量')
-        if (!this.resultCurrent) return ArcoVue.Message.warning('输入已修改，请重新生成或重新计算')
-        if (editor.regions.some((r) => !r.series.length)) return ArcoVue.Message.warning('存在缺少降雨过程的区域，请重新生成或计算')
-        const dataset = this.buildDataset()
-        RainfallDataset.finalize(dataset)
-        if (dataset.validationErrors.length) return ArcoVue.Message.warning(dataset.validationErrors[0])
+        if (!editor.returnPeriod) return ArcoVue.Message.warning('请选择重现期')
+        if (this.mockList.some((record) => record.id !== editor._id && record.code === editor.code.trim())) return ArcoVue.Message.warning('方案编码重复')
+        const imported = editor.regions.every((region) => region.series && region.series.length)
+        const previous = this.mockList.find((record) => record.id === editor._id)
+        if (!imported && !(previous && (previous.dataset || (previous.regions && previous.regions.length)))) {
+          return ArcoVue.Message.warning('请导入降雨，或填写雨量后按雨型换算')
+        }
+        let dataset = previous && previous.dataset
+        if (imported) {
+          dataset = {
+            ownerType: 'design',
+            inputPath: editor.inputPath === 'PATTERN' ? 'PATTERN' : 'IMPORTED',
+            sourceKind: editor.inputPath === 'PATTERN' ? 'pattern' : 'region-import',
+            step: Number(editor.step || 1),
+            times: editor.times.slice(),
+            durations: editor.durations.slice(),
+            design: null,
+            stationInput: [],
+            regions: editor.regions.map((region) => ({
+              id: region.id,
+              type: region.type,
+              name: region.name,
+              areaCoef: 1,
+              intensityCoef: 1,
+              partitionId: '',
+              baseTotal: null,
+              stations: [],
+              pattern: (region.pattern || []).slice(),
+              generated: [],
+              series: region.series.slice(),
+              edited: false,
+            })),
+            partitionSet: { checkStatus: 'pending', rows: [], updatedAt: '' },
+            ruleSnapshot: [],
+            updatedAt: stampNow(),
+          }
+          RainfallDataset.finalize(dataset)
+          if (dataset.validationErrors.length) return ArcoVue.Message.warning(dataset.validationErrors[0])
+        }
         this.saving = true
         setTimeout(() => {
-          const primary = dataset.regions[0]
+          const primary = (dataset && dataset.regions && dataset.regions[0]) || editor.regions[0]
           const change = {
             code: editor.code.trim(),
             name: editor.name.trim(),
-            freq: editor.freq,
-            duration: editor.duration,
+            returnPeriod: editor.returnPeriod,
+            freq: RETURN_TO_FREQ[editor.returnPeriod] || '',
             pattern: editor.pattern,
-            combo: editor.combo,
+            coef: Number(editor.coef) || 1,
+            duration: editor.duration,
+            basis: editor.basis,
             note: editor.note,
             step: Number(editor.step || 1),
-            regionId: primary.id, regionType: primary.type, region: primary.name,
-            regionNames: dataset.regions.map((r) => r.name),
-            inputPath: dataset.inputPath,
-            times: dataset.times.slice(),
-            series: primary.series.slice(),
-            // 兼容投影：旧读取方按「区域名＋累计量＋系数」使用；完整过程以 dataset 为准。
-            regions: dataset.regions.map((r) => ({ id: r.id, name: r.name, total: r.total, areaCoef: r.areaCoef, intensityCoef: r.intensityCoef })),
+            regionId: primary.id,
+            regionType: primary.type,
+            region: primary.name,
+            regionNames: IMPORT_REGIONS.map((region) => region.name),
+            inputPath: editor.inputPath === 'PATTERN' ? 'PATTERN' : 'IMPORTED',
+            times: dataset && dataset.times ? dataset.times.slice() : [],
+            series: primary.series ? primary.series.slice() : [],
+            regions: (dataset ? dataset.regions : editor.regions).map((region) => ({
+              id: region.id,
+              name: region.name,
+              total: region.total,
+              pattern: region.pattern || [],
+              series: region.series || [],
+            })),
             dataset,
             editor: '当前用户',
             updatedAt: stampNow(),
@@ -593,12 +829,8 @@
             this.mockList.unshift(record)
             this.selectedId = record.id
             ArcoVue.Message.success('设计暴雨已新增')
-          } else {
-            const target = this.mockList.find((record) => record.id === editor._id)
-            if (target) {
-              ;['inputMode', 'distribution', 'arealInput', 'stations'].forEach((key) => { delete target[key] })
-              Object.assign(target, change)
-            }
+          } else if (previous) {
+            Object.assign(previous, change)
             ArcoVue.Message.success('设计暴雨已保存')
           }
           this.persist()
@@ -623,11 +855,9 @@
                 label-align="left"
               >
                 <a-row :gutter="16">
-                  <a-col :xs="24" :md="8"><a-form-item label="区域类型"><a-select v-model="form.regionType" :options="['行政区划','河区','库区']" placeholder="全部" allow-clear @change="form.regionId=''" /></a-form-item></a-col>
-                  <a-col :xs="24" :md="8"><a-form-item label="适用区域"><administrative-select v-if="form.regionType==='行政区划'" v-model="form.regionId" value-mode="rainfall" placeholder="全部" /><a-select v-else v-model="form.regionId" :options="filterRegionOptions" placeholder="全部" allow-clear /></a-form-item></a-col>
                   <a-col :xs="24" :sm="isMobile ? 24 : 12" :md="8">
-                    <a-form-item field="freq" label="频率">
-                      <a-select v-model="form.freq" :options="freqOptions" placeholder="全部" allow-clear />
+                    <a-form-item field="returnPeriod" label="重现期">
+                      <a-select v-model="form.returnPeriod" :options="freqOptions" placeholder="全部" allow-clear />
                     </a-form-item>
                   </a-col>
                   <a-col :xs="24" :sm="isMobile ? 24 : 12" :md="8">
@@ -636,11 +866,6 @@
                     </a-form-item>
                   </a-col>
                   <a-col :xs="24" :sm="isMobile ? 24 : 12" :md="8">
-                    <a-form-item field="pattern" label="雨型">
-                      <a-select v-model="form.pattern" :options="patternOptions" placeholder="全部" allow-clear />
-                    </a-form-item>
-                  </a-col>
-                  <a-col v-show="searchExpanded" :xs="24" :sm="isMobile ? 24 : 12" :md="8">
                     <a-form-item field="keyword" label="关键词">
                       <a-input v-model="form.keyword" placeholder="编码 / 名称" allow-clear @press-enter="onSearch" />
                     </a-form-item>
@@ -697,10 +922,9 @@
             row-key="id"
             @row-click="goDetail"
           >
+            <template #returnPeriod="{ record }">{{ returnText(record) }}</template>
             <template #regionText="{ record }">{{ regionText(record) }}</template>
             <template #eventTotal="{ record }"><span class="ds-num">{{ eventTotalOf(record) === null ? '—' : Number(eventTotalOf(record)).toFixed(1) }}</span></template>
-            <template #inputPath="{ record }">{{ pathLabel(record) }}</template>
-            <template #readiness="{ record }"><a-tag :color="readiness(record).color" size="small">{{ readiness(record).label }}</a-tag></template>
             <template #operations="{ record }">
               <a-space class="pro-table-ops" :size="4">
                 <a-button type="text" size="small" @click.stop="goDetail(record)"><template #icon><icon-eye /></template>查看</a-button>
@@ -737,14 +961,9 @@
               <h2 class="ds-detail-title">{{ selected.name }}</h2>
               <div class="ds-tags">
                 <span class="ds-code">{{ selected.code }}</span>
-                <a-tag color="arcoblue" size="small">{{ selected.freq }}</a-tag>
+                <a-tag color="arcoblue" size="small">{{ returnText(selected) }}</a-tag>
                 <a-tag color="purple" size="small">{{ selected.duration }}</a-tag>
-                <a-tag color="gray" size="small">{{ selected.pattern }}</a-tag>
-                <a-tag :color="readiness(selected).color" size="small">{{ readiness(selected).label }}</a-tag>
               </div>
-            </div>
-            <div class="ds-version-row">
-              <a-button @click="openEdit(selected)">编辑</a-button>
             </div>
           </div>
 
@@ -757,8 +976,8 @@
                   <div class="pro-detail-value">{{ regionText(selected) }}</div>
                 </div>
                 <div class="pro-detail-field">
-                  <div class="pro-detail-label">频率</div>
-                  <div class="pro-detail-value">{{ selected.freq }}</div>
+                  <div class="pro-detail-label">重现期</div>
+                  <div class="pro-detail-value">{{ returnText(selected) }}</div>
                 </div>
                 <div class="pro-detail-field">
                   <div class="pro-detail-label">历时</div>
@@ -769,8 +988,12 @@
                   <div class="pro-detail-value">{{ selected.step }} 小时</div>
                 </div>
                 <div class="pro-detail-field">
-                  <div class="pro-detail-label">输入方式</div>
-                  <div class="pro-detail-value">{{ pathLabel(selected) }}</div>
+                  <div class="pro-detail-label">来源依据</div>
+                  <div class="pro-detail-value">{{ selected.basis || '—' }}</div>
+                </div>
+                <div class="pro-detail-field pro-detail-field--full">
+                  <div class="pro-detail-label">说明</div>
+                  <div class="pro-detail-value">{{ selected.note || '—' }}</div>
                 </div>
                 <div class="pro-detail-field">
                   <div class="pro-detail-label">场次总量 (mm)</div>
@@ -780,115 +1003,78 @@
                   <div class="pro-detail-label">维护人 / 时间</div>
                   <div class="pro-detail-value">{{ selected.editor }} · {{ selected.updatedAt }}</div>
                 </div>
-                <div class="pro-detail-field pro-detail-field--full">
-                  <div class="pro-detail-label">雨型组合方式</div>
-                  <div class="pro-detail-value">{{ selected.combo || '—' }}</div>
-                </div>
-                <div class="pro-detail-field pro-detail-field--full">
-                  <div class="pro-detail-label">说明</div>
-                  <div class="pro-detail-value">{{ selected.note || '—' }}</div>
+              </div>
+            </div>
+          </section>
+
+          <section class="ds-section">
+            <h3 class="ds-section-title">区域降雨</h3>
+            <div class="ds-import-grid">
+              <div
+                v-for="region in importRegions"
+                :key="region.id"
+                class="ds-import-card"
+                :class="{ 'is-active': region.id === detailRegion }"
+                @click="detailRegion = region.id"
+              >
+                <div class="ds-import-name">{{ region.name }}</div>
+                <div class="ds-import-value">{{ amountText(selected, region.name) }}<span>(mm)</span></div>
+              </div>
+            </div>
+          </section>
+
+          <section v-if="dataset && detailProcess && detailProcess.series && detailProcess.series.length" class="ds-section">
+            <div class="ds-section-head">
+              <h3 class="ds-section-title">{{ detailProcess.name }}</h3>
+              <span class="ds-section-meta">{{ dataset.times.length }} 个时段</span>
+            </div>
+            <div class="ds-process-grid">
+              <div class="ds-chart-wrap ds-chart-fill">
+                <rain-process-chart :series="detailProcess.series" :compare="detailProcess.pattern" :times="dataset.times" />
+              </div>
+              <div class="ds-process-scroll ds-result-table">
+                <a-table
+                  size="small"
+                  :columns="[{ title: '时段', dataIndex: 'time' }, { title: '时段雨量 (mm)', dataIndex: 'value' }, { title: '平均雨强 (mm/h)', dataIndex: 'intensity' }]"
+                  :data="detailProcessPageRows"
+                  :pagination="false"
+                  :bordered="false"
+                  row-key="key"
+                />
+                <div class="ds-process-total"><span>合计</span><span>{{ num(detailProcess.total, 3) }}</span></div>
+                <div v-if="detailProcessRows.length > 8" class="ds-process-pager">
+                  <a-pagination :total="detailProcessRows.length" :current="detailProcessPage" :page-size="8" size="small" show-total @change="page => detailProcessPage = page" />
                 </div>
               </div>
             </div>
           </section>
 
-          <template v-if="dataset">
-            <section class="ds-section">
-              <div class="ds-section-head">
-                <h3 class="ds-section-title">区域降雨过程</h3>
-                <span class="ds-section-meta">{{ dataset.regions.length }} 个区域 · {{ dataset.times.length }} 个时段</span>
-              </div>
-              <a-tabs v-model:active-key="detailRegion" type="rounded" size="small" class="ds-region-tabs">
-                <a-tab-pane v-for="region in dataset.regions" :key="region.id" :title="region.name + ' · ' + num(region.total, 2) + ' mm'">
-                  <div class="ds-process-grid">
-                    <div class="ds-chart-wrap">
-                      <rain-process-chart :series="region.series" :compare="region.pattern" :times="dataset.times" />
-                      <div class="ds-legend">
-                        <span class="ds-legend-item"><span class="ds-legend-dot"></span>时段雨量（mm）</span>
-                        <span v-if="region.pattern.length" class="ds-legend-item"><span class="ds-legend-dot is-compare"></span>原雨型过程（mm）</span>
-                      </div>
-                    </div>
-                    <div class="ds-process-scroll ds-result-table">
-                      <table class="ds-input-table">
-                        <thead><tr><th>时段</th><th>时段雨量 (mm)</th><th class="ds-intensity-col">平均雨强 (mm/h)</th><th v-if="region.pattern.length" class="ds-compare-col">原雨型 (mm)</th></tr></thead>
-                        <tbody>
-                          <tr v-for="(time, i) in dataset.times" :key="time">
-                            <td>{{ time }}</td><td>{{ num(region.series[i]) }}</td>
-                            <td class="ds-intensity-col">{{ num(region.series[i] / dataset.durations[i]) }}</td>
-                            <td v-if="region.pattern.length" class="ds-compare-col">{{ num(region.pattern[i]) }}</td>
-                          </tr>
-                          <tr class="ds-total-row"><td>合计</td><td>{{ num(region.total, 3) }}</td><td></td><td v-if="region.pattern.length">{{ num(region.pattern.reduce((s, v) => s + Number(v), 0), 3) }}</td></tr>
-                        </tbody>
-                      </table>
-                    </div>
-                  </div>
-                  <div class="ds-region-metrics">
-                    <span>峰值时段雨强 <strong>{{ num(region.peakIntensity) }}</strong> mm/h<template v-if="region.peakIntensity">（{{ region.peakWindow }} 小时时段）</template></span>
-                    <span>峰现时段 <strong>{{ peakText(region, dataset.times) }}</strong></span>
-                  </div>
-                </a-tab-pane>
-              </a-tabs>
-            </section>
-
-            <section class="ds-section">
-              <h3 class="ds-section-title">场次汇总</h3>
-              <a-alert v-if="!summary.available" type="warning" :closable="false">场次汇总不可用：{{ summary.reason }}</a-alert>
-              <div v-else class="ds-process-scroll">
-                <table class="ds-input-table">
-                  <thead><tr><th>计算分区</th><th>分区编码</th><th>面积（km²）</th><th>映射区域</th><th>区域累计面雨量 (mm)</th></tr></thead>
-                  <tbody>
-                    <tr v-for="row in summaryRows" :key="row.id"><td>{{ row.partition }}</td><td>{{ row.code }}</td><td>{{ row.area }}</td><td>{{ row.region }}</td><td>{{ num(row.total, 3) }}</td></tr>
-                    <tr class="ds-total-row"><td colspan="2">场次平均累计面雨量</td><td>{{ num(summary.totalArea, 2) }}</td><td>不重叠分区面积加权</td><td>{{ summary.eventMeanTotal }}</td></tr>
-                  </tbody>
-                </table>
-              </div>
-            </section>
-
-            <section class="ds-section">
-              <h3 class="ds-section-title">采用规则</h3>
-              <div class="ds-process-scroll">
-                <table class="ds-input-table">
-                  <thead><tr><th>区域</th><th>类型</th><th>代表站及权重</th><th>面雨量系数</th><th>雨强调整系数</th><th>计算分区</th></tr></thead>
-                  <tbody>
-                    <tr v-for="region in dataset.regions" :key="region.id">
-                      <td>{{ region.name }}</td><td>{{ region.type }}</td><td>{{ stationText(region) }}</td>
-                      <td>{{ num(region.areaCoef, 4) }}</td><td>{{ num(region.intensityCoef, 2) }}</td><td>{{ partitionName(region.partitionId) }}</td>
-                    </tr>
-                  </tbody>
-                </table>
-              </div>
-            </section>
-          </template>
-
           <template v-else>
-            <a-alert type="warning" :closable="false" class="ds-legacy-alert">该资料仅有单一区域过程，缺少完整的区域降雨过程；编辑并重新生成后方可供预报采用。</a-alert>
+            <a-alert type="warning" :closable="false" class="ds-legacy-alert">该资料尚未导入完整区域降雨。</a-alert>
             <section class="ds-section">
               <h3 class="ds-section-title">降雨过程</h3>
               <div v-if="legacyRows.length" class="ds-process-grid">
-                <div class="ds-chart-wrap"><rain-process-chart :series="selected.series" :times="legacyTimes" /></div>
+                <div class="ds-chart-wrap ds-chart-fill"><rain-process-chart :series="selected.series" :times="legacyTimes" /></div>
                 <div class="ds-process-scroll ds-result-table">
-                  <table class="ds-input-table">
-                    <thead><tr><th>时段</th><th>雨量 (mm)</th><th>累计 (mm)</th></tr></thead>
-                    <tbody><tr v-for="(row, i) in legacyRows" :key="i"><td>{{ row.time }}</td><td>{{ row.value }}</td><td>{{ row.cum }}</td></tr></tbody>
-                  </table>
+                  <a-table
+                    size="small"
+                    :columns="[{ title: '时段', dataIndex: 'time' }, { title: '雨量 (mm)', dataIndex: 'value' }, { title: '累计 (mm)', dataIndex: 'cum' }]"
+                    :data="legacyPageRows"
+                    :pagination="false"
+                    :bordered="false"
+                    row-key="time"
+                  />
+                  <div v-if="legacyRows.length > 8" class="ds-process-pager">
+                    <a-pagination :total="legacyRows.length" :current="legacyProcessPage" :page-size="8" size="small" show-total @change="page => legacyProcessPage = page" />
+                  </div>
                 </div>
               </div>
               <div v-else class="ds-empty"><a-empty description="尚未录入雨量时序" /></div>
-            </section>
-            <section v-if="selected.regions && selected.regions.length" class="ds-section">
-              <h3 class="ds-section-title">原区域累计量</h3>
-              <div class="ds-process-scroll">
-                <table class="ds-input-table">
-                  <thead><tr><th>区域</th><th>累计面雨量 (mm)</th><th>面雨量系数</th><th>雨强系数</th></tr></thead>
-                  <tbody><tr v-for="row in selected.regions" :key="row.name"><td>{{ row.name }}</td><td>{{ num(row.total, 3) }}</td><td>{{ num(row.areaCoef) }}</td><td>{{ num(row.intensityCoef) }}</td></tr></tbody>
-                </table>
-              </div>
             </section>
           </template>
 
           <template #footer>
             <a-button @click="closeDetail">关闭</a-button>
-            <a-button type="primary" @click="openEdit(selected)">编辑</a-button>
           </template>
         </a-drawer>
 
@@ -912,104 +1098,93 @@
                   <a-input v-model="editor.name" placeholder="如 四明湖水库 24 小时设计暴雨" allow-clear />
                 </a-form-item>
               </a-col>
-              <a-col :xs="24" :sm="6"><a-form-item label="时间步长（分钟）" required><a-input-number :model-value="editor.step*60" :min="1" :max="1440" @update:model-value="onStepInput" /></a-form-item></a-col>
-              <a-col :xs="24" :sm="6">
-                <a-form-item label="频率" required asterisk-position="end">
-                  <a-select v-model="editor.freq" :options="freqOptions" />
+              <a-col :xs="24" :sm="8">
+                <a-form-item label="重现期" required asterisk-position="end">
+                  <a-select v-model="editor.returnPeriod" :options="freqOptions" />
                 </a-form-item>
               </a-col>
-              <a-col :xs="24" :sm="6">
+              <a-col :xs="24" :sm="8">
                 <a-form-item label="历时" required asterisk-position="end">
                   <a-select v-model="editor.duration" :options="durationOptions" />
                 </a-form-item>
               </a-col>
-              <a-col :xs="24" :sm="6">
+              <a-col :xs="24" :sm="8">
                 <a-form-item label="雨型" required asterisk-position="end">
-                  <a-select v-model="editor.pattern" :options="patternOptions" @change="onPatternChange" />
+                  <a-select v-model="editor.pattern" :options="patternOptions" />
+                </a-form-item>
+              </a-col>
+              <a-col :xs="24" :sm="8">
+                <a-form-item label="相关系数" required asterisk-position="end">
+                  <a-input-number v-model="editor.coef" :min="0.01" :precision="2" style="width: 100%" />
+                </a-form-item>
+              </a-col>
+              <a-col :xs="24" :sm="8">
+                <a-form-item label="时间步长（分钟）" required>
+                  <a-input-number :model-value="editor.step*60" :min="1" :max="1440" @update:model-value="onStepInput" />
                 </a-form-item>
               </a-col>
               <a-col :span="24">
-                <a-form-item label="雨型组合方式">
-                  <a-input v-model="editor.combo" placeholder="如 烟花雨型，按 1h 步长离散" allow-clear />
+                <a-form-item label="来源依据">
+                  <a-input v-model="editor.basis" placeholder="如 暴雨强度公式复核报告" allow-clear />
                 </a-form-item>
               </a-col>
             </a-row>
 
             <div class="ds-sub-head">
-              <span class="ds-sub-title">区域集合</span>
-              ${RainfallPageTools.REGION_ADD}
+              <span class="ds-sub-title">区域降雨</span>
+              <a-space>
+                <a-button size="small" @click="downloadImportTemplate">下载模板</a-button>
+                <a-button size="small" @click="pickImportFile">导入降雨</a-button>
+                <a-button size="small" type="primary" @click="convertByPattern">换算降雨过程</a-button>
+              </a-space>
             </div>
-            ${RainfallPageTools.REGION_TABLE}
-            <region-stations-modal v-if="stationRegion" v-model:visible="regionStationVisible" :region="stationRegion" @change="onRegionStationsChange" />
-
-            <div class="ds-input-switch">
-              <span>输入路径</span>
-              <a-radio-group :model-value="editor.inputPath" @change="selectInputPath">
-                <a-radio value="DESIGN_CONDITIONS">设计条件生成</a-radio>
-                <a-radio value="STATION_PROCESS">站点过程换算</a-radio>
-              </a-radio-group>
-              <span v-if="!axisCurrent && editor.times.length" class="ds-dirty">历时或步长已变化，请重新建立时段</span>
+            <input ref="importFile" type="file" accept=".csv,.txt" hidden @change="onImportFile" />
+            <div class="ds-import-grid">
+              <div
+                v-for="region in editor.regions"
+                :key="region.id"
+                class="ds-import-card"
+                :class="{ 'is-active': region.id === editor.activeRegion }"
+                @click="editor.activeRegion = region.id"
+              >
+                <div class="ds-import-name">{{ region.name }}</div>
+                <a-input-number
+                  v-model="region.amount"
+                  class="ds-import-input"
+                  :min="0"
+                  :precision="1"
+                  hide-button
+                  placeholder="0.0"
+                  @click.stop
+                />
+                <div class="ds-import-unit">(mm)</div>
+              </div>
             </div>
-
-            <div v-if="editor.inputPath === 'DESIGN_CONDITIONS'" class="ds-design">
-              <a-row :gutter="16">
-                <a-col :xs="24" :sm="12">
-                  <a-form-item label="总量控制方式">
-                    <a-radio-group v-model="editor.design.totalControlMode" type="button" size="small">
-                      <a-radio value="EVENT">场次总量控制</a-radio>
-                      <a-radio value="PARTITION">分区独立填报</a-radio>
-                    </a-radio-group>
-                  </a-form-item>
-                </a-col>
-                <a-col :xs="24" :sm="12">
-                  <a-form-item v-if="eventControlled" label="场次总量（mm）" required>
-                    <a-input-number v-model="editor.design.targetEventTotal" :min="0" :precision="3" style="width: 100%" />
-                  </a-form-item>
-                  <a-form-item v-else label="场次平均累计面雨量（mm）">
-                    <span class="ds-region-fixed">{{ eventTotalText }}</span>
-                  </a-form-item>
-                </a-col>
-                <a-col :xs="24" :sm="12">
-                  <a-form-item label="雨强调整系数">
-                    <a-input-number v-model="editor.design.coef" :min="0.01" :step="0.1" :precision="2" style="width: 100%" />
-                  </a-form-item>
-                </a-col>
-                <a-col :xs="24" :sm="6">
-                  <div class="ds-design-action"><a-button long @click="applyIntensityCoef">应用到各区</a-button></div>
-                </a-col>
-                <a-col v-if="eventControlled && eventDeviation !== null && Math.abs(eventDeviation) > 0.01" :span="24">
-                  <div class="ds-manual"><icon-info-circle /><span>区域分配后面积加权场次总量与输入偏差 {{ eventDeviation > 0 ? '+' : '' }}{{ eventDeviation }} mm</span><a-link @click="normalizeCoefs">归一面雨量系数</a-link></div>
-                </a-col>
-              </a-row>
-
-              <div class="ds-sub-head">
-                <span class="ds-sub-title">雨型时间分布</span>
-                <a-space>
-                  <a-button size="small" class="ds-build-intervals" @click="buildIntervals">{{ editor.times.length ? '重新建立时段' : '建立时段' }}</a-button>
-                  <a-button size="small" :disabled="!editor.times.length" @click="downloadPatternTemplate">下载模板</a-button>
-                  <a-button size="small" :disabled="!editor.times.length" @click="pickPatternFile">导入面雨量过程</a-button>
-                </a-space>
+            <div v-if="editor.fileName" class="ds-import-file">{{ editor.fileName }}</div>
+            <section v-if="editorProcess && editorProcess.series && editorProcess.series.length" class="ds-section">
+              <div class="ds-section-head">
+                <h3 class="ds-section-title">{{ editorProcess.name }}</h3>
+                <span class="ds-section-meta">{{ editor.times.length }} 个时段</span>
               </div>
-              <input ref="patternFile" type="file" accept=".csv,.txt" hidden @change="onPatternFile" />
-              <div v-if="editor.times.length" class="ds-process-scroll">
-                <table class="ds-input-table">
-                  <thead><tr><th>时段</th><th>分布雨量 (mm)</th></tr></thead>
-                  <tbody><tr v-for="(time, i) in editor.times" :key="time"><td>{{ time }}</td><td><a-input-number v-model="editor.design.amounts[i]" :min="0" :precision="2" size="small" :aria-label="time + '分布雨量'" /></td></tr></tbody>
-                </table>
+              <div class="ds-process-grid">
+                <div class="ds-chart-wrap ds-chart-fill">
+                  <rain-process-chart :series="editorProcess.series" :compare="editorProcess.pattern" :times="editor.times" />
+                </div>
+                <div class="ds-process-scroll ds-result-table">
+                  <a-table
+                    size="small"
+                    :columns="[{ title: '时段', dataIndex: 'time' }, { title: '时段雨量 (mm)', dataIndex: 'value' }]"
+                    :data="editorProcessPageRows"
+                    :pagination="false"
+                    :bordered="false"
+                    row-key="key"
+                  />
+                  <div v-if="editorProcessRows.length > 8" class="ds-process-pager">
+                    <a-pagination :total="editorProcessRows.length" :current="editorProcessPage" :page-size="8" size="small" show-total @change="page => editorProcessPage = page" />
+                  </div>
+                </div>
               </div>
-              <a-empty v-else description="请建立时段" />
-              <div class="ds-calculate">
-                <span v-if="editor.result && !resultCurrent" class="ds-dirty">输入已修改，待重新生成</span>
-                <a-button type="primary" :disabled="!editor.times.length" @click="generateDesign">生成各区域过程</a-button>
-              </div>
-              <a-alert v-if="editor.processError" type="error" :show-icon="true">{{ editor.processError }}</a-alert>
-            </div>
-
-            <template v-else>
-              ${RainfallPageTools.STATION_INPUT}
-            </template>
-
-            ${RainfallPageTools.RESULT_VIEW}
+            </section>
 
             <a-form-item label="说明">
               <a-input v-model="editor.note" placeholder="用途 / 适用范围" allow-clear />

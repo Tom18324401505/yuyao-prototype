@@ -328,6 +328,20 @@
 .he-readonly{color:var(--color-text-3);line-height:32px}
 /* 抽屉内 a-form 的 vertical 布局只作用于表单项；区块标题与操作区自行控制间距，避免行间距叠加。 */
 .he-page .arco-drawer .ds-sub-head{margin-top:20px}
+.he-range-actions{display:flex;flex-wrap:wrap;gap:8px;margin:-4px 0 16px}
+.he-region-picks{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px}
+.he-region-pick{display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border:1px solid var(--color-border-2);border-radius:4px;background:var(--color-bg-2);color:var(--color-text-2);cursor:pointer;font-size:13px;line-height:20px}
+.he-region-pick small{color:var(--color-text-3);font-size:12px}
+.he-region-pick.is-on{color:rgb(var(--primary-6));background:rgb(var(--primary-1));border-color:rgb(var(--primary-6))}
+.he-region-pick.is-on small{color:rgb(var(--primary-6))}
+.ds-cum-line{fill:none;stroke:rgb(var(--orange-6));stroke-width:1.5;vector-effect:non-scaling-stroke}
+.he-station-text{color:var(--color-text-2);line-height:20px}
+.he-wrap-table{white-space:normal}
+.he-wrap-table th,.he-wrap-table td{white-space:normal;min-width:0;vertical-align:top}
+.ds-import-grid.he-region-cards{grid-template-columns:repeat(5,minmax(0,1fr))}
+.he-process-scroll{max-height:300px;overflow:auto}
+.ds-process-grid > .ds-process-scroll.he-process-scroll{max-height:300px;overflow:auto}
+@media (max-width:768px){.ds-import-grid.he-region-cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .he-retrieve-actions{margin:0 0 16px}
 .he-retrieve-row{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:0 0 8px}
 .he-retrieve-label{font-size:13px;color:var(--color-text-2)}

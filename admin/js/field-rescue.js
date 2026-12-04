@@ -318,44 +318,46 @@
           </div>
         </a-card>
 
-        <a-card class="general-card pro-page-card fw-search-card">
-          <a-form class="pro-search-form" :model="form" layout="horizontal" :label-col-props="{ flex: '6em' }" :wrapper-col-props="{ flex: 1 }" label-align="left">
-            <a-row :gutter="16">
-              <a-col :xs="24" :sm="12" :md="5">
-                <a-form-item field="type" label="险情类型">
-                  <a-select v-model="form.type" :options="typeOptions" placeholder="全部" allow-clear />
-                </a-form-item>
-              </a-col>
-              <a-col :xs="24" :sm="12" :md="5">
-                <a-form-item field="level" label="等级">
-                  <a-select v-model="form.level" :options="levelOptions" placeholder="全部" allow-clear />
-                </a-form-item>
-              </a-col>
-              <a-col :xs="24" :sm="12" :md="5">
-                <a-form-item field="status" label="状态">
-                  <a-select v-model="form.status" :options="statusOptions" placeholder="全部" allow-clear />
-                </a-form-item>
-              </a-col>
-              <a-col :xs="24" :sm="12" :md="9">
-                <a-form-item field="keyword" label="关键字">
-                  <a-input v-model="form.keyword" placeholder="险情编号 / 地点 / 工程" allow-clear />
-                </a-form-item>
-              </a-col>
-            </a-row>
-          </a-form>
-          <div class="fw-search-actions">
-            <div class="fw-search-buttons">
+        <a-card class="general-card pro-page-card">
+          <a-row class="pro-search-panel pro-search-panel--single">
+            <a-col :flex="isNarrow ? '100%' : 1">
+              <a-form class="pro-search-form is-collapsed" :model="form" :layout="isNarrow ? 'vertical' : 'horizontal'" :label-col-props="isNarrow ? undefined : { flex: '6em' }" :wrapper-col-props="isNarrow ? undefined : { flex: 1 }" label-align="left">
+                <a-row :gutter="16">
+                  <a-col :xs="24" :sm="12" :md="6">
+                    <a-form-item field="type" label="险情类型">
+                      <a-select v-model="form.type" :options="typeOptions" placeholder="全部" allow-clear />
+                    </a-form-item>
+                  </a-col>
+                  <a-col :xs="24" :sm="12" :md="6">
+                    <a-form-item field="level" label="等级">
+                      <a-select v-model="form.level" :options="levelOptions" placeholder="全部" allow-clear />
+                    </a-form-item>
+                  </a-col>
+                  <a-col :xs="24" :sm="12" :md="6">
+                    <a-form-item field="status" label="状态">
+                      <a-select v-model="form.status" :options="statusOptions" placeholder="全部" allow-clear />
+                    </a-form-item>
+                  </a-col>
+                  <a-col :xs="24" :sm="12" :md="6">
+                    <a-form-item field="keyword" label="关键字">
+                      <a-input v-model="form.keyword" placeholder="险情编号 / 地点 / 工程" allow-clear @press-enter="search" />
+                    </a-form-item>
+                  </a-col>
+                </a-row>
+              </a-form>
+            </a-col>
+            <a-col :flex="isNarrow ? '100%' : 'none'" class="pro-search-actions is-collapsed" :class="{ 'is-mobile': isNarrow }">
               <a-button type="primary" @click="search"><template #icon><icon-search /></template>查询</a-button>
               <a-button @click="reset">重置</a-button>
-            </div>
-            <a-button type="primary" @click="openCreate"><template #icon><icon-plus /></template>登记险情</a-button>
-          </div>
+            </a-col>
+          </a-row>
         </a-card>
 
         <a-card class="general-card pro-page-card">
-          <div class="fw-card-head">
-            <h3 class="fw-card-title">险情台账<span class="fw-count">{{ filtered.length }} 处</span></h3>
-            <div class="fw-card-extra">
+          <div class="pro-toolbar">
+            <h2 class="pro-menu-title">险情台账<span class="fw-count">{{ filtered.length }} 处</span></h2>
+            <div class="pro-toolbar-right">
+              <a-button type="primary" @click="openCreate"><template #icon><icon-plus /></template>登记险情</a-button>
               <a-button @click="refresh"><template #icon><icon-refresh /></template>刷新</a-button>
             </div>
           </div>

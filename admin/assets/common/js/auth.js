@@ -3,11 +3,11 @@
   DEMO_PASSWORD: '123456',
   /** 登录后引导页开关；关闭后直接进入首个有权限应用 */
   GUIDE_DISMISSED_KEY: 'arco-pro-guide-dismissed',
-  /** 按授权顺序排列的应用入口（原型内静态模拟） */
+  /** 按授权顺序排列的应用入口（无 PortalSystemStore 时的静态回退） */
   AUTHORIZED_APPS: [
-    { key: 'business-admin', name: '业务后台', href: './dashboard.html' },
-    { key: 'flood-screen', name: '防洪调度大屏', href: '../大屏/态势总览/index.html' },
-    { key: 'knowledge-platform', name: '水利知识平台', href: './kb-dashboard.html' },
+    { key: 'business', name: '业务后台', href: './dashboard.html' },
+    { key: 'twin-screen', name: '防洪调度大屏', href: '../大屏/态势总览/index.html' },
+    { key: 'knowledge', name: '水利知识平台', href: './kb-dashboard.html' },
   ],
   isGuideEnabled() {
     return localStorage.getItem(this.GUIDE_DISMISSED_KEY) !== '1'
@@ -16,11 +16,35 @@
     if (dismissed) localStorage.setItem(this.GUIDE_DISMISSED_KEY, '1')
     else localStorage.removeItem(this.GUIDE_DISMISSED_KEY)
   },
+  /** 仅返回：已授权 + 已配置 + 有跳转地址的应用（无权限入口不出现） */
+  getAuthorizedApps() {
+    const store = window.PortalSystemStore
+    if (store && typeof store.listApps === 'function') {
+      const userId = store.currentUserId()
+      return store
+        .listApps()
+        .filter(
+          (app) =>
+            app.configured &&
+            app.href &&
+            store.isUserAuthorized(app.key, userId)
+        )
+        .map((app) => ({
+          key: app.key,
+          name: app.name,
+          href: app.href,
+        }))
+    }
+    return (this.AUTHORIZED_APPS || []).map((app) => ({ ...app }))
+  },
   getFirstAuthorizedApp() {
-    const first = (this.AUTHORIZED_APPS || [])[0]
+    const first = this.getAuthorizedApps()[0]
     return first && first.href ? first.href : './portal-home.html'
   },
   resolvePostLoginUrl() {
+    const apps = this.getAuthorizedApps()
+    // 0/1 个有权应用：不进引导页，直接进入（0 个落到门户首页）
+    if (apps.length <= 1) return this.getFirstAuthorizedApp()
     return this.isGuideEnabled() ? './portal-guide.html' : this.getFirstAuthorizedApp()
   },
   /** Gallery 预览（缩略 / 弹窗 / srcdoc），不受真实登录态影响 */

@@ -33,6 +33,8 @@
   const PATH = {
     DESIGN_CONDITIONS: '设计条件生成',
     STATION_PROCESS: '站点过程换算',
+    IMPORTED: '区域降雨导入',
+    PATTERN: '雨型换算',
   }
 
   function clone(value) {
@@ -339,6 +341,7 @@
         return
       }
       Object.assign(region, stats(region.series, list))
+      if (dataset.inputPath === 'IMPORTED' || dataset.inputPath === 'PATTERN') return
       if (dataset.inputPath === 'DESIGN_CONDITIONS') {
         if (!valid(region.baseTotal)) errors.push(region.name + '缺少累计面雨量')
         else if (Math.abs(region.total - Number(region.baseTotal)) > 0.000001) errors.push(region.name + '过程累计量与目标累计面雨量不一致，偏差 ' + (region.total - Number(region.baseTotal)).toFixed(2) + ' mm')

@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 420" fill="none">
+  <defs>
+    <linearGradient id="g2" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0a2f44"/>
+      <stop offset="100%" stop-color="#031018"/>
+    </linearGradient>
+  </defs>
+  <rect width="960" height="420" fill="url(#g2)"/>
+  <rect x="90" y="70" width="360" height="260" rx="16" fill="rgba(8,42,60,0.8)" stroke="rgba(94,230,255,0.28)"/>
+  <path d="M130 250 L210 180 L280 220 L360 140 L410 170" stroke="#2ee6ff" stroke-width="3" fill="none"/>
+  <circle cx="210" cy="180" r="5" fill="#7cf0ff"/><circle cx="360" cy="140" r="5" fill="#7cf0ff"/>
+  <rect x="500" y="90" width="320" height="70" rx="12" fill="rgba(10,48,68,0.85)" stroke="rgba(94,230,255,0.3)"/>
+  <rect x="500" y="180" width="320" height="70" rx="12" fill="rgba(10,48,68,0.85)" stroke="rgba(94,230,255,0.3)"/>
+  <rect x="500" y="270" width="320" height="70" rx="12" fill="rgba(10,48,68,0.85)" stroke="rgba(94,230,255,0.3)"/>
+  <text x="522" y="132" fill="#eaf8ff" font-size="20" font-family="Microsoft YaHei, sans-serif">预报预警联动</text>
+  <text x="522" y="222" fill="#eaf8ff" font-size="20" font-family="Microsoft YaHei, sans-serif">断面超警研判</text>
+  <text x="522" y="312" fill="#eaf8ff" font-size="20" font-family="Microsoft YaHei, sans-serif">调度方案推演</text>
+</svg>
