@@ -25,6 +25,7 @@
         .listApps()
         .filter(
           (app) =>
+            app.enabled !== false &&
             app.configured &&
             app.href &&
             store.isUserAuthorized(app.key, userId)

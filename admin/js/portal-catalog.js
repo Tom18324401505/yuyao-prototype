@@ -1,306 +1,35 @@
 ;(function () {
   const ArcoVue = window.ArcoVue
   const Store = window.PortalSystemStore
-
-  const t = {
-    title: '菜单管理',
-    listTitle: '平台列表',
-    countUnit: '个',
-    searchPh: '搜索平台名称 / 编码',
-    emptyList: '暂无匹配的平台',
-    emptyDetail: '请选择左侧平台查看应用与菜单目录',
-    refresh: '刷新',
-    refreshOk: '已刷新',
-    edit: '编辑',
-    enable: '启用',
-    disable: '停用',
-    save: '保存',
-    cancel: '取消',
-    add: '新增',
-    statusEnabled: '启用',
-    statusDisabled: '停用',
-    sortPrefix: '排序',
-    appCountSuffix: '个应用',
-    // 平台详情
-    metricApps: '应用数',
-    metricModules: '模块数',
-    metricMenus: '菜单数',
-    metricSort: '排序',
-    fieldName: '平台名称',
-    fieldCode: '平台编码',
-    fieldStatus: '状态',
-    fieldSort: '排序',
-    fieldRemark: '平台说明',
-    platformCreateTitle: '新增平台',
-    platformEditTitle: '编辑平台',
-    // 应用
-    sectionApps: '应用',
-    addApp: '新增应用',
-    colAppName: '应用名称',
-    colEntry: '入口地址',
-    colClient: '认证客户端（非密钥标识）',
-    colSort: '排序',
-    colStatus: '状态',
-    colOps: '操作',
-    emptyApps: '该平台暂无应用，请先新增应用',
-    appCodeTip: '应用编码停用后保留历史编码，不可复用给其他应用。',
-    appEditTitle: '编辑应用',
-    appCreateTitle: '新增应用',
-    fieldAppPlatform: '所属平台',
-    fieldAppName: '应用名称',
-    fieldAppCode: '应用编码',
-    fieldAppEntry: '入口地址',
-    fieldAppClient: '认证客户端标识',
-    phAppName: '如 业务工作台',
-    phAppCode: '如 APP-BIZ-WORK',
-    phAppEntry: '如 /portal/workbench',
-    phAppClient: '如 client-biz-work',
-    // 模块
-    sectionModules: '统计模块目录',
-    colModuleName: '模块名称',
-    colModuleCode: '模块编码',
-    colModuleApp: '所属应用',
-    emptyModules: '该平台暂无模块',
-    moduleTip: '模块是访问归属目录，不等于菜单；同一模块下多个菜单入口统计时按模块归并。',
-    // 菜单
-    sectionMenus: '应用内菜单树',
-    addMenu: '新增菜单',
-    menuEditTitle: '新增菜单',
-    emptyMenus: '该平台暂无应用，暂无菜单可展示',
-    fieldMenuApp: '所属应用',
-    fieldMenuName: '菜单名称',
-    fieldMenuType: '菜单类型',
-    fieldMenuRoute: '路由',
-    fieldMenuModule: '绑定模块（可选）',
-    fieldMenuSort: '排序',
-    menuTypeCatalog: '目录',
-    menuTypeEntry: '业务入口',
-    phMenuName: '如 调度值班台',
-    phMenuRoute: '如 /biz/duty',
-    phMenuModule: '业务入口必须绑定同平台模块',
-    menuRouteRequired: '业务入口必须填写路由',
-    menuModuleRequired: '业务入口必须绑定同平台模块',
-    menuModuleMismatch: '模块必须属于同一平台',
-    menuAppRequired: '请选择所属应用',
-    menuNameRequired: '请输入菜单名称',
-    nameRequired: '请输入名称',
-    codeRequired: '请输入编码',
-    saveOk: '保存成功',
-    createOk: '新增成功',
-    enableOk: '已启用',
-    disableOk: '已停用',
-    togglePlatformConfirm: '平台启停将影响该平台下全部应用与菜单入口的可访问性，确认继续？',
-    toggleAppConfirm: '应用启停将影响其下全部菜单入口；应用编码停用后仍保留历史编码。确认继续？',
-    toggleMenuConfirm: '确认调整该菜单入口的启停状态？',
-    menuMaintainedBySubApp: '子应用维护',
-    // 脚注
-    footnote: '注：数据为原型示意；认证客户端仅展示非密钥标识，不保存密钥、令牌',
-  }
+  const PAGE_KEY = 'portal/catalog'
+  const PORTAL_OWNER_KEY = '__portal__'
 
   const TYPE_MAP = {
-    catalog: { label: t.menuTypeCatalog, color: 'orange' },
-    entry: { label: t.menuTypeEntry, color: 'arcoblue' },
+    dir: { label: '目录', color: 'orange' },
+    entry: { label: '页面', color: 'arcoblue' },
   }
 
-  function createMenu(id, name, route, moduleCode, sort, type, enabled) {
+  function emptyMenuEditor() {
     return {
-      id,
-      name,
-      route,
-      moduleCode,
-      sort,
-      type: type || 'entry',
-      enabled: enabled !== false,
-    }
-  }
-
-  // 原型示意数据：p-data / p-iot / p-model 为页面内示意；其余应用的模块与菜单取自 PortalSystemStore
-  const MOCK_PLATFORMS = [
-    {
-      id: 'p-biz',
-      name: '业务平台',
-      code: 'PLAT-BIZ',
+      id: '',
+      parentId: '',
+      name: '',
+      type: 'dir',
+      route: '',
+      moduleCode: '',
       sort: 1,
       enabled: true,
-      remark: '防汛调度、工程档案等业务应用的统一入口平台。',
-      apps: [
-        {
-          // 模块与菜单取自 PortalSystemStore（business），只读展示
-          id: 'a-biz',
-          name: '防洪调度业务平台',
-          code: 'APP-BIZ',
-          entry: './dashboard.html',
-          client: 'client-biz-work',
-          sort: 1,
-          enabled: true,
-          modules: [],
-          menus: [],
-        },
-      ],
-    },
-    {
-      id: 'p-data',
-      name: '数据整编平台',
-      code: 'PLAT-DATA',
-      sort: 2,
-      enabled: true,
-      remark: '整编基础数据接入、质量校核与任务编排平台。',
-      apps: [
-        {
-          id: 'a-data',
-          name: '数据整编工作台',
-          code: 'APP-DATA-WORK',
-          entry: '/data/workbench',
-          client: 'client-data-work',
-          sort: 1,
-          enabled: true,
-          modules: [
-            { code: 'MOD-DATA-IN', name: '数据接入模块', enabled: true },
-            { code: 'MOD-DATA-QC', name: '质量校核模块', enabled: true },
-          ],
-          menus: [
-            createMenu('m-data-1', '数据接入', '/data/ingest', 'MOD-DATA-IN', 1),
-            createMenu('m-data-2', '质量校核', '/data/qc', 'MOD-DATA-QC', 2),
-            createMenu('m-data-3', '整编任务', '', '', 3, 'catalog', true),
-          ],
-        },
-      ],
-    },
-    {
-      id: 'p-iot',
-      name: '物联感知平台',
-      code: 'PLAT-IOT',
-      sort: 3,
-      enabled: true,
-      remark: '水情、工情感知设备接入与告警监测平台。',
-      apps: [
-        {
-          id: 'a-iot',
-          name: '感知运维台',
-          code: 'APP-IOT-OPS',
-          entry: '/iot/ops',
-          client: 'client-iot-ops',
-          sort: 1,
-          enabled: true,
-          modules: [
-            { code: 'MOD-IOT-DEV', name: '设备管理模块', enabled: true },
-            { code: 'MOD-IOT-ALARM', name: '告警监测模块', enabled: true },
-          ],
-          menus: [
-            createMenu('m-iot-1', '设备台账', '/iot/devices', 'MOD-IOT-DEV', 1),
-            createMenu('m-iot-2', '告警监测', '/iot/alarms', 'MOD-IOT-ALARM', 2),
-          ],
-        },
-      ],
-    },
-    {
-      id: 'p-model',
-      name: '模型平台',
-      code: 'PLAT-MODEL',
-      sort: 4,
-      enabled: false,
-      remark: '水文水动力模型库与模型评估服务，当前处于停用状态。',
-      apps: [
-        {
-          id: 'a-model',
-          name: '模型管理台',
-          code: 'APP-MODEL-ADMIN',
-          entry: '/model/admin',
-          client: 'client-model-admin',
-          sort: 1,
-          enabled: false,
-          modules: [{ code: 'MOD-MODEL-LIB', name: '模型库模块', enabled: false }],
-          menus: [
-            createMenu('m-model-1', '模型库', '/model/library', 'MOD-MODEL-LIB', 1, 'entry', false),
-            createMenu('m-model-2', '模型评估', '/model/eval', 'MOD-MODEL-LIB', 2, 'entry', false),
-          ],
-        },
-      ],
-    },
-    {
-      id: 'p-kb',
-      name: '水利知识平台',
-      code: 'PLAT-KB',
-      sort: 4.5,
-      enabled: true,
-      remark: '知识检索问答、六大知识库、图谱与知识加工沉淀的公共支撑平台。',
-      apps: [
-        {
-          // 模块与菜单取自 PortalSystemStore（knowledge），只读展示
-          id: 'a-kb',
-          name: '知识工作台',
-          code: 'APP-KB-WORK',
-          entry: '/kb/dashboard',
-          client: 'client-kb-work',
-          sort: 1,
-          enabled: true,
-          modules: [],
-          menus: [],
-        },
-      ],
-    },
-    {
-      id: 'p-portal',
-      name: '统一门户',
-      code: 'PLAT-PORTAL',
-      sort: 5,
-      enabled: true,
-      remark: '统一认证、门户配置与组织角色管理的门户平台。',
-      apps: [
-        {
-          // 模块与菜单取自 PortalSystemStore（门户自身），在此维护并写回
-          id: 'a-portal-admin',
-          name: '统一门户管理',
-          code: 'APP-PORTAL-ADMIN',
-          entry: './portal-home.html',
-          client: 'client-portal-admin',
-          sort: 1,
-          enabled: true,
-          modules: [],
-          menus: [],
-        },
-      ],
-    },
-  ]
-
-  const PORTAL_PLATFORM_ID = 'p-portal'
-  const PORTAL_APP_ID = 'a-portal-admin'
-  // 模块与菜单取自 PortalSystemStore 的应用：portal 读门户自身，mgmt 读子应用系统管理
-  const STORE_SOURCES = {
-    [PORTAL_APP_ID]: { kind: 'portal' },
-    'a-biz': { kind: 'mgmt', appKey: 'business' },
-    'a-kb': { kind: 'mgmt', appKey: 'knowledge' },
-  }
-
-  /** store 菜单 → 页面菜单；目录 dir 对应页面既有的 catalog */
-  function menuFromStore(menu) {
-    return {
-      id: menu.id,
-      parentId: menu.parentId || '',
-      name: menu.name,
-      type: menu.type === 'dir' ? 'catalog' : 'entry',
-      route: menu.route || '',
-      moduleCode: menu.moduleCode || '',
-      sort: menu.sort || 0,
-      enabled: menu.enabled !== false,
     }
   }
 
-  /** 读取应用在 store 中的模块与菜单 */
-  function loadStoreApp(source) {
-    const data = source.kind === 'portal' ? Store.loadPortal() : Store.loadMgmt(source.appKey)
+  function emptyModuleEditor() {
     return {
-      modules: (data.modules || []).map((mod) => ({ code: mod.code, name: mod.name, enabled: mod.enabled !== false })),
-      menus: (data.menus || []).map(menuFromStore),
+      isEdit: false,
+      ownerKey: PORTAL_OWNER_KEY,
+      name: '',
+      code: '',
+      enabled: true,
     }
-  }
-
-  /** 页面内示意平台，叠加 store 中的模块与菜单 */
-  function buildPlatforms() {
-    return JSON.parse(JSON.stringify(MOCK_PLATFORMS)).map((platform) => ({
-      ...platform,
-      apps: platform.apps.map((app) => (STORE_SOURCES[app.id] ? { ...app, ...loadStoreApp(STORE_SOURCES[app.id]) } : app)),
-    }))
   }
 
   function openConfirm(options) {
@@ -313,167 +42,212 @@
     })
   }
 
+  /** 按名称 / 编码过滤菜单树，命中子节点时保留其祖先目录 */
+  function filterMenuTree(nodes, keyword) {
+    const kw = String(keyword || '')
+      .trim()
+      .toLowerCase()
+    if (!kw) return nodes
+    const walk = (list) => {
+      const out = []
+      ;(list || []).forEach((node) => {
+        const children = walk(node.children || [])
+        const hit =
+          String(node.name || '').toLowerCase().includes(kw) ||
+          String(node.code || '').toLowerCase().includes(kw) ||
+          String(node.route || '').toLowerCase().includes(kw)
+        if (hit || children.length) {
+          out.push({ ...node, children })
+        }
+      })
+      return out
+    }
+    return walk(nodes)
+  }
+
   const PortalCatalogPage = {
     name: 'PortalCatalogPage',
     data() {
       return {
-        t,
         typeMap: TYPE_MAP,
-        keyword: '',
+        activeTab: 'menus',
         loading: false,
-        platforms: [],
-        selectedId: '',
+        // 统一门户自身菜单与模块
+        portal: { modules: [], menus: [] },
+        // 已登记平台 / 子应用（供统计模块目录归属筛选）
+        apps: [],
+        appModulesMap: {},
+        menuKeyword: '',
+        selectedKeys: [],
         expandedKeys: [],
-        platformModalVisible: false,
-        platformSaving: false,
-        platformEditor: {
-          id: '',
-          name: '',
-          code: '',
-          sort: 1,
-          enabled: true,
-          remark: '',
-        },
-        appModalVisible: false,
-        appSaving: false,
-        appEditor: {
-          id: '',
-          name: '',
-          code: '',
-          entry: '',
-          client: '',
-          sort: 1,
-          enabled: true,
-        },
-        menuModalVisible: false,
+        // 菜单抽屉
+        menuDrawerVisible: false,
+        menuDrawerMode: 'edit',
         menuSaving: false,
-        menuEditor: {
-          id: '',
-          appId: '',
-          name: '',
-          type: 'entry',
-          route: '',
-          moduleKey: '',
-          sort: 1,
-          enabled: true,
+        menuEditor: emptyMenuEditor(),
+        menuRules: {
+          name: [{ required: true, message: '请输入菜单名称' }],
+        },
+        // 统计模块目录筛选与抽屉
+        moduleOwnerFilter: 'all',
+        moduleKeyword: '',
+        moduleDrawerVisible: false,
+        moduleSaving: false,
+        moduleEditor: emptyModuleEditor(),
+        moduleRules: {
+          ownerKey: [{ required: true, message: '请选择所属平台' }],
+          name: [{ required: true, message: '请输入模块名称' }],
+          code: [{ required: true, message: '请输入模块编码' }],
         },
         isMobile: typeof window !== 'undefined' ? window.innerWidth <= 768 : false,
       }
     },
     computed: {
-      filteredPlatforms() {
-        let rows = this.platforms.slice()
-        const kw = String(this.keyword || '').trim().toLowerCase()
+      menus() {
+        return this.portal.menus || []
+      },
+      fullTreeData() {
+        return Store.menuTree(this.menus)
+      },
+      treeData() {
+        return filterMenuTree(this.fullTreeData, this.menuKeyword)
+      },
+      selectedMenu() {
+        const key = this.selectedKeys[0]
+        return this.menus.find((menu) => menu.id === key) || null
+      },
+      parentName() {
+        const menu = this.selectedMenu
+        if (!menu || !menu.parentId) return ''
+        const parent = this.menus.find((item) => item.id === menu.parentId)
+        return parent ? parent.name : ''
+      },
+      childMenus() {
+        const menu = this.selectedMenu
+        if (!menu || menu.type !== 'dir') return []
+        return this.menus
+          .filter((item) => (item.parentId || '') === menu.id)
+          .slice()
+          .sort((a, b) => (a.sort || 0) - (b.sort || 0))
+      },
+      // 上级目录选项：仅目录且排除自身及后代，避免成环
+      dirOptions() {
+        const excludeId = this.menuEditor.id || ''
+        const build = (parentId) =>
+          this.menus
+            .filter(
+              (menu) =>
+                menu.type === 'dir' &&
+                (menu.parentId || '') === (parentId || '') &&
+                (!excludeId || !Store.isMenuDescendant(this.menus, excludeId, menu.id))
+            )
+            .slice()
+            .sort((a, b) => (a.sort || 0) - (b.sort || 0))
+            .map((menu) => ({
+              key: menu.id,
+              title: menu.name,
+              children: build(menu.id),
+            }))
+        return build('')
+      },
+      portalModuleOptions() {
+        const list = (this.portal.modules || []).filter((item) => item.enabled !== false)
+        const current = this.menuEditor.moduleCode
+        if (current && !list.some((item) => item.code === current)) {
+          const hit = Store.findModule(this.portal.modules, current)
+          if (hit) list.unshift(hit)
+        }
+        return list.map((item) => ({
+          label: item.name + '（' + item.code + '）',
+          value: item.code,
+        }))
+      },
+      menuDrawerTitle() {
+        if (this.menuDrawerMode === 'dir') return '新增目录'
+        if (this.menuDrawerMode === 'entry') return '新增页面'
+        return '编辑菜单'
+      },
+      isMenuEditing() {
+        return this.menuEditor.id !== ''
+      },
+      childColumns() {
+        return [
+          { title: '菜单名称', dataIndex: 'name', width: 150 },
+          { title: '类型', slotName: 'type', width: 80 },
+          { title: '页面路由', slotName: 'route', minWidth: 160 },
+          { title: '统计模块', slotName: 'module', width: 150 },
+          { title: '排序', dataIndex: 'sort', width: 70 },
+          { title: '状态', slotName: 'status', width: 80 },
+          { title: '操作', slotName: 'op', width: 160, fixed: 'right' },
+        ]
+      },
+      // 统计模块目录：归属平台选项（统一门户 + 应用授权中登记的各平台）
+      ownerOptions() {
+        const list = [{ label: '统一门户', value: PORTAL_OWNER_KEY }]
+        this.apps.forEach((app) => {
+          list.push({ label: app.name, value: app.key })
+        })
+        return list
+      },
+      ownerFilterOptions() {
+        return [{ label: '全部平台', value: 'all' }].concat(this.ownerOptions)
+      },
+      allModuleRows() {
+        const rows = []
+        ;(this.portal.modules || []).forEach((mod) => {
+          rows.push({
+            rowKey: PORTAL_OWNER_KEY + '|' + mod.code,
+            ownerKey: PORTAL_OWNER_KEY,
+            ownerName: '统一门户',
+            code: mod.code,
+            name: mod.name,
+            enabled: mod.enabled !== false,
+          })
+        })
+        this.apps.forEach((app) => {
+          const mods = this.appModulesMap[app.key] || []
+          mods.forEach((mod) => {
+            rows.push({
+              rowKey: app.key + '|' + mod.code,
+              ownerKey: app.key,
+              ownerName: app.name,
+              code: mod.code,
+              name: mod.name,
+              enabled: mod.enabled !== false,
+            })
+          })
+        })
+        return rows
+      },
+      filteredModuleRows() {
+        let rows = this.allModuleRows
+        if (this.moduleOwnerFilter && this.moduleOwnerFilter !== 'all') {
+          rows = rows.filter((row) => row.ownerKey === this.moduleOwnerFilter)
+        }
+        const kw = String(this.moduleKeyword || '')
+          .trim()
+          .toLowerCase()
         if (kw) {
           rows = rows.filter(
-            (r) =>
-              String(r.name || '').toLowerCase().includes(kw) ||
-              String(r.code || '').toLowerCase().includes(kw)
+            (row) =>
+              String(row.name || '').toLowerCase().includes(kw) ||
+              String(row.code || '').toLowerCase().includes(kw) ||
+              String(row.ownerName || '').toLowerCase().includes(kw)
           )
         }
         return rows
       },
-      selectedPlatform() {
-        return this.platforms.find((p) => p.id === this.selectedId) || null
-      },
-      apps() {
-        return this.selectedPlatform ? this.selectedPlatform.apps : []
-      },
-      moduleRows() {
-        const rows = []
-        this.apps.forEach((app) => {
-          (app.modules || []).forEach((mod) => {
-            rows.push({
-              key: app.code + '|' + mod.code,
-              name: mod.name,
-              code: mod.code,
-              app: app.name,
-              enabled: mod.enabled,
-            })
-          })
-        })
-        return rows
-      },
-      appColumns() {
-        return [
-          { title: t.colAppName, dataIndex: 'name', width: 170 },
-          { title: t.colEntry, slotName: 'entry', width: 200 },
-          { title: t.colClient, dataIndex: 'client', width: 200 },
-          { title: t.colSort, dataIndex: 'sort', width: 80 },
-          { title: t.colStatus, slotName: 'status', width: 90 },
-          { title: t.colOps, slotName: 'op', width: 150 },
-        ]
-      },
       moduleColumns() {
         return [
-          { title: t.colModuleName, dataIndex: 'name', width: 180 },
-          { title: t.colModuleCode, dataIndex: 'code', width: 180 },
-          { title: t.colModuleApp, dataIndex: 'app', width: 180 },
-          { title: t.colStatus, slotName: 'status', width: 100 },
+          { title: '模块名称', dataIndex: 'name', minWidth: 180 },
+          { title: '模块编码', dataIndex: 'code', width: 180 },
+          { title: '所属平台', dataIndex: 'ownerName', width: 180 },
+          { title: '状态', slotName: 'status', width: 90 },
+          { title: '操作', slotName: 'op', width: 130, fixed: 'right' },
         ]
-      },
-      platformMenuCount() {
-        return this.apps.reduce((sum, app) => sum + (app.menus ? app.menus.length : 0), 0)
-      },
-      // 应用 → 目录 → 页面；目录与页面的层级取自菜单的 parentId
-      menuTreeData() {
-        const toNodes = (nodes, app) =>
-          nodes.map((node) => {
-            const item = { key: 'menu:' + app.id + ':' + node.id, title: node.name, menu: node, app }
-            const children = toNodes(node.children || [], app)
-            if (children.length) item.children = children
-            return item
-          })
-        return this.apps.map((app) => ({
-          key: 'app:' + app.id,
-          title: app.name,
-          app,
-          children: toNodes(Store.menuTree(app.menus || []), app),
-        }))
-      },
-      // 仅门户自身平台的菜单可在此维护，其余平台的菜单只读展示
-      menuReadonly() {
-        return !this.selectedPlatform || this.selectedPlatform.id !== PORTAL_PLATFORM_ID
-      },
-      // 门户菜单统一存于 store，新增时只归属「统一门户管理」
-      appOptions() {
-        return this.apps
-          .filter((app) => app.id === PORTAL_APP_ID)
-          .map((app) => ({ label: app.name, value: app.id }))
-      },
-      moduleOptions() {
-        const options = []
-        this.platforms.forEach((platform) => {
-          (platform.apps || []).forEach((app) => {
-            (app.modules || []).forEach((mod) => {
-              options.push({
-                label: mod.name + '（' + platform.name + ' / ' + app.name + '）',
-                value: platform.id + '|' + app.id + '|' + mod.code,
-              })
-            })
-          })
-        })
-        return options
       },
       drawerWidth() {
         return this.isMobile ? '100%' : 480
-      },
-      platformRules() {
-        return {
-          name: [{ required: true, message: t.nameRequired }],
-          code: [{ required: true, message: t.codeRequired }],
-        }
-      },
-      appRules() {
-        return {
-          name: [{ required: true, message: t.nameRequired }],
-          code: [{ required: true, message: t.codeRequired }],
-        }
-      },
-      menuRules() {
-        return {
-          name: [{ required: true, message: t.menuNameRequired }],
-        }
       },
     },
     mounted() {
@@ -481,760 +255,717 @@
         this.isMobile = window.innerWidth <= 768
       }
       window.addEventListener('resize', this._onResize)
-      this.fetchList()
+      this.fetchData()
     },
     beforeUnmount() {
       if (this._onResize) window.removeEventListener('resize', this._onResize)
     },
     methods: {
-      fetchList() {
+      fetchData() {
         this.loading = true
         setTimeout(() => {
-          this.platforms = buildPlatforms()
-          const exists = this.platforms.find((p) => p.id === this.selectedId)
-          const current = exists || this.platforms[0]
-          this.selectedId = current ? current.id : ''
-          this.syncExpandedKeys()
-          this.loading = false
-        }, 180)
-      },
-      onSelectPlatform(platform) {
-        if (this.selectedId === platform.id) return
-        this.selectedId = platform.id
-        this.syncExpandedKeys()
-      },
-      syncExpandedKeys() {
-        // 应用与目录默认展开，便于查看目录与页面的层级
-        const keys = this.apps.map((app) => 'app:' + app.id)
-        this.apps.forEach((app) => {
-          ;(app.menus || []).forEach((menu) => {
-            if (menu.type === 'catalog') keys.push('menu:' + app.id + ':' + menu.id)
+          this.portal = Store.loadPortal()
+          this.apps = Store.listApps()
+          const modMap = {}
+          this.apps.forEach((app) => {
+            const mgmt = Store.loadMgmt(app.key)
+            modMap[app.key] = (mgmt.modules || []).map((mod) => ({
+              code: mod.code,
+              name: mod.name,
+              enabled: mod.enabled !== false,
+            }))
           })
-        })
-        this.expandedKeys = keys
+          this.appModulesMap = modMap
+          const current =
+            this.menus.find((menu) => menu.id === this.selectedKeys[0]) || this.menus[0] || null
+          this.selectedKeys = current ? [current.id] : []
+          this.expandedKeys = this.menus
+            .filter((menu) => menu.type === 'dir')
+            .map((menu) => menu.id)
+          this.loading = false
+        }, 160)
+      },
+      persistPortal() {
+        Store.savePortal(this.portal)
+      },
+      moduleName(code) {
+        const mod = Store.findModule(this.portal.modules, code)
+        return mod ? mod.name : ''
       },
       onRefresh() {
-        this.fetchList()
-        ArcoVue.Message.success(t.refreshOk)
+        this.fetchData()
+        ArcoVue.Message.success('已刷新')
       },
-      menuTypeLabel(type) {
-        return TYPE_MAP[type] ? TYPE_MAP[type].label : t.menuTypeEntry
+      nextSort(parentId) {
+        return this.menus.filter((menu) => (menu.parentId || '') === (parentId || '')).length + 1
       },
-      menuTypeColor(type) {
-        return TYPE_MAP[type] ? TYPE_MAP[type].color : 'arcoblue'
+      defaultParentForEntry() {
+        const cur = this.selectedMenu
+        if (!cur) return ''
+        return cur.type === 'dir' ? cur.id : cur.parentId || ''
       },
-      moduleNameOf(moduleCode, appId) {
-        const app = this.apps.find((a) => a.id === appId)
-        if (!app) return moduleCode
-        const mod = (app.modules || []).find((m) => m.code === moduleCode)
-        return mod ? mod.name : moduleCode
-      },
-      findModuleByKey(key) {
-        const parts = String(key || '').split('|')
-        if (parts.length !== 3) return null
-        const platform = this.platforms.find((p) => p.id === parts[0])
-        if (!platform) return null
-        const app = (platform.apps || []).find((a) => a.id === parts[1])
-        if (!app) return null
-        const mod = (app.modules || []).find((m) => m.code === parts[2])
-        if (!mod) return null
-        return { platformId: platform.id, appId: app.id, module: mod }
-      },
-      // 平台
-      openPlatformCreate() {
-        this.platformEditor = {
-          id: '',
-          name: '',
-          code: '',
-          sort: this.platforms.length + 1,
-          enabled: true,
-          remark: '',
-        }
-        this.platformModalVisible = true
-        this.$nextTick(() => {
-          const formRef = this.$refs.platformFormRef
-          if (formRef && typeof formRef.clearValidate === 'function') formRef.clearValidate()
-        })
-      },
-      openPlatformEdit() {
-        const p = this.selectedPlatform
-        if (!p) return
-        this.platformEditor = {
-          id: p.id,
-          name: p.name,
-          code: p.code,
-          sort: p.sort,
-          enabled: p.enabled,
-          remark: p.remark || '',
-        }
-        this.platformModalVisible = true
-        this.$nextTick(() => {
-          const formRef = this.$refs.platformFormRef
-          if (formRef && typeof formRef.clearValidate === 'function') formRef.clearValidate()
-        })
-      },
-      closePlatformEditor() {
-        this.platformModalVisible = false
-        this.platformSaving = false
-      },
-      submitPlatform() {
-        const formRef = this.$refs.platformFormRef
-        const run = () => {
-          this.platformSaving = true
-          setTimeout(() => {
-            const ed = this.platformEditor
-            if (ed.id) {
-              const p = this.selectedPlatform
-              if (p) {
-                p.name = String(ed.name || '').trim()
-                p.code = String(ed.code || '').trim()
-                p.sort = Number(ed.sort) || 1
-                p.enabled = ed.enabled
-                p.remark = ed.remark
-              }
-            } else {
-              const id = 'p-' + Date.now()
-              this.platforms.push({
-                id,
-                name: String(ed.name || '').trim(),
-                code: String(ed.code || '').trim(),
-                sort: Number(ed.sort) || 1,
-                enabled: ed.enabled,
-                remark: ed.remark,
-                apps: [],
-              })
-              this.selectedId = id
-              this.syncExpandedKeys()
-            }
-            this.platformSaving = false
-            this.platformModalVisible = false
-            ArcoVue.Message.success(t.saveOk)
-          }, 200)
-        }
-        if (formRef && typeof formRef.validate === 'function') {
-          formRef.validate((errors) => {
-            if (errors) return
-            run()
-          })
+      openMenuDrawer(mode, menu, presetParentId) {
+        this.menuDrawerMode = mode
+        const ed = emptyMenuEditor()
+        if (mode === 'edit' && menu) {
+          ed.id = menu.id
+          ed.parentId = menu.parentId || ''
+          ed.name = menu.name
+          ed.type = menu.type
+          ed.route = menu.route || ''
+          ed.moduleCode = menu.moduleCode || ''
+          ed.sort = menu.sort || 1
+          ed.enabled = menu.enabled !== false
+        } else if (mode === 'entry') {
+          ed.type = 'entry'
+          ed.parentId = presetParentId !== undefined ? presetParentId : this.defaultParentForEntry()
+          ed.sort = this.nextSort(ed.parentId)
         } else {
-          run()
+          ed.type = 'dir'
+          ed.parentId = ''
+          ed.sort = this.nextSort('')
         }
-      },
-      togglePlatform() {
-        const p = this.selectedPlatform
-        if (!p) return
-        const next = !p.enabled
-        openConfirm({
-          title: next ? t.enable : t.disable,
-          content: t.togglePlatformConfirm,
-          okText: next ? t.enable : t.disable,
-          cancelText: t.cancel,
-          onOk: () => {
-            p.enabled = next
-            ArcoVue.Message.success(next ? t.enableOk : t.disableOk)
-          },
-        })
-      },
-      // 应用
-      openAppCreate() {
-        const p = this.selectedPlatform
-        if (!p) return
-        this.appEditor = {
-          id: '',
-          name: '',
-          code: '',
-          entry: '',
-          client: '',
-          sort: p.apps.length + 1,
-          enabled: true,
-        }
-        this.appModalVisible = true
-        this.$nextTick(() => {
-          const formRef = this.$refs.appFormRef
-          if (formRef && typeof formRef.clearValidate === 'function') formRef.clearValidate()
-        })
-      },
-      openAppEdit(app) {
-        this.appEditor = {
-          id: app.id,
-          name: app.name,
-          code: app.code,
-          entry: app.entry,
-          client: app.client,
-          sort: app.sort,
-          enabled: app.enabled,
-        }
-        this.appModalVisible = true
-        this.$nextTick(() => {
-          const formRef = this.$refs.appFormRef
-          if (formRef && typeof formRef.clearValidate === 'function') formRef.clearValidate()
-        })
-      },
-      closeAppEditor() {
-        this.appModalVisible = false
-        this.appSaving = false
-      },
-      submitApp() {
-        const formRef = this.$refs.appFormRef
-        const run = () => {
-          this.appSaving = true
-          setTimeout(() => {
-            const p = this.selectedPlatform
-            const ed = this.appEditor
-            if (!p) return
-            if (ed.id) {
-              const app = p.apps.find((a) => a.id === ed.id)
-              if (app) {
-                app.name = String(ed.name || '').trim()
-                app.code = String(ed.code || '').trim()
-                app.entry = String(ed.entry || '').trim()
-                app.client = String(ed.client || '').trim()
-                app.sort = Number(ed.sort) || 1
-                app.enabled = ed.enabled
-              }
-            } else {
-              p.apps.push({
-                id: 'a-' + Date.now(),
-                name: String(ed.name || '').trim(),
-                code: String(ed.code || '').trim(),
-                entry: String(ed.entry || '').trim(),
-                client: String(ed.client || '').trim(),
-                sort: Number(ed.sort) || 1,
-                enabled: ed.enabled,
-                modules: [],
-                menus: [],
-              })
-              this.syncExpandedKeys()
-            }
-            this.appSaving = false
-            this.appModalVisible = false
-            ArcoVue.Message.success(t.saveOk)
-          }, 200)
-        }
-        if (formRef && typeof formRef.validate === 'function') {
-          formRef.validate((errors) => {
-            if (errors) return
-            run()
-          })
-        } else {
-          run()
-        }
-      },
-      toggleApp(app) {
-        const next = !app.enabled
-        openConfirm({
-          title: next ? t.enable : t.disable,
-          content: t.toggleAppConfirm,
-          okText: next ? t.enable : t.disable,
-          cancelText: t.cancel,
-          onOk: () => {
-            app.enabled = next
-            ArcoVue.Message.success(next ? t.enableOk : t.disableOk)
-          },
-        })
-      },
-      // 菜单
-      openMenuCreate(appId) {
-        const p = this.selectedPlatform
-        // 子应用菜单只读，不打开编辑抽屉
-        if (!p || this.menuReadonly) return
-        const app = p.apps.find((a) => a.id === appId) || p.apps[0]
-        this.menuEditor = {
-          id: '',
-          appId: app ? app.id : '',
-          name: '',
-          type: 'entry',
-          route: '',
-          moduleKey: '',
-          sort: app && app.menus ? app.menus.length + 1 : 1,
-          enabled: true,
-        }
-        this.menuModalVisible = true
+        this.menuEditor = ed
+        this.menuDrawerVisible = true
         this.$nextTick(() => {
           const formRef = this.$refs.menuFormRef
           if (formRef && typeof formRef.clearValidate === 'function') formRef.clearValidate()
         })
       },
+      openCreateDir() {
+        this.openMenuDrawer('dir')
+      },
+      openCreateEntry(parentId) {
+        this.openMenuDrawer('entry', null, parentId)
+      },
+      openEditMenu(menu) {
+        this.openMenuDrawer('edit', menu)
+      },
       closeMenuEditor() {
-        this.menuModalVisible = false
+        this.menuDrawerVisible = false
         this.menuSaving = false
       },
-      submitMenu() {
+      submitMenuEditor() {
         const formRef = this.$refs.menuFormRef
         const run = () => {
           const ed = this.menuEditor
+          const name = String(ed.name || '').trim()
+          const parentId = ed.parentId || ''
           const route = String(ed.route || '').trim()
-          if (!ed.appId) {
-            ArcoVue.Message.error(t.menuAppRequired)
-            return
-          }
-          if (!String(ed.name || '').trim()) {
-            ArcoVue.Message.error(t.menuNameRequired)
+          if (!name) {
+            ArcoVue.Message.error('请输入菜单名称')
             return
           }
           if (ed.type === 'entry' && !route) {
-            ArcoVue.Message.error(t.menuRouteRequired)
+            ArcoVue.Message.error('页面必须填写路由')
             return
           }
-          if (ed.type === 'entry' && !ed.moduleKey) {
-            ArcoVue.Message.error(t.menuModuleRequired)
-            return
-          }
-          if (ed.moduleKey) {
-            const found = this.findModuleByKey(ed.moduleKey)
-            if (!found || found.platformId !== this.selectedId || found.appId !== ed.appId) {
-              ArcoVue.Message.error(t.menuModuleMismatch)
+          if (parentId) {
+            const parent = this.menus.find((menu) => menu.id === parentId)
+            if (!parent || parent.type !== 'dir') {
+              ArcoVue.Message.error('上级菜单必须是目录')
+              return
+            }
+            if (ed.id && Store.isMenuDescendant(this.menus, ed.id, parentId)) {
+              ArcoVue.Message.error('上级菜单不能是自身或其下级目录')
               return
             }
           }
+          const duplicated = this.menus.some(
+            (menu) =>
+              menu.id !== ed.id &&
+              (menu.parentId || '') === parentId &&
+              String(menu.name || '').trim() === name
+          )
+          if (duplicated) {
+            ArcoVue.Message.error('同一上级下菜单名称不能重复')
+            return
+          }
           this.menuSaving = true
           setTimeout(() => {
-            const id = 'm-' + Date.now()
-            // 新增菜单挂在一级，写回门户 store
-            this.persistPortalMenus((menus) =>
-              menus.push({
-                id,
-                parentId: '',
-                name: String(ed.name || '').trim(),
-                type: ed.type === 'catalog' ? 'dir' : 'entry',
-                route: ed.type === 'catalog' ? '' : route,
-                moduleCode: ed.moduleKey ? String(ed.moduleKey).split('|')[2] : '',
-                code: ('PT-' + id).toUpperCase(),
+            const stamp = Date.now()
+            if (ed.id) {
+              const menu = this.menus.find((item) => item.id === ed.id)
+              if (menu) {
+                menu.name = name
+                menu.parentId = parentId
+                if (menu.type === 'entry') {
+                  menu.route = route
+                  menu.moduleCode = ed.moduleCode || ''
+                }
+                menu.sort = Number(ed.sort) || 1
+                menu.enabled = ed.enabled
+              }
+            } else {
+              const isEntry = ed.type === 'entry'
+              const menu = {
+                id: 'portal-menu-' + stamp,
+                parentId,
+                name,
+                type: isEntry ? 'entry' : 'dir',
+                route: isEntry ? route : '',
+                moduleCode: isEntry ? ed.moduleCode || '' : '',
+                code: 'PT-' + stamp,
                 sort: Number(ed.sort) || 1,
                 enabled: ed.enabled,
-              })
-            )
+              }
+              this.portal.menus.push(menu)
+              this.selectedKeys = [menu.id]
+              if (parentId && this.expandedKeys.indexOf(parentId) === -1) {
+                this.expandedKeys = this.expandedKeys.concat(parentId)
+              }
+            }
             this.menuSaving = false
-            this.menuModalVisible = false
-            ArcoVue.Message.success(t.createOk)
-          }, 200)
+            this.menuDrawerVisible = false
+            this.persistPortal()
+            ArcoVue.Message.success(ed.id ? '保存成功' : '新增成功')
+          }, 180)
         }
         if (formRef && typeof formRef.validate === 'function') {
           formRef.validate((errors) => {
-            if (errors) return
-            run()
+            if (!errors) run()
           })
         } else {
           run()
         }
       },
-      toggleMenu(app, menu) {
-        if (this.menuReadonly) return
-        const next = !menu.enabled
+      toggleMenuEnabled(menu) {
+        if (!menu) return
+        const next = menu.enabled === false
         openConfirm({
-          title: next ? t.enable : t.disable,
-          content: t.toggleMenuConfirm,
-          okText: next ? t.enable : t.disable,
-          cancelText: t.cancel,
+          title: next ? '启用菜单' : '停用菜单',
+          content: next
+            ? '启用后「' + menu.name + '」将在门户菜单与角色授权中恢复可用。确认启用？'
+            : '停用后「' + menu.name + '」将在门户菜单中不再开放。确认停用？',
+          okText: next ? '启用' : '停用',
+          cancelText: '取消',
           onOk: () => {
-            // 启停写回门户 store
-            this.persistPortalMenus((menus) => {
-              const target = menus.find((item) => item.id === menu.id)
-              if (target) target.enabled = next
-            })
-            ArcoVue.Message.success(next ? t.enableOk : t.disableOk)
+            menu.enabled = next
+            this.persistPortal()
+            ArcoVue.Message.success(next ? '已启用' : '已停用')
           },
         })
       },
-      /** 在 store 最新数据上变更门户菜单并保存，再同步到页面 */
-      persistPortalMenus(mutate) {
-        const data = Store.loadPortal()
-        mutate(data.menus)
-        Store.savePortal(data)
-        const app = this.apps.find((a) => a.id === PORTAL_APP_ID)
-        if (app) app.menus = data.menus.map(menuFromStore)
+      deleteMenu(menu) {
+        if (!menu) return
+        const hasChildren = this.menus.some((item) => (item.parentId || '') === menu.id)
+        if (hasChildren) {
+          ArcoVue.Message.warning('该目录下仍有下级菜单，请先移除下级菜单后再删除')
+          return
+        }
+        openConfirm({
+          title: '删除菜单',
+          content: '确认删除菜单「' + menu.name + '」？删除后门户角色授权树将不再展示该项。',
+          okText: '删除',
+          cancelText: '取消',
+          okButtonProps: { status: 'danger' },
+          onOk: () => {
+            const idx = this.portal.menus.findIndex((item) => item.id === menu.id)
+            if (idx > -1) this.portal.menus.splice(idx, 1)
+            this.persistPortal()
+            if (this.selectedKeys[0] === menu.id) {
+              const fallback = this.portal.menus[0] || null
+              this.selectedKeys = fallback ? [fallback.id] : []
+            }
+            ArcoVue.Message.success('已删除')
+          },
+        })
+      },
+      // 统计模块目录维护
+      openCreateModule() {
+        const defaultOwner =
+          this.moduleOwnerFilter && this.moduleOwnerFilter !== 'all'
+            ? this.moduleOwnerFilter
+            : PORTAL_OWNER_KEY
+        this.moduleEditor = {
+          ...emptyModuleEditor(),
+          ownerKey: defaultOwner,
+        }
+        this.moduleDrawerVisible = true
+        this.$nextTick(() => {
+          const formRef = this.$refs.moduleFormRef
+          if (formRef && typeof formRef.clearValidate === 'function') formRef.clearValidate()
+        })
+      },
+      openEditModule(row) {
+        this.moduleEditor = {
+          isEdit: true,
+          ownerKey: row.ownerKey,
+          name: row.name,
+          code: row.code,
+          enabled: row.enabled !== false,
+        }
+        this.moduleDrawerVisible = true
+        this.$nextTick(() => {
+          const formRef = this.$refs.moduleFormRef
+          if (formRef && typeof formRef.clearValidate === 'function') formRef.clearValidate()
+        })
+      },
+      closeModuleEditor() {
+        this.moduleDrawerVisible = false
+        this.moduleSaving = false
+      },
+      persistOwnerModules(ownerKey, mutate) {
+        if (ownerKey === PORTAL_OWNER_KEY) {
+          const data = Store.loadPortal()
+          const res = mutate(data.modules || [])
+          if (res && res.ok === false) return res
+          data.modules = res.modules
+          Store.savePortal(data)
+          this.portal = Store.loadPortal()
+          return { ok: true }
+        }
+        const mgmt = Store.loadMgmt(ownerKey)
+        const res = mutate(mgmt.modules || [])
+        if (res && res.ok === false) return res
+        mgmt.modules = res.modules
+        Store.saveMgmt(ownerKey, mgmt)
+        this.appModulesMap = {
+          ...this.appModulesMap,
+          [ownerKey]: mgmt.modules.map((mod) => ({
+            code: mod.code,
+            name: mod.name,
+            enabled: mod.enabled !== false,
+          })),
+        }
+        return { ok: true }
+      },
+      submitModuleEditor() {
+        const formRef = this.$refs.moduleFormRef
+        const run = () => {
+          const ed = this.moduleEditor
+          const name = String(ed.name || '').trim()
+          const code = String(ed.code || '').trim()
+          if (!ed.ownerKey) {
+            ArcoVue.Message.error('请选择所属平台')
+            return
+          }
+          if (!name) {
+            ArcoVue.Message.error('请输入模块名称')
+            return
+          }
+          if (!code) {
+            ArcoVue.Message.error('请输入模块编码')
+            return
+          }
+          this.moduleSaving = true
+          setTimeout(() => {
+            const res = this.persistOwnerModules(ed.ownerKey, (list) => {
+              const next = list.slice()
+              if (ed.isEdit) {
+                const target = next.find((item) => item.code === ed.code)
+                if (!target) return { ok: false, message: '模块不存在' }
+                target.name = name
+                target.enabled = ed.enabled
+              } else {
+                const duplicated = next.some(
+                  (item) => String(item.code || '').toLowerCase() === code.toLowerCase()
+                )
+                if (duplicated) return { ok: false, message: '该平台下模块编码已存在' }
+                next.push({ code, name, enabled: ed.enabled })
+              }
+              return { ok: true, modules: next }
+            })
+            this.moduleSaving = false
+            if (!res.ok) {
+              ArcoVue.Message.error(res.message)
+              return
+            }
+            this.moduleDrawerVisible = false
+            ArcoVue.Message.success(ed.isEdit ? '保存成功' : '新增成功')
+          }, 180)
+        }
+        if (formRef && typeof formRef.validate === 'function') {
+          formRef.validate((errors) => {
+            if (!errors) run()
+          })
+        } else {
+          run()
+        }
+      },
+      toggleModuleEnabled(row) {
+        const next = !row.enabled
+        openConfirm({
+          title: next ? '启用模块' : '停用模块',
+          content: next
+            ? '确认启用统计模块「' + row.name + '」？'
+            : '停用后保留历史统计编码「' + row.code + '」，新菜单不再绑定该模块。确认停用？',
+          okText: next ? '启用' : '停用',
+          cancelText: '取消',
+          onOk: () => {
+            this.persistOwnerModules(row.ownerKey, (list) => {
+              const updated = list.map((item) =>
+                item.code === row.code ? { ...item, enabled: next } : item
+              )
+              return { ok: true, modules: updated }
+            })
+            ArcoVue.Message.success(next ? '已启用' : '已停用')
+          },
+        })
       },
     },
     template: `
       <div class="list-master-detail-page cat-page">
-        <div class="list-md-layout">
-          <div class="list-md-master">
-            <a-card class="general-card pro-page-card" :bordered="false">
-              <div class="list-md-master-header">
-                <div class="list-md-master-title-row">
-                  <span class="list-md-master-title">{{ t.listTitle }}</span>
-                  <span class="list-md-master-count">{{ filteredPlatforms.length }} {{ t.countUnit }}</span>
-                </div>
-                <a-input-search v-model="keyword" allow-clear :placeholder="t.searchPh" />
-                <a-button type="primary" long @click="openPlatformCreate">
-                  <template #icon><icon-plus /></template>{{ t.add }}平台
-                </a-button>
-              </div>
-              <div class="list-md-list" :class="{ 'is-loading': loading }">
-                <div v-if="loading" class="list-md-list-loading">
-                  <a-spin />
-                </div>
-                <template v-else>
-                  <div
-                    v-for="item in filteredPlatforms"
-                    :key="item.id"
-                    class="list-md-item"
-                    :class="{ 'is-active': item.id === selectedId }"
-                    @click="onSelectPlatform(item)"
-                  >
-                    <div class="list-md-item-top">
-                      <div class="list-md-item-title">{{ item.name }}</div>
-                      <a-badge
-                        v-if="item.enabled"
-                        status="success"
-                        :text="t.statusEnabled"
-                      />
-                      <a-badge v-else color="gray" :text="t.statusDisabled" />
-                    </div>
-                    <div class="list-md-item-meta">
-                      <span class="list-md-item-id">{{ item.code }}</span>
-                      <span>{{ t.sortPrefix }} {{ item.sort }}</span>
-                      <span>{{ (item.apps || []).length }} {{ t.appCountSuffix }}</span>
-                    </div>
-                  </div>
-                  <a-empty v-if="!filteredPlatforms.length" :description="t.emptyList" />
-                </template>
-              </div>
-            </a-card>
-          </div>
-
-          <div class="list-md-detail">
-            <a-card class="general-card" :bordered="false">
-              <div v-if="!selectedPlatform" class="list-md-detail-empty">
-                <a-empty :description="t.emptyDetail" />
-              </div>
-              <div v-else class="list-md-detail-body">
-                <div class="list-md-detail-header">
-                  <div class="list-md-detail-header-main">
-                    <div class="list-md-detail-heading">
-                      <h3 class="list-md-detail-title">{{ selectedPlatform.name }}</h3>
-                      <div class="list-md-detail-tags">
-                        <span class="list-md-detail-id">{{ selectedPlatform.code }}</span>
-                        <a-badge
-                          v-if="selectedPlatform.enabled"
-                          status="success"
-                          :text="t.statusEnabled"
-                        />
-                        <a-badge v-else color="gray" :text="t.statusDisabled" />
-                        <a-tag size="small" color="arcoblue">{{ t.sortPrefix }} {{ selectedPlatform.sort }}</a-tag>
+        <a-tabs v-model:active-key="activeTab" class="cat-top-tabs">
+          <a-tab-pane key="menus" title="门户菜单">
+            <div class="list-md-layout">
+              <div class="list-md-master">
+                <a-card class="general-card pro-page-card" :bordered="false">
+                  <div class="list-md-master-header">
+                    <div class="list-md-master-title-row">
+                      <div class="cat-master-heading">
+                        <span class="list-md-master-title">菜单</span>
+                        <a-tag class="cat-app-tag" size="small" color="arcoblue">统一门户</a-tag>
                       </div>
+                      <span class="list-md-master-count">{{ menus.length }} 个</span>
                     </div>
-                    <a-space wrap class="list-md-detail-actions">
-                      <a-button @click="onRefresh">
-                        <template #icon><icon-refresh /></template>{{ t.refresh }}
+                    <a-input-search v-model="menuKeyword" allow-clear placeholder="搜索菜单名称 / 编码" />
+                    <div class="cat-toolbar">
+                      <a-button type="primary" long @click="openCreateDir">
+                        <template #icon><icon-plus /></template>新增目录
                       </a-button>
-                      <a-button type="primary" @click="openPlatformEdit">{{ t.edit }}</a-button>
-                      <a-button
-                        :status="selectedPlatform.enabled ? 'warning' : 'success'"
-                        @click="togglePlatform"
-                      >{{ selectedPlatform.enabled ? t.disable : t.enable }}</a-button>
-                    </a-space>
-                  </div>
-                  <div class="list-md-metric-grid list-md-metric-grid--header">
-                    <div class="list-md-metric">
-                      <div class="list-md-metric-label">{{ t.metricApps }}</div>
-                      <div class="list-md-metric-value">{{ apps.length }}</div>
-                    </div>
-                    <div class="list-md-metric">
-                      <div class="list-md-metric-label">{{ t.metricModules }}</div>
-                      <div class="list-md-metric-value">{{ moduleRows.length }}</div>
-                    </div>
-                    <div class="list-md-metric">
-                      <div class="list-md-metric-label">{{ t.metricMenus }}</div>
-                      <div class="list-md-metric-value">{{ platformMenuCount }}</div>
-                    </div>
-                    <div class="list-md-metric">
-                      <div class="list-md-metric-label">{{ t.metricSort }}</div>
-                      <div class="list-md-metric-value">{{ selectedPlatform.sort }}</div>
-                    </div>
-                  </div>
-                </div>
-
-                <div class="list-md-detail-stack">
-                  <section class="list-md-detail-section">
-                    <div class="cat-section-head">
-                      <h4 class="list-md-detail-section-title">{{ t.sectionApps }}</h4>
-                      <a-button type="outline" size="small" @click="openAppCreate">
-                        <template #icon><icon-plus /></template>{{ t.addApp }}
+                      <a-button long @click="openCreateEntry()">
+                        <template #icon><icon-plus /></template>新增页面
                       </a-button>
                     </div>
-                    <div class="list-md-table-wrap">
-                      <a-table
-                        v-if="apps.length"
-                        row-key="id"
-                        :columns="appColumns"
-                        :data="apps"
-                        :pagination="false"
-                        :bordered="false"
-                      >
-                        <template #entry="{ record }">
-                          <span class="cat-entry-addr">{{ record.entry || '-' }}</span>
-                        </template>
-                        <template #status="{ record }">
-                          <a-tag size="small" :color="record.enabled ? 'green' : 'gray'">
-                            {{ record.enabled ? t.statusEnabled : t.statusDisabled }}
-                          </a-tag>
-                        </template>
-                        <template #op="{ record }">
-                          <a-space class="pro-table-ops">
-                            <a-button type="text" size="mini" @click="openAppEdit(record)">{{ t.edit }}</a-button>
-                            <a-button
-                              type="text"
-                              size="mini"
-                              :status="record.enabled ? 'warning' : 'success'"
-                              @click="toggleApp(record)"
-                            >{{ record.enabled ? t.disable : t.enable }}</a-button>
-                          </a-space>
-                        </template>
-                      </a-table>
-                      <div v-else class="cat-empty-tip">
-                        <a-empty :description="t.emptyApps" />
-                      </div>
+                  </div>
+                  <div class="list-md-list" :class="{ 'is-loading': loading }">
+                    <div v-if="loading" class="list-md-list-loading">
+                      <a-spin />
                     </div>
-                    <div class="cat-tip">
-                      <icon-info-circle />
-                      <span>{{ t.appCodeTip }}</span>
-                    </div>
-                  </section>
-
-                  <section class="list-md-detail-section">
-                    <h4 class="list-md-detail-section-title">{{ t.sectionModules }}</h4>
-                    <div class="list-md-table-wrap">
-                      <a-table
-                        v-if="moduleRows.length"
-                        row-key="key"
-                        :columns="moduleColumns"
-                        :data="moduleRows"
-                        :pagination="false"
-                        :bordered="false"
-                      >
-                        <template #status="{ record }">
-                          <a-tag size="small" :color="record.enabled ? 'green' : 'gray'">
-                            {{ record.enabled ? t.statusEnabled : t.statusDisabled }}
-                          </a-tag>
-                        </template>
-                      </a-table>
-                      <div v-else class="cat-empty-tip">
-                        <a-empty :description="t.emptyModules" />
-                      </div>
-                    </div>
-                    <div class="cat-tip">
-                      <icon-info-circle />
-                      <span>{{ t.moduleTip }}</span>
-                    </div>
-                  </section>
-
-                  <section class="list-md-detail-section">
-                    <div class="cat-section-head">
-                      <h4 class="list-md-detail-section-title">{{ t.sectionMenus }}</h4>
-                      <a-button
-                        v-if="!menuReadonly"
-                        type="outline"
-                        size="small"
-                        :disabled="!apps.length"
-                        @click="openMenuCreate('')"
-                      >
-                        <template #icon><icon-plus /></template>{{ t.addMenu }}
-                      </a-button>
-                    </div>
-                    <div class="cat-tree-panel">
+                    <template v-else>
                       <a-tree
-                        v-if="menuTreeData.length"
-                        class="cat-tree"
+                        v-if="treeData.length"
                         block-node
-                        :data="menuTreeData"
+                        :data="treeData"
+                        v-model:selected-keys="selectedKeys"
                         v-model:expanded-keys="expandedKeys"
                       >
                         <template #title="node">
-                          <div class="cat-tree-node" :class="{ 'is-dir': node.menu && node.menu.type === 'catalog' }">
-                            <template v-if="node.menu">
-                              <span class="cat-tree-node-name">{{ node.title }}</span>
-                              <a-tag size="small" :color="menuTypeColor(node.menu.type)">
-                                {{ menuTypeLabel(node.menu.type) }}
-                              </a-tag>
-                              <span v-if="node.menu.route" class="cat-tree-node-route">{{ node.menu.route }}</span>
-                              <span v-if="node.menu.moduleCode" class="cat-tree-node-module">
-                                {{ moduleNameOf(node.menu.moduleCode, node.app.id) }}
-                              </span>
-                              <a-tag size="small" :color="node.menu.enabled ? 'green' : 'gray'">
-                                {{ node.menu.enabled ? t.statusEnabled : t.statusDisabled }}
-                              </a-tag>
-                              <span v-if="menuReadonly" class="cat-tree-node-owner">
-                                <a-tag size="small" color="purple">{{ t.menuMaintainedBySubApp }}</a-tag>
-                              </span>
-                              <span v-else class="cat-tree-node-ops" @click.stop>
-                                <a-button
-                                  type="text"
-                                  size="mini"
-                                  :status="node.menu.enabled ? 'warning' : 'success'"
-                                  @click="toggleMenu(node.app, node.menu)"
-                                >{{ node.menu.enabled ? t.disable : t.enable }}</a-button>
-                              </span>
-                            </template>
-                            <template v-else>
-                              <span class="cat-tree-node-name">{{ node.title }}</span>
-                              <span class="cat-tree-node-route">{{ node.app.code }}</span>
-                            </template>
+                          <div class="cat-tree-row" :class="{ 'is-disabled': !node.enabled }">
+                            <span class="cat-tree-row-name">{{ node.title }}</span>
+                            <a-tag v-if="!node.enabled" size="small" color="gray">停用</a-tag>
                           </div>
                         </template>
                       </a-tree>
-                      <div v-else class="cat-empty-tip">
-                        <a-empty :description="t.emptyMenus" />
+                      <a-empty v-else description="暂无匹配菜单" />
+                    </template>
+                  </div>
+                </a-card>
+              </div>
+
+              <div class="list-md-detail">
+                <a-card class="general-card" :bordered="false">
+                  <div v-if="!selectedMenu" class="list-md-detail-empty">
+                    <a-empty description="请选择左侧菜单查看详情" />
+                  </div>
+                  <div v-else class="list-md-detail-body">
+                    <div class="list-md-detail-header">
+                      <div class="list-md-detail-header-main">
+                        <div class="list-md-detail-heading">
+                          <h3 class="list-md-detail-title">{{ selectedMenu.name }}</h3>
+                          <div class="list-md-detail-tags">
+                            <span class="list-md-detail-id">{{ selectedMenu.code }}</span>
+                            <a-tag size="small" :color="typeMap[selectedMenu.type].color">
+                              {{ typeMap[selectedMenu.type].label }}
+                            </a-tag>
+                            <a-badge
+                              v-if="selectedMenu.enabled !== false"
+                              status="success"
+                              text="启用"
+                            />
+                            <a-badge v-else color="gray" text="停用" />
+                          </div>
+                        </div>
+                        <a-space wrap class="list-md-detail-actions">
+                          <a-button @click="onRefresh">
+                            <template #icon><icon-refresh /></template>刷新
+                          </a-button>
+                          <a-button type="primary" @click="openEditMenu(selectedMenu)">编辑</a-button>
+                          <a-button
+                            :status="selectedMenu.enabled !== false ? 'warning' : 'success'"
+                            @click="toggleMenuEnabled(selectedMenu)"
+                          >{{ selectedMenu.enabled !== false ? '停用' : '启用' }}</a-button>
+                          <a-button status="danger" @click="deleteMenu(selectedMenu)">删除</a-button>
+                        </a-space>
                       </div>
                     </div>
-                  </section>
 
-                  <div class="list-md-footnote">{{ t.footnote }}</div>
+                    <div class="list-md-detail-stack">
+                      <section class="list-md-detail-section">
+                        <h4 class="list-md-detail-section-title">菜单信息</h4>
+                        <div class="list-md-field-grid">
+                          <div class="list-md-field">
+                            <div class="list-md-field-label">菜单名称</div>
+                            <div class="list-md-field-value">{{ selectedMenu.name }}</div>
+                          </div>
+                          <div class="list-md-field">
+                            <div class="list-md-field-label">菜单类型</div>
+                            <div class="list-md-field-value">
+                              <a-tag size="small" :color="typeMap[selectedMenu.type].color">
+                                {{ typeMap[selectedMenu.type].label }}
+                              </a-tag>
+                            </div>
+                          </div>
+                          <div class="list-md-field">
+                            <div class="list-md-field-label">上级菜单</div>
+                            <div class="list-md-field-value">{{ parentName || '—' }}</div>
+                          </div>
+                          <div class="list-md-field">
+                            <div class="list-md-field-label">页面路由</div>
+                            <div class="list-md-field-value">
+                              <span v-if="selectedMenu.type === 'entry'" class="cat-entry-addr">{{ selectedMenu.route || '-' }}</span>
+                              <template v-else>—</template>
+                            </div>
+                          </div>
+                          <div class="list-md-field">
+                            <div class="list-md-field-label">统计模块</div>
+                            <div class="list-md-field-value">
+                              {{
+                                selectedMenu.type === 'entry' && moduleName(selectedMenu.moduleCode)
+                                  ? moduleName(selectedMenu.moduleCode) + '（' + selectedMenu.moduleCode + '）'
+                                  : '—'
+                              }}
+                            </div>
+                          </div>
+                          <div class="list-md-field">
+                            <div class="list-md-field-label">排序</div>
+                            <div class="list-md-field-value">{{ selectedMenu.sort }}</div>
+                          </div>
+                          <div class="list-md-field">
+                            <div class="list-md-field-label">状态</div>
+                            <div class="list-md-field-value">
+                              {{ selectedMenu.enabled !== false ? '启用' : '停用' }}
+                            </div>
+                          </div>
+                          <div class="list-md-field">
+                            <div class="list-md-field-label">菜单编码</div>
+                            <div class="list-md-field-value">{{ selectedMenu.code }}</div>
+                          </div>
+                        </div>
+                      </section>
+
+                      <section v-if="selectedMenu.type === 'dir'" class="list-md-detail-section">
+                        <div class="cat-section-head">
+                          <h4 class="list-md-detail-section-title">下级菜单（{{ childMenus.length }}）</h4>
+                          <a-button type="outline" size="small" @click="openCreateEntry(selectedMenu.id)">
+                            <template #icon><icon-plus /></template>新增页面
+                          </a-button>
+                        </div>
+                        <div class="list-md-table-wrap">
+                          <a-table
+                            v-if="childMenus.length"
+                            row-key="id"
+                            :columns="childColumns"
+                            :data="childMenus"
+                            :pagination="false"
+                            :bordered="false"
+                            :scroll="{ x: 760 }"
+                          >
+                            <template #type="{ record }">
+                              <a-tag size="small" :color="typeMap[record.type].color">
+                                {{ typeMap[record.type].label }}
+                              </a-tag>
+                            </template>
+                            <template #route="{ record }">
+                              <span class="cat-entry-addr">{{ record.route || '—' }}</span>
+                            </template>
+                            <template #module="{ record }">
+                              {{ moduleName(record.moduleCode) || '—' }}
+                            </template>
+                            <template #status="{ record }">
+                              <a-tag size="small" :color="record.enabled !== false ? 'green' : 'gray'">
+                                {{ record.enabled !== false ? '启用' : '停用' }}
+                              </a-tag>
+                            </template>
+                            <template #op="{ record }">
+                              <a-space class="pro-table-ops">
+                                <a-button type="text" size="mini" @click="openEditMenu(record)">编辑</a-button>
+                                <a-button
+                                  type="text"
+                                  size="mini"
+                                  :status="record.enabled !== false ? 'warning' : 'success'"
+                                  @click="toggleMenuEnabled(record)"
+                                >{{ record.enabled !== false ? '停用' : '启用' }}</a-button>
+                                <a-button type="text" size="mini" status="danger" @click="deleteMenu(record)">删除</a-button>
+                              </a-space>
+                            </template>
+                          </a-table>
+                          <div v-else class="cat-empty-tip">
+                            <a-empty description="该目录下暂无下级菜单" />
+                          </div>
+                        </div>
+                      </section>
+                    </div>
+                  </div>
+                </a-card>
+              </div>
+            </div>
+          </a-tab-pane>
+
+          <a-tab-pane key="modules" title="统计模块目录">
+            <a-card class="general-card pro-page-card" :bordered="false">
+              <div class="cat-mod-toolbar">
+                <a-space wrap>
+                  <a-select
+                    v-model="moduleOwnerFilter"
+                    :options="ownerFilterOptions"
+                    allow-search
+                    style="width: 220px"
+                  />
+                  <a-input-search
+                    v-model="moduleKeyword"
+                    allow-clear
+                    placeholder="搜索模块名称 / 编码"
+                    style="width: 240px"
+                  />
+                </a-space>
+                <a-space>
+                  <a-button @click="onRefresh">
+                    <template #icon><icon-refresh /></template>刷新
+                  </a-button>
+                  <a-button type="primary" @click="openCreateModule">
+                    <template #icon><icon-plus /></template>新增模块
+                  </a-button>
+                </a-space>
+              </div>
+              <div class="list-md-table-wrap">
+                <a-table
+                  v-if="filteredModuleRows.length"
+                  row-key="rowKey"
+                  :columns="moduleColumns"
+                  :data="filteredModuleRows"
+                  :pagination="{ pageSize: 10, showTotal: true }"
+                  :bordered="false"
+                  :scroll="{ x: 740 }"
+                >
+                  <template #status="{ record }">
+                    <a-tag size="small" :color="record.enabled ? 'green' : 'gray'">
+                      {{ record.enabled ? '启用' : '停用' }}
+                    </a-tag>
+                  </template>
+                  <template #op="{ record }">
+                    <a-space class="pro-table-ops">
+                      <a-button type="text" size="mini" @click="openEditModule(record)">编辑</a-button>
+                      <a-button
+                        type="text"
+                        size="mini"
+                        :status="record.enabled ? 'warning' : 'success'"
+                        @click="toggleModuleEnabled(record)"
+                      >{{ record.enabled ? '停用' : '启用' }}</a-button>
+                    </a-space>
+                  </template>
+                </a-table>
+                <div v-else class="cat-empty-tip">
+                  <a-empty description="暂无匹配的统计模块" />
                 </div>
               </div>
             </a-card>
-          </div>
-        </div>
+          </a-tab-pane>
+        </a-tabs>
 
         <a-drawer
-          v-if="platformModalVisible"
+          v-if="menuDrawerVisible"
           :visible="true"
           :width="drawerWidth"
-          :title="platformEditor.id ? t.platformEditTitle : t.platformCreateTitle"
-          unmount-on-close
-          @cancel="closePlatformEditor"
-        >
-          <a-form ref="platformFormRef" :model="platformEditor" :rules="platformRules" layout="vertical">
-            <a-form-item :label="t.fieldName" field="name" required asterisk-position="end">
-              <a-input v-model="platformEditor.name" :placeholder="t.phAppName" allow-clear />
-            </a-form-item>
-            <a-form-item :label="t.fieldCode" field="code" required asterisk-position="end">
-              <a-input v-model="platformEditor.code" :placeholder="t.phAppCode" allow-clear />
-            </a-form-item>
-            <a-row :gutter="16">
-              <a-col :span="12">
-                <a-form-item :label="t.fieldSort" field="sort">
-                  <a-input-number v-model="platformEditor.sort" :min="1" style="width: 100%" />
-                </a-form-item>
-              </a-col>
-              <a-col :span="12">
-                <a-form-item :label="t.fieldStatus" field="enabled">
-                  <a-select
-                    v-model="platformEditor.enabled"
-                    :options="[{ label: t.statusEnabled, value: true }, { label: t.statusDisabled, value: false }]"
-                  />
-                </a-form-item>
-              </a-col>
-            </a-row>
-            <a-form-item :label="t.fieldRemark" field="remark">
-              <a-textarea
-                v-model="platformEditor.remark"
-                :auto-size="{ minRows: 3, maxRows: 6 }"
-              />
-            </a-form-item>
-          </a-form>
-          <template #footer>
-            <a-button @click="closePlatformEditor">{{ t.cancel }}</a-button>
-            <a-button type="primary" :loading="platformSaving" @click="submitPlatform">{{ t.save }}</a-button>
-          </template>
-        </a-drawer>
-
-        <a-drawer
-          v-if="appModalVisible"
-          :visible="true"
-          :width="drawerWidth"
-          :title="appEditor.id ? t.appEditTitle : t.appCreateTitle"
-          unmount-on-close
-          @cancel="closeAppEditor"
-        >
-          <a-form ref="appFormRef" :model="appEditor" :rules="appRules" layout="vertical">
-            <a-form-item :label="t.fieldAppPlatform">
-              <a-select
-                :model-value="selectedId"
-                :options="selectedPlatform ? [{ label: selectedPlatform.name + '（' + selectedPlatform.code + '）', value: selectedPlatform.id }] : []"
-                disabled
-              />
-            </a-form-item>
-            <a-form-item :label="t.fieldAppName" field="name" required asterisk-position="end">
-              <a-input v-model="appEditor.name" :placeholder="t.phAppName" allow-clear />
-            </a-form-item>
-            <a-form-item :label="t.fieldAppCode" field="code" required asterisk-position="end">
-              <a-input v-model="appEditor.code" :placeholder="t.phAppCode" allow-clear />
-            </a-form-item>
-            <a-form-item :label="t.fieldAppEntry" field="entry">
-              <a-input v-model="appEditor.entry" :placeholder="t.phAppEntry" allow-clear />
-            </a-form-item>
-            <a-form-item :label="t.fieldAppClient" field="client">
-              <a-input v-model="appEditor.client" :placeholder="t.phAppClient" allow-clear />
-            </a-form-item>
-            <a-row :gutter="16">
-              <a-col :span="12">
-                <a-form-item :label="t.fieldSort" field="sort">
-                  <a-input-number v-model="appEditor.sort" :min="1" style="width: 100%" />
-                </a-form-item>
-              </a-col>
-              <a-col :span="12">
-                <a-form-item :label="t.fieldStatus" field="enabled">
-                  <a-select
-                    v-model="appEditor.enabled"
-                    :options="[{ label: t.statusEnabled, value: true }, { label: t.statusDisabled, value: false }]"
-                  />
-                </a-form-item>
-              </a-col>
-            </a-row>
-          </a-form>
-          <div class="cat-tip cat-tip--drawer">
-            <icon-info-circle />
-            <span>{{ t.appCodeTip }}</span>
-          </div>
-          <template #footer>
-            <a-button @click="closeAppEditor">{{ t.cancel }}</a-button>
-            <a-button type="primary" :loading="appSaving" @click="submitApp">{{ t.save }}</a-button>
-          </template>
-        </a-drawer>
-
-        <a-drawer
-          v-if="menuModalVisible"
-          :visible="true"
-          :width="drawerWidth"
-          :title="t.menuEditTitle"
+          :title="menuDrawerTitle"
           unmount-on-close
           @cancel="closeMenuEditor"
         >
           <a-form ref="menuFormRef" :model="menuEditor" :rules="menuRules" layout="vertical">
-            <a-form-item :label="t.fieldMenuApp" field="appId" required asterisk-position="end">
-              <a-select v-model="menuEditor.appId" :options="appOptions" />
-            </a-form-item>
-            <a-form-item :label="t.fieldMenuName" field="name" required asterisk-position="end">
-              <a-input v-model="menuEditor.name" :placeholder="t.phMenuName" allow-clear />
-            </a-form-item>
-            <a-form-item :label="t.fieldMenuType" field="type">
-              <a-radio-group v-model="menuEditor.type">
-                <a-radio value="entry">{{ t.menuTypeEntry }}</a-radio>
-                <a-radio value="catalog">{{ t.menuTypeCatalog }}</a-radio>
-              </a-radio-group>
-            </a-form-item>
-            <a-form-item :label="t.fieldMenuRoute" field="route">
-              <a-input v-model="menuEditor.route" :placeholder="t.phMenuRoute" allow-clear />
-            </a-form-item>
-            <a-form-item :label="t.fieldMenuModule" field="moduleKey">
-              <a-select
-                v-model="menuEditor.moduleKey"
-                :options="moduleOptions"
+            <a-form-item label="上级菜单" field="parentId">
+              <a-tree-select
+                v-model="menuEditor.parentId"
+                :data="dirOptions"
+                placeholder="不选则作为顶级菜单"
                 allow-search
                 allow-clear
-                :placeholder="t.phMenuModule"
               />
             </a-form-item>
+            <a-form-item label="菜单名称" field="name" required asterisk-position="end">
+              <a-input v-model="menuEditor.name" placeholder="如 组织机构" allow-clear />
+            </a-form-item>
+            <a-form-item label="菜单类型" field="type">
+              <a-radio-group v-model="menuEditor.type" :disabled="isMenuEditing">
+                <a-radio value="dir">目录</a-radio>
+                <a-radio value="entry">页面</a-radio>
+              </a-radio-group>
+            </a-form-item>
+            <template v-if="menuEditor.type === 'entry'">
+              <a-form-item label="页面路由" field="route" required asterisk-position="end">
+                <a-input v-model="menuEditor.route" placeholder="如 portal-organizations.html" allow-clear />
+              </a-form-item>
+              <a-form-item label="统计模块" field="moduleCode">
+                <a-select
+                  v-model="menuEditor.moduleCode"
+                  :options="portalModuleOptions"
+                  placeholder="请选择统计模块"
+                  allow-search
+                  allow-clear
+                />
+              </a-form-item>
+            </template>
             <a-row :gutter="16">
               <a-col :span="12">
-                <a-form-item :label="t.fieldMenuSort" field="sort">
+                <a-form-item label="排序" field="sort">
                   <a-input-number v-model="menuEditor.sort" :min="1" style="width: 100%" />
                 </a-form-item>
               </a-col>
               <a-col :span="12">
-                <a-form-item :label="t.fieldStatus" field="enabled">
+                <a-form-item label="状态" field="enabled">
                   <a-select
                     v-model="menuEditor.enabled"
-                    :options="[{ label: t.statusEnabled, value: true }, { label: t.statusDisabled, value: false }]"
+                    :options="[{ label: '启用', value: true }, { label: '停用', value: false }]"
                   />
                 </a-form-item>
               </a-col>
             </a-row>
           </a-form>
           <template #footer>
-            <a-button @click="closeMenuEditor">{{ t.cancel }}</a-button>
-            <a-button type="primary" :loading="menuSaving" @click="submitMenu">{{ t.save }}</a-button>
+            <a-button @click="closeMenuEditor">取消</a-button>
+            <a-button type="primary" :loading="menuSaving" @click="submitMenuEditor">保存</a-button>
+          </template>
+        </a-drawer>
+
+        <a-drawer
+          v-if="moduleDrawerVisible"
+          :visible="true"
+          :width="drawerWidth"
+          :title="moduleEditor.isEdit ? '编辑统计模块' : '新增统计模块'"
+          unmount-on-close
+          @cancel="closeModuleEditor"
+        >
+          <a-form ref="moduleFormRef" :model="moduleEditor" :rules="moduleRules" layout="vertical">
+            <a-form-item label="所属平台" field="ownerKey" required asterisk-position="end">
+              <a-select
+                v-model="moduleEditor.ownerKey"
+                :options="ownerOptions"
+                :disabled="moduleEditor.isEdit"
+                allow-search
+                placeholder="请选择所属平台"
+              />
+            </a-form-item>
+            <a-form-item label="模块名称" field="name" required asterisk-position="end">
+              <a-input v-model="moduleEditor.name" placeholder="如 防汛调度模块" allow-clear />
+            </a-form-item>
+            <a-form-item label="模块编码" field="code" required asterisk-position="end">
+              <a-input
+                v-model="moduleEditor.code"
+                :disabled="moduleEditor.isEdit"
+                placeholder="如 MOD-FX-NEW"
+                allow-clear
+              />
+            </a-form-item>
+            <a-form-item label="状态" field="enabled">
+              <a-select
+                v-model="moduleEditor.enabled"
+                :options="[{ label: '启用', value: true }, { label: '停用', value: false }]"
+              />
+            </a-form-item>
+          </a-form>
+          <template #footer>
+            <a-button @click="closeModuleEditor">取消</a-button>
+            <a-button type="primary" :loading="moduleSaving" @click="submitModuleEditor">保存</a-button>
           </template>
         </a-drawer>
       </div>
@@ -1242,8 +973,8 @@
   }
 
   mountProPage({
-    pageKey: 'portal/catalog',
-    title: t.title,
+    pageKey: PAGE_KEY,
+    title: '菜单管理',
     breadcrumb: true,
     pageComponent: PortalCatalogPage,
   })

@@ -110,21 +110,52 @@
     },
   ]
 
-  // 入口状态：登记未配置 → 暂未配置；已登记按当前用户的应用授权判断；未登记 → 未接入
+  // 入口状态：已停用 → 已停用；登记未配置 → 暂未配置；已登记按当前用户的应用授权判断；未登记 → 未接入
+  function resolveAppStatus(record, store, userId) {
+    if (!record) return 'notConnected'
+    if (record.enabled === false) return 'disabled'
+    if (!record.configured) return 'unconfigured'
+    return store.isUserAuthorized(record.key, userId) ? 'available' : 'unauthorized'
+  }
+
   function resolvePlatformGroups() {
     const store = window.PortalSystemStore
     const registered = store.listApps()
     const userId = store.currentUserId()
-    return PLATFORM_GROUPS.map((group) => ({
-      ...group,
-      apps: group.apps.map((entry) => {
+    const usedKeys = {}
+    const groups = PLATFORM_GROUPS.map((group) => {
+      const apps = group.apps.map((entry) => {
         const record = registered.find((app) => app.entryKey === entry.key)
-        let status = 'notConnected'
-        if (record && !record.configured) status = 'unconfigured'
-        else if (record) status = store.isUserAuthorized(record.key, userId) ? 'available' : 'unauthorized'
-        return { ...entry, status }
-      }),
-    }))
+        if (record) usedKeys[record.key] = true
+        return {
+          ...entry,
+          name: (record && record.name) || entry.name,
+          desc: (record && record.remark) || entry.desc,
+          href: record ? record.href || '' : entry.href,
+          status: resolveAppStatus(record, store, userId),
+        }
+      })
+      return { ...group, apps }
+    })
+    // 应用授权中新增的平台按分组并入对应分区展示
+    const groupByName = {}
+    groups.forEach((group) => {
+      groupByName[group.name] = group
+    })
+    registered.forEach((record) => {
+      if (usedKeys[record.key]) return
+      const target = groupByName[record.group] || groups[groups.length - 1]
+      target.apps.push({
+        key: record.entryKey || record.key,
+        name: record.name,
+        desc: record.remark || '通过统一门户应用授权登记的接入平台。',
+        platform: record.group || target.name,
+        icon: 'icon-apps',
+        href: record.href || '',
+        status: resolveAppStatus(record, store, userId),
+      })
+    })
+    return groups
   }
 
   const RECENT_VISITS = [

@@ -126,17 +126,134 @@
     { id: 'u13', account: 'zhanghy', name: '张海燕', phone: '13805741014', orgKey: 'org-fx', roles: [], status: 'enabled', lastLoginAt: '2026-11-26 08:40', createdAt: '2026-11-20 10:12', sourceAppId: 'business' },
   ]
 
-  // 子应用登记：与门户首页入口一一对应；configured=false 表示入口暂未配置
+  // 子应用登记：与门户首页入口一一对应；configured=false 表示入口暂未配置，enabled=false 表示已停用
   const APP_SEED = [
-    { key: 'business', name: '防洪调度业务平台', group: '业务应用', entryKey: 'business-admin', href: './dashboard.html', configured: true, systemMgmt: true },
-    { key: 'twin-screen', name: '防洪调度大屏', group: '业务应用', entryKey: 'flood-dispatch-screen', href: '../大屏/态势总览/index.html', configured: true, systemMgmt: false },
-    { key: 'north-drainage', name: '北排水路专题大屏', group: '业务应用', entryKey: 'north-drainage-screen', href: '', configured: false, systemMgmt: false },
-    { key: 'iot', name: '物联感知平台', group: '公共支撑', entryKey: 'iot-platform', href: '', configured: false, systemMgmt: false },
-    { key: 'data', name: '数据整编平台', group: '公共支撑', entryKey: 'data-platform', href: '', configured: false, systemMgmt: false },
-    { key: 'knowledge', name: '水利知识平台', group: '公共支撑', entryKey: 'knowledge-platform', href: './kb-dashboard.html', configured: true, systemMgmt: true },
-    { key: 'model', name: '模型平台', group: '公共支撑', entryKey: 'model-platform', href: '', configured: false, systemMgmt: false },
-    { key: 'roaming', name: '工程漫游', group: '其他入口', entryKey: 'engineering-roaming', href: '', configured: false, systemMgmt: false },
-    { key: 'gate', name: '闸站管控系统', group: '其他入口', entryKey: 'gate-control', href: '', configured: false, systemMgmt: false },
+    {
+      key: 'business',
+      name: '防洪调度业务平台',
+      code: 'APP-BIZ',
+      group: '业务应用',
+      entryKey: 'business-admin',
+      href: './dashboard.html',
+      client: 'client-biz-work',
+      sort: 1,
+      enabled: true,
+      configured: true,
+      systemMgmt: true,
+      remark: '洪水预报、调度方案、执行评估与业务配置的统一工作台。',
+    },
+    {
+      key: 'twin-screen',
+      name: '防洪调度大屏',
+      code: 'APP-TWIN-SCREEN',
+      group: '业务应用',
+      entryKey: 'flood-dispatch-screen',
+      href: '../大屏/态势总览/index.html',
+      client: 'client-twin-screen',
+      sort: 2,
+      enabled: true,
+      configured: true,
+      systemMgmt: false,
+      remark: '余姚市联合防洪调度决策大屏与态势总览。',
+    },
+    {
+      key: 'north-drainage',
+      name: '北排水路专题大屏',
+      code: 'APP-NORTH-DRAINAGE',
+      group: '业务应用',
+      entryKey: 'north-drainage-screen',
+      href: '',
+      client: 'client-north-drainage',
+      sort: 3,
+      enabled: true,
+      configured: false,
+      systemMgmt: false,
+      remark: '北排二期水路通道与沿程工程专题可视化大屏。',
+    },
+    {
+      key: 'iot',
+      name: '物联感知平台',
+      code: 'APP-IOT-OPS',
+      group: '公共支撑',
+      entryKey: 'iot-platform',
+      href: '',
+      client: 'client-iot-ops',
+      sort: 4,
+      enabled: true,
+      configured: false,
+      systemMgmt: false,
+      remark: '水情、工情感知设备接入与告警监测平台。',
+    },
+    {
+      key: 'data',
+      name: '数据整编平台',
+      code: 'APP-DATA-WORK',
+      group: '公共支撑',
+      entryKey: 'data-platform',
+      href: '',
+      client: 'client-data-work',
+      sort: 5,
+      enabled: true,
+      configured: false,
+      systemMgmt: false,
+      remark: '采集数据清洗、质量校核与资源目录管理平台。',
+    },
+    {
+      key: 'knowledge',
+      name: '水利知识平台',
+      code: 'APP-KB-WORK',
+      group: '公共支撑',
+      entryKey: 'knowledge-platform',
+      href: './kb-dashboard.html',
+      client: 'client-kb-work',
+      sort: 6,
+      enabled: true,
+      configured: true,
+      systemMgmt: true,
+      remark: '知识检索问答、六大知识库、图谱与知识加工沉淀平台。',
+    },
+    {
+      key: 'model',
+      name: '模型平台',
+      code: 'APP-MODEL-ADMIN',
+      group: '公共支撑',
+      entryKey: 'model-platform',
+      href: '',
+      client: 'client-model-admin',
+      sort: 7,
+      enabled: true,
+      configured: false,
+      systemMgmt: false,
+      remark: '水文水动力模型库与模型评估服务平台。',
+    },
+    {
+      key: 'roaming',
+      name: '工程漫游',
+      code: 'APP-ROAMING',
+      group: '其他入口',
+      entryKey: 'engineering-roaming',
+      href: '',
+      client: 'client-roaming',
+      sort: 8,
+      enabled: true,
+      configured: false,
+      systemMgmt: false,
+      remark: '重点工程三维场景漫游与空间信息查看。',
+    },
+    {
+      key: 'gate',
+      name: '闸站管控系统',
+      code: 'APP-GATE-CTRL',
+      group: '其他入口',
+      entryKey: 'gate-control',
+      href: '',
+      client: 'client-gate-ctrl',
+      sort: 9,
+      enabled: true,
+      configured: false,
+      systemMgmt: false,
+      remark: '闸站、泵站运行监视与管控系统。',
+    },
   ]
 
   // 原型示意数据：应用授权
@@ -208,11 +325,22 @@
     'kb/service-settings': 'MOD-KB-LIB',
   }
   const PORTAL_MODULES = [
-    { code: 'MOD-PORTAL-HOME', name: '门户首页模块' },
-    { code: 'MOD-ORG', name: '组织与角色模块' },
-    { code: 'MOD-PORTAL-CFG', name: '门户配置模块' },
-    { code: 'MOD-PORTAL-STAT', name: '统计与审计模块' },
+    { code: 'MOD-PORTAL-HOME', name: '门户首页模块', enabled: true },
+    { code: 'MOD-ORG', name: '组织与角色模块', enabled: true },
+    { code: 'MOD-PORTAL-CFG', name: '门户配置模块', enabled: true },
+    { code: 'MOD-PORTAL-STAT', name: '统计与审计模块', enabled: true },
   ]
+  const EXTRA_APP_MODULES = {
+    data: [
+      { code: 'MOD-DATA-IN', name: '数据接入模块', enabled: true },
+      { code: 'MOD-DATA-QC', name: '质量校核模块', enabled: true },
+    ],
+    iot: [
+      { code: 'MOD-IOT-DEV', name: '设备管理模块', enabled: true },
+      { code: 'MOD-IOT-ALARM', name: '告警监测模块', enabled: true },
+    ],
+    model: [{ code: 'MOD-MODEL-LIB', name: '模型库模块', enabled: true }],
+  }
   const PORTAL_MODULE_BY_KEY = {
     'portal/home': 'MOD-PORTAL-HOME',
     'portal/organizations': 'MOD-ORG',
@@ -326,8 +454,16 @@
     portal: {
       'portal/organizations': [['create', '新增'], ['edit', '编辑'], ['delete', '删除']],
       'portal/users': [['create', '新增'], ['edit', '编辑'], ['resetPwd', '密码重置']],
-      'portal/app-auth': [['grantOrg', '授权组织'], ['grantUser', '授权用户'], ['setAdmin', '指定管理员'], ['revoke', '撤销授权']],
+      'portal/app-auth': [
+        ['createApp', '新增平台'],
+        ['editApp', '编辑平台'],
+        ['grantOrg', '授权组织'],
+        ['grantUser', '授权用户'],
+        ['setAdmin', '指定管理员'],
+        ['revoke', '撤销授权'],
+      ],
       'portal/role-groups': [['create', '新增'], ['edit', '编辑'], ['disable', '停用'], ['auth', '菜单授权'], ['member', '成员管理']],
+      'portal/catalog': [['create', '新增'], ['edit', '编辑'], ['disable', '停用'], ['delete', '删除']],
       'portal/sessions': [['revoke', '撤销会话']],
       'portal/operation-logs': [['export', '导出']],
       'portal/statistics': [['export', '导出']],
@@ -531,6 +667,8 @@
     } else if (appKey === 'knowledge') {
       mgmt.modules = clone(KNOWLEDGE_MODULES)
       mgmt.menus = seedMenus('knowledge', 'KB', (topKey) => KNOWLEDGE_MODULE_BY_TOP[topKey] || '')
+    } else if (EXTRA_APP_MODULES[appKey]) {
+      mgmt.modules = clone(EXTRA_APP_MODULES[appKey])
     }
     return mgmt
   }
@@ -670,14 +808,102 @@
     return next
   }
 
-  // ---------- 子应用登记 ----------
+  // ---------- 平台 / 子应用登记（门户应用授权统一维护） ----------
+
+  function normalizeApp(app, index, seededByKey) {
+    const seeded = (seededByKey && seededByKey[app.key]) || {}
+    const href = String(app.href != null ? app.href : seeded.href || '').trim()
+    return {
+      ...seeded,
+      ...app,
+      code: String(app.code || seeded.code || ('APP-' + String(app.key || '').toUpperCase())).trim(),
+      group: app.group || seeded.group || '业务应用',
+      entryKey: app.entryKey || seeded.entryKey || app.key,
+      href,
+      client: String(app.client != null ? app.client : seeded.client || '').trim(),
+      sort: Number(app.sort != null ? app.sort : seeded.sort || index + 1) || index + 1,
+      enabled: app.enabled !== undefined ? app.enabled !== false : seeded.enabled !== false,
+      configured: app.configured !== undefined ? !!app.configured : Boolean(href),
+      remark: String(app.remark != null ? app.remark : seeded.remark || '').trim(),
+    }
+  }
 
   function listApps() {
+    const seededByKey = {}
+    APP_SEED.forEach((app) => {
+      seededByKey[app.key] = app
+    })
     return clone(seed(KEYS.apps, APP_SEED))
+      .map((app, index) => normalizeApp(app, index, seededByKey))
+      .sort((a, b) => (a.sort || 0) - (b.sort || 0))
+  }
+
+  function saveApps(list) {
+    return write(KEYS.apps, clone(list))
   }
 
   function getApp(appKey) {
     return listApps().find((app) => app.key === appKey) || null
+  }
+
+  /** 新增平台 / 子应用：编码全平台唯一，入口地址非空时视为已配置 */
+  function createApp(input) {
+    const name = String(input.name || '').trim()
+    const code = String(input.code || '').trim()
+    const group = String(input.group || '业务应用').trim() || '业务应用'
+    const href = String(input.href || '').trim()
+    const client = String(input.client || '').trim()
+    const remark = String(input.remark || '').trim()
+    if (!name) return { ok: false, message: '请输入平台名称' }
+    if (!code) return { ok: false, message: '请输入平台编码' }
+    const apps = listApps()
+    if (apps.some((app) => String(app.code || '').toLowerCase() === code.toLowerCase())) {
+      return { ok: false, message: '平台编码已存在' }
+    }
+    const key = 'app-' + Date.now()
+    const app = {
+      key,
+      name,
+      code,
+      group,
+      entryKey: key,
+      href,
+      client,
+      sort: Number(input.sort) || apps.length + 1,
+      enabled: input.enabled !== false,
+      configured: Boolean(href),
+      systemMgmt: false,
+      remark,
+    }
+    saveApps(apps.concat(app))
+    return { ok: true, app }
+  }
+
+  /** 编辑平台 / 子应用：保留历史编码不修改 */
+  function updateApp(appKey, patch) {
+    const apps = listApps()
+    const target = apps.find((app) => app.key === appKey)
+    if (!target) return { ok: false, message: '平台不存在' }
+    const name = patch.name !== undefined ? String(patch.name || '').trim() : target.name
+    if (!name) return { ok: false, message: '请输入平台名称' }
+    const href = patch.href !== undefined ? String(patch.href || '').trim() : target.href
+    const next = {
+      ...target,
+      name,
+      group: patch.group !== undefined ? String(patch.group || target.group).trim() : target.group,
+      href,
+      configured: Boolean(href),
+      client: patch.client !== undefined ? String(patch.client || '').trim() : target.client,
+      sort: patch.sort !== undefined ? Number(patch.sort) || target.sort : target.sort,
+      enabled: patch.enabled !== undefined ? patch.enabled !== false : target.enabled,
+      remark: patch.remark !== undefined ? String(patch.remark || '').trim() : target.remark,
+    }
+    saveApps(apps.map((app) => (app.key === appKey ? next : app)))
+    return { ok: true, app: next }
+  }
+
+  function toggleAppEnabled(appKey, enabled) {
+    return updateApp(appKey, { enabled: enabled !== false })
   }
 
   /** 原型内以 admin 登录；按账号对应到统一用户，用于计算当前用户的授权应用 */
@@ -876,6 +1102,24 @@
     return (modules || []).find((item) => item.code === code) || null
   }
 
+  /** 判断 candidateId 是否为 menuId 自身或其后代（防止菜单成环） */
+  function isMenuDescendant(list, menuId, candidateId) {
+    if (!menuId || !candidateId) return false
+    if (menuId === candidateId) return true
+    const byId = {}
+    ;(list || []).forEach((item) => {
+      byId[item.id] = item
+    })
+    let cur = byId[candidateId]
+    const seen = {}
+    while (cur && cur.parentId && !seen[cur.id]) {
+      seen[cur.id] = true
+      if (cur.parentId === menuId) return true
+      cur = byId[cur.parentId]
+    }
+    return false
+  }
+
   /** 扁平菜单列表转树（按 sort 排序），节点保留原菜单字段 */
   function menuTree(list) {
     const build = (parentId) =>
@@ -933,9 +1177,13 @@
     getUser,
     createUser,
     updateUser,
-    // 子应用登记
+    // 平台 / 子应用登记
     listApps,
+    saveApps,
     getApp,
+    createApp,
+    updateApp,
+    toggleAppEnabled,
     currentUserId,
     // 应用授权
     loadAuth,
@@ -961,6 +1209,7 @@
     // 工具
     sourceMeta,
     findModule,
+    isMenuDescendant,
     menuTree,
     authTree,
     reset,

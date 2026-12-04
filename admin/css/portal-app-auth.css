@@ -429,8 +429,48 @@
   margin-top: 4px;
 }
 
+.list-master-detail-page .list-md-detail-actions {
+  flex-shrink: 0;
+}
+
+.list-master-detail-page .pa-item-code {
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-3);
+}
+
 .list-master-detail-page .pa-item-count {
   font-variant-numeric: tabular-nums;
+}
+
+.list-master-detail-page .pa-detail-code {
+  font-size: 13px;
+  line-height: 22px;
+  color: var(--color-text-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.list-master-detail-page .pa-detail-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 18px;
+  margin-top: 8px;
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--color-text-3);
+}
+
+.list-master-detail-page .pa-mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+  color: var(--color-text-2);
+}
+
+.list-master-detail-page .pa-detail-remark {
+  margin-top: 6px;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--color-text-2);
 }
 
 .list-master-detail-page .pa-pane-toolbar {

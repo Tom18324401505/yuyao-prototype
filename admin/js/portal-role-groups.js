@@ -271,6 +271,8 @@
         groups: [],
         // 门户全量用户：角色成员与用户数按其门户角色统计
         users: [],
+        portalMenus: PortalSystemStore.loadPortal().menus,
+        portalModules: PortalSystemStore.loadPortal().modules,
         selectedId: '',
         // 菜单授权弹窗：目录默认展开，已勾选功能的页面一并展开
         expandedKeys: ['portal'],
@@ -326,12 +328,12 @@
         return this.roles.find((r) => r.key === this.authRoleKey) || null
       },
       authTreeData() {
-        return AUTH_TREE
+        return PortalSystemStore.authTree(this.portalMenus, 'portal')
       },
       // 统计模块编码 → 名称，用于授权树页面节点的模块标签
       moduleNames() {
         const map = {}
-        PortalSystemStore.loadPortal().modules.forEach((module) => {
+        ;(this.portalModules || []).forEach((module) => {
           map[module.code] = module.name
         })
         return map
@@ -406,6 +408,9 @@
         setTimeout(() => {
           this.groups = JSON.parse(JSON.stringify(MOCK_GROUPS))
           this.users = PortalSystemStore.loadUsers()
+          const portal = PortalSystemStore.loadPortal()
+          this.portalMenus = portal.menus || []
+          this.portalModules = portal.modules || []
           const exists = this.groups.find((g) => g.id === this.selectedId)
           const current = exists || this.groups[0]
           this.selectedId = current ? current.id : ''
@@ -705,24 +710,31 @@
         return { id: user.id, account: user.account, name: user.name, org: PortalSystemStore.orgLabel(user.orgKey) }
       },
       openAuthModal(record) {
+        const portal = PortalSystemStore.loadPortal()
+        this.portalMenus = portal.menus || []
+        this.portalModules = portal.modules || []
         this.authRoleKey = record.key
         // 目录默认展开；已勾选功能的页面一并展开，便于核对当前授权
-        const expanded = PORTAL_MENUS.filter((menu) => menu.type === 'dir').map((menu) => menu.id)
+        const expanded = this.portalMenus.filter((menu) => menu.type === 'dir').map((menu) => menu.id)
         ;(record.funcKeys || []).forEach((key) => {
           const page = key.slice(0, key.lastIndexOf(':'))
           if (expanded.indexOf(page) === -1) expanded.push(page)
         })
         this.expandedKeys = expanded
         // 角色分别保存页面菜单与功能权限；目录勾选态由页面推导回显
-        this.checkedKeys = Tools.completeDirKeys((record.menuKeys || []).concat(record.funcKeys || []), AUTH_TREE)
+        this.checkedKeys = Tools.completeDirKeys((record.menuKeys || []).concat(record.funcKeys || []), this.authTreeData)
         this.authVisible = true
       },
       saveAuthModal() {
         const role = this.authRole
         if (!role) return
-        const split = Tools.splitCheckedKeys(this.checkedKeys, AUTH_TREE)
+        const split = Tools.splitCheckedKeys(this.checkedKeys, this.authTreeData)
         // 仅保存页面菜单与功能；菜单编码不得重复授权
-        const codes = split.menuKeys.map((key) => (MENU_META[key] ? MENU_META[key].code : key))
+        const meta = {}
+        ;(this.portalMenus || []).forEach((menu) => {
+          meta[menu.id] = menu
+        })
+        const codes = split.menuKeys.map((key) => (meta[key] ? meta[key].code : key))
         if (codes.some((code, idx) => codes.indexOf(code) !== idx)) {
           ArcoVue.Message.error(t.authDup)
           return

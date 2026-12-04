@@ -13,13 +13,15 @@
     title: '菜单管理',
     listTitle: '菜单',
     countUnit: '个',
-    emptyTree: '暂无菜单',
+    searchPh: '搜索菜单名称 / 编码',
+    emptyTree: '暂无匹配菜单',
     emptyDetail: '请选择左侧菜单查看信息',
     refresh: '刷新',
     refreshOk: '已刷新',
     edit: '编辑',
     enable: '启用',
     disable: '停用',
+    delete: '删除',
     save: '保存',
     cancel: '取消',
     statusEnabled: '启用',
@@ -30,10 +32,11 @@
     addEntry: '新增页面',
     // 菜单信息
     sectionInfo: '菜单信息',
+    sectionChildren: '下级菜单',
     fieldName: '菜单名称',
     fieldType: '菜单类型',
     fieldParent: '上级菜单',
-    fieldRoute: '路由',
+    fieldRoute: '页面路由',
     fieldModule: '统计模块',
     fieldSort: '排序',
     fieldStatus: '状态',
@@ -43,19 +46,23 @@
     entryCreateTitle: '新增页面',
     menuEditTitle: '编辑菜单',
     phName: '如 调度值班台',
-    phParent: '请选择上级目录',
+    phParent: '不选则作为顶级菜单',
     phRoute: '如 dashboard.html',
     phModule: '请选择统计模块',
     nameRequired: '请输入菜单名称',
     parentInvalid: '上级菜单必须是目录',
+    parentCycle: '上级菜单不能是自身或其下级目录',
     routeRequired: '页面必须填写路由',
     nameDuplicated: '同一上级下菜单名称不能重复',
+    deleteHasChildren: '该目录下仍有下级菜单，请先移除下级菜单后再删除',
     createOk: '新增成功',
     saveOk: '保存成功',
     enableOk: '已启用',
     disableOk: '已停用',
+    deleteOk: '已删除',
     enableConfirm: '启用后该菜单在本应用中恢复可用。确认启用？',
     disableConfirm: '停用后该菜单在本应用中不再开放。确认停用？',
+    deleteConfirm: '确认删除该菜单？删除后本应用角色授权树将不再展示该项。',
   }
 
   const TYPE_MAP = {
@@ -77,6 +84,28 @@
     })
   }
 
+  function filterMenuTree(nodes, keyword) {
+    const kw = String(keyword || '')
+      .trim()
+      .toLowerCase()
+    if (!kw) return nodes
+    const walk = (list) => {
+      const out = []
+      ;(list || []).forEach((node) => {
+        const children = walk(node.children || [])
+        const hit =
+          String(node.name || '').toLowerCase().includes(kw) ||
+          String(node.code || '').toLowerCase().includes(kw) ||
+          String(node.route || '').toLowerCase().includes(kw)
+        if (hit || children.length) {
+          out.push({ ...node, children })
+        }
+      })
+      return out
+    }
+    return walk(nodes)
+  }
+
   const SystemMenusPage = {
     name: 'SystemMenusPage',
     data() {
@@ -84,6 +113,7 @@
         t,
         appName: APP_NAME,
         typeMap: TYPE_MAP,
+        keyword: '',
         loading: false,
         // 本地响应式副本，改动后整包保存
         mgmt: { modules: [], menus: [] },
@@ -104,16 +134,15 @@
       menus() {
         return this.mgmt.menus || []
       },
-      treeData() {
+      fullTreeData() {
         return Store.menuTree(this.menus)
+      },
+      treeData() {
+        return filterMenuTree(this.fullTreeData, this.keyword)
       },
       selectedMenu() {
         const key = this.selectedKeys[0]
         return this.menus.find((menu) => menu.id === key) || null
-      },
-      selectedDir() {
-        const menu = this.selectedMenu
-        return menu && menu.type === 'dir' ? menu : null
       },
       parentName() {
         const menu = this.selectedMenu
@@ -121,9 +150,29 @@
         const parent = this.menus.find((item) => item.id === menu.parentId)
         return parent ? parent.name : ''
       },
-      // 上级只能选目录
+      childMenus() {
+        const menu = this.selectedMenu
+        if (!menu || menu.type !== 'dir') return []
+        return this.menus
+          .filter((item) => (item.parentId || '') === menu.id)
+          .slice()
+          .sort((a, b) => (a.sort || 0) - (b.sort || 0))
+      },
+      // 上级只能选目录，排除自身及后代避免成环
       dirOptions() {
-        return this.menus.filter((menu) => menu.type === 'dir').map((menu) => ({ key: menu.id, title: menu.name }))
+        const excludeId = this.editor.id || ''
+        const build = (parentId) =>
+          this.menus
+            .filter(
+              (menu) =>
+                menu.type === 'dir' &&
+                (menu.parentId || '') === (parentId || '') &&
+                (!excludeId || !Store.isMenuDescendant(this.menus, excludeId, menu.id))
+            )
+            .slice()
+            .sort((a, b) => (a.sort || 0) - (b.sort || 0))
+            .map((menu) => ({ key: menu.id, title: menu.name, children: build(menu.id) }))
+        return build('')
       },
       moduleOptions() {
         const list = (this.mgmt.modules || []).filter((item) => item.enabled !== false)
@@ -134,6 +183,17 @@
           if (hit) list.unshift(hit)
         }
         return list.map((item) => ({ label: item.name + '（' + item.code + '）', value: item.code }))
+      },
+      childColumns() {
+        return [
+          { title: t.fieldName, dataIndex: 'name', width: 150 },
+          { title: t.fieldType, slotName: 'type', width: 80 },
+          { title: t.fieldRoute, slotName: 'route', minWidth: 160 },
+          { title: t.fieldModule, slotName: 'module', width: 150 },
+          { title: t.fieldSort, dataIndex: 'sort', width: 70 },
+          { title: t.fieldStatus, slotName: 'status', width: 80 },
+          { title: '操作', slotName: 'op', width: 160, fixed: 'right' },
+        ]
       },
       isEditing() {
         return this.editor.id !== ''
@@ -177,9 +237,6 @@
         const module = Store.findModule(this.mgmt.modules, code)
         return module ? module.name : ''
       },
-      onSelect(keys) {
-        this.selectedKeys = keys.slice()
-      },
       onRefresh() {
         this.fetchList()
         ArcoVue.Message.success(t.refreshOk)
@@ -187,7 +244,12 @@
       nextSort(parentId) {
         return this.menus.filter((menu) => (menu.parentId || '') === (parentId || '')).length + 1
       },
-      openDrawer(mode, menu) {
+      defaultParentForEntry() {
+        const cur = this.selectedMenu
+        if (!cur) return ''
+        return cur.type === 'dir' ? cur.id : cur.parentId || ''
+      },
+      openDrawer(mode, menu, presetParentId) {
         this.drawerMode = mode
         const ed = emptyEditor()
         if (mode === 'edit' && menu) {
@@ -197,13 +259,15 @@
           ed.type = menu.type
           ed.route = menu.route || ''
           ed.moduleCode = menu.moduleCode || ''
-          ed.sort = menu.sort
-          ed.enabled = menu.enabled
+          ed.sort = menu.sort || 1
+          ed.enabled = menu.enabled !== false
         } else if (mode === 'entry') {
           ed.type = 'entry'
-          ed.parentId = this.selectedDir ? this.selectedDir.id : ''
+          ed.parentId = presetParentId !== undefined ? presetParentId : this.defaultParentForEntry()
           ed.sort = this.nextSort(ed.parentId)
         } else {
+          ed.type = 'dir'
+          ed.parentId = ''
           ed.sort = this.nextSort('')
         }
         this.editor = ed
@@ -216,9 +280,8 @@
       openCreateDir() {
         this.openDrawer('dir')
       },
-      openCreateEntry() {
-        if (!this.selectedDir) return
-        this.openDrawer('entry')
+      openCreateEntry(parentId) {
+        this.openDrawer('entry', null, parentId)
       },
       openEdit(menu) {
         this.openDrawer('edit', menu)
@@ -232,7 +295,7 @@
         const run = () => {
           const ed = this.editor
           const name = String(ed.name || '').trim()
-          const parentId = ed.type === 'dir' ? '' : ed.parentId || ''
+          const parentId = ed.parentId || ''
           const route = String(ed.route || '').trim()
           if (ed.type === 'entry' && !route) {
             ArcoVue.Message.error(t.routeRequired)
@@ -242,6 +305,10 @@
             const parent = this.menus.find((menu) => menu.id === parentId)
             if (!parent || parent.type !== 'dir') {
               ArcoVue.Message.error(t.parentInvalid)
+              return
+            }
+            if (ed.id && Store.isMenuDescendant(this.menus, ed.id, parentId)) {
+              ArcoVue.Message.error(t.parentCycle)
               return
             }
           }
@@ -262,8 +329,8 @@
               const menu = this.menus.find((item) => item.id === ed.id)
               if (menu) {
                 menu.name = name
+                menu.parentId = parentId
                 if (menu.type === 'entry') {
-                  menu.parentId = parentId
                   menu.route = route
                   menu.moduleCode = ed.moduleCode || ''
                 }
@@ -305,7 +372,7 @@
         }
       },
       toggleEnabled(menu) {
-        const next = !menu.enabled
+        const next = menu.enabled === false
         openConfirm({
           title: next ? t.enable : t.disable,
           content: next ? t.enableConfirm : t.disableConfirm,
@@ -315,6 +382,31 @@
             menu.enabled = next
             this.persist()
             ArcoVue.Message.success(next ? t.enableOk : t.disableOk)
+          },
+        })
+      },
+      deleteMenu(menu) {
+        if (!menu) return
+        const hasChildren = this.menus.some((item) => (item.parentId || '') === menu.id)
+        if (hasChildren) {
+          ArcoVue.Message.warning(t.deleteHasChildren)
+          return
+        }
+        openConfirm({
+          title: t.delete,
+          content: t.deleteConfirm,
+          okText: t.delete,
+          cancelText: t.cancel,
+          okButtonProps: { status: 'danger' },
+          onOk: () => {
+            const idx = this.mgmt.menus.findIndex((item) => item.id === menu.id)
+            if (idx > -1) this.mgmt.menus.splice(idx, 1)
+            this.persist()
+            if (this.selectedKeys[0] === menu.id) {
+              const fallback = this.mgmt.menus[0] || null
+              this.selectedKeys = fallback ? [fallback.id] : []
+            }
+            ArcoVue.Message.success(t.deleteOk)
           },
         })
       },
@@ -332,11 +424,12 @@
                   </div>
                   <span class="list-md-master-count">{{ menus.length }} {{ t.countUnit }}</span>
                 </div>
+                <a-input-search v-model="keyword" allow-clear :placeholder="t.searchPh" />
                 <div class="sm-toolbar">
                   <a-button type="primary" long @click="openCreateDir">
                     <template #icon><icon-plus /></template>{{ t.addDir }}
                   </a-button>
-                  <a-button long :disabled="!selectedDir" @click="openCreateEntry">
+                  <a-button long @click="openCreateEntry()">
                     <template #icon><icon-plus /></template>{{ t.addEntry }}
                   </a-button>
                 </div>
@@ -354,9 +447,9 @@
                     v-model:expanded-keys="expandedKeys"
                   >
                     <template #title="node">
-                      <div class="sm-tree-node" :class="{ 'is-disabled': !node.enabled }">
+                      <div class="sm-tree-node" :class="{ 'is-disabled': node.enabled === false }">
                         <span class="sm-tree-node-name">{{ node.title }}</span>
-                        <a-tag v-if="!node.enabled" size="small" color="gray">{{ t.statusDisabled }}</a-tag>
+                        <a-tag v-if="node.enabled === false" size="small" color="gray">{{ t.statusDisabled }}</a-tag>
                       </div>
                     </template>
                   </a-tree>
@@ -382,7 +475,7 @@
                           {{ typeMap[selectedMenu.type].label }}
                         </a-tag>
                         <a-badge
-                          v-if="selectedMenu.enabled"
+                          v-if="selectedMenu.enabled !== false"
                           status="success"
                           :text="t.statusEnabled"
                         />
@@ -395,9 +488,10 @@
                       </a-button>
                       <a-button type="primary" @click="openEdit(selectedMenu)">{{ t.edit }}</a-button>
                       <a-button
-                        :status="selectedMenu.enabled ? 'warning' : 'success'"
+                        :status="selectedMenu.enabled !== false ? 'warning' : 'success'"
                         @click="toggleEnabled(selectedMenu)"
-                      >{{ selectedMenu.enabled ? t.disable : t.enable }}</a-button>
+                      >{{ selectedMenu.enabled !== false ? t.disable : t.enable }}</a-button>
+                      <a-button status="danger" @click="deleteMenu(selectedMenu)">{{ t.delete }}</a-button>
                     </a-space>
                   </div>
                 </div>
@@ -425,7 +519,8 @@
                       <div class="list-md-field">
                         <div class="list-md-field-label">{{ t.fieldRoute }}</div>
                         <div class="list-md-field-value">
-                          {{ selectedMenu.type === 'entry' ? (selectedMenu.route || '-') : '—' }}
+                          <span v-if="selectedMenu.type === 'entry'" class="sm-entry-addr">{{ selectedMenu.route || '-' }}</span>
+                          <template v-else>—</template>
                         </div>
                       </div>
                       <div class="list-md-field">
@@ -445,13 +540,63 @@
                       <div class="list-md-field">
                         <div class="list-md-field-label">{{ t.fieldStatus }}</div>
                         <div class="list-md-field-value">
-                          {{ selectedMenu.enabled ? t.statusEnabled : t.statusDisabled }}
+                          {{ selectedMenu.enabled !== false ? t.statusEnabled : t.statusDisabled }}
                         </div>
                       </div>
                       <div class="list-md-field">
                         <div class="list-md-field-label">{{ t.fieldCode }}</div>
                         <div class="list-md-field-value">{{ selectedMenu.code }}</div>
                       </div>
+                    </div>
+                  </section>
+
+                  <section v-if="selectedMenu.type === 'dir'" class="list-md-detail-section">
+                    <div class="sm-section-head">
+                      <h4 class="list-md-detail-section-title">{{ t.sectionChildren }}（{{ childMenus.length }}）</h4>
+                      <a-button type="outline" size="small" @click="openCreateEntry(selectedMenu.id)">
+                        <template #icon><icon-plus /></template>{{ t.addEntry }}
+                      </a-button>
+                    </div>
+                    <div class="list-md-table-wrap">
+                      <a-table
+                        v-if="childMenus.length"
+                        row-key="id"
+                        :columns="childColumns"
+                        :data="childMenus"
+                        :pagination="false"
+                        :bordered="false"
+                        :scroll="{ x: 760 }"
+                      >
+                        <template #type="{ record }">
+                          <a-tag size="small" :color="typeMap[record.type].color">
+                            {{ typeMap[record.type].label }}
+                          </a-tag>
+                        </template>
+                        <template #route="{ record }">
+                          <span class="sm-entry-addr">{{ record.route || '—' }}</span>
+                        </template>
+                        <template #module="{ record }">
+                          {{ moduleName(record.moduleCode) || '—' }}
+                        </template>
+                        <template #status="{ record }">
+                          <a-tag size="small" :color="record.enabled !== false ? 'green' : 'gray'">
+                            {{ record.enabled !== false ? t.statusEnabled : t.statusDisabled }}
+                          </a-tag>
+                        </template>
+                        <template #op="{ record }">
+                          <a-space class="pro-table-ops">
+                            <a-button type="text" size="mini" @click="openEdit(record)">{{ t.edit }}</a-button>
+                            <a-button
+                              type="text"
+                              size="mini"
+                              :status="record.enabled !== false ? 'warning' : 'success'"
+                              @click="toggleEnabled(record)"
+                            >{{ record.enabled !== false ? t.disable : t.enable }}</a-button>
+                            <a-button type="text" size="mini" status="danger" @click="deleteMenu(record)">{{ t.delete }}</a-button>
+                          </a-space>
+                        </template>
+                      </a-table>
+                      <a-empty v-else description="该目录下暂无下级菜单" />
                     </div>
                   </section>
                 </div>
@@ -469,11 +614,7 @@
           @cancel="closeEditor"
         >
           <a-form ref="menuFormRef" :model="editor" :rules="editorRules" layout="vertical">
-            <a-form-item
-              v-if="editor.type === 'entry'"
-              :label="t.fieldParent"
-              field="parentId"
-            >
+            <a-form-item :label="t.fieldParent" field="parentId">
               <a-tree-select
                 v-model="editor.parentId"
                 :data="dirOptions"
@@ -492,7 +633,7 @@
               </a-radio-group>
             </a-form-item>
             <template v-if="editor.type === 'entry'">
-              <a-form-item :label="t.fieldRoute" field="route">
+              <a-form-item :label="t.fieldRoute" field="route" required asterisk-position="end">
                 <a-input v-model="editor.route" :placeholder="t.phRoute" allow-clear />
               </a-form-item>
               <a-form-item :label="t.fieldModule" field="moduleCode">

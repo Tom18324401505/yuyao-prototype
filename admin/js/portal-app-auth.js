@@ -2,12 +2,18 @@
   const ArcoVue = window.ArcoVue
   const Store = window.PortalSystemStore
 
-  // 分组标签配色
+  // 分组标签配色与可选项
   const GROUP_COLORS = {
     业务应用: 'arcoblue',
     公共支撑: 'cyan',
     其他入口: 'purple',
   }
+
+  const GROUP_OPTIONS = [
+    { label: '业务应用', value: '业务应用' },
+    { label: '公共支撑', value: '公共支撑' },
+    { label: '其他入口', value: '其他入口' },
+  ]
 
   // 直接授权记录的来源：portal=门户授权，sub_app=子应用新增
   const GRANT_SOURCES = {
@@ -17,6 +23,20 @@
 
   function emptyAuth() {
     return { orgGrants: [], userGrants: [], admins: [] }
+  }
+
+  function emptyAppEditor() {
+    return {
+      key: '',
+      name: '',
+      code: '',
+      group: '业务应用',
+      href: '',
+      client: '',
+      sort: 1,
+      enabled: true,
+      remark: '',
+    }
   }
 
   function openConfirm(options) {
@@ -37,6 +57,7 @@
         apps: [],
         users: [],
         orgTree: [],
+        groupOptions: GROUP_OPTIONS,
         selectedKey: '',
         auth: emptyAuth(),
         activeTab: 'org',
@@ -65,6 +86,14 @@
           { title: '指定时间', dataIndex: 'grantedAt', width: 158 },
           { title: '操作', slotName: 'op', width: 112, fixed: 'right' },
         ],
+        appDrawerVisible: false,
+        appSaving: false,
+        appEditor: emptyAppEditor(),
+        appRules: {
+          name: [{ required: true, message: '请输入平台名称' }],
+          code: [{ required: true, message: '请输入平台编码' }],
+          group: [{ required: true, message: '请选择所属分组' }],
+        },
         orgModalVisible: false,
         orgSaving: false,
         orgEditor: { orgKey: undefined, includeDescendants: true },
@@ -91,7 +120,11 @@
           .trim()
           .toLowerCase()
         if (!kw) return this.apps
-        return this.apps.filter((app) => String(app.name || '').toLowerCase().includes(kw))
+        return this.apps.filter(
+          (app) =>
+            String(app.name || '').toLowerCase().includes(kw) ||
+            String(app.code || '').toLowerCase().includes(kw)
+        )
       },
       selectedApp() {
         return this.apps.find((app) => app.key === this.selectedKey) || null
@@ -150,6 +183,9 @@
       editorWidth() {
         return this.isMobile ? 'calc(100vw - 32px)' : 480
       },
+      drawerWidth() {
+        return this.isMobile ? '100%' : 480
+      },
     },
     mounted() {
       this._onResize = () => {
@@ -164,7 +200,7 @@
       if (this._onResize) window.removeEventListener('resize', this._onResize)
     },
     methods: {
-      // 读取应用与授权计数；保持当前选中，无选中时取第一项
+      // 读取平台与应用及授权计数；保持当前选中，无选中时取第一项
       fetchList() {
         this.apps = Store.listApps().map((app) => ({
           ...app,
@@ -220,6 +256,106 @@
         }
         formRef.validate((errors) => {
           if (!errors) run()
+        })
+      },
+      // 平台新增 / 编辑 / 启停
+      openAppCreate() {
+        const maxSort = this.apps.reduce((max, item) => Math.max(max, Number(item.sort) || 0), 0)
+        this.appEditor = {
+          ...emptyAppEditor(),
+          sort: maxSort + 1,
+        }
+        this.appDrawerVisible = true
+        this.$nextTick(() => {
+          const formRef = this.$refs.appFormRef
+          if (formRef && typeof formRef.clearValidate === 'function') formRef.clearValidate()
+        })
+      },
+      openAppEdit() {
+        const app = this.selectedApp
+        if (!app) return
+        this.appEditor = {
+          key: app.key,
+          name: app.name || '',
+          code: app.code || '',
+          group: app.group || '业务应用',
+          href: app.href || '',
+          client: app.client || '',
+          sort: Number(app.sort) || 1,
+          enabled: app.enabled !== false,
+          remark: app.remark || '',
+        }
+        this.appDrawerVisible = true
+        this.$nextTick(() => {
+          const formRef = this.$refs.appFormRef
+          if (formRef && typeof formRef.clearValidate === 'function') formRef.clearValidate()
+        })
+      },
+      closeAppEditor() {
+        this.appDrawerVisible = false
+        this.appSaving = false
+      },
+      submitApp() {
+        this.validateThen('appFormRef', () => {
+          this.appSaving = true
+          setTimeout(() => {
+            const ed = this.appEditor
+            const res = ed.key
+              ? Store.updateApp(ed.key, {
+                  name: ed.name,
+                  group: ed.group,
+                  href: ed.href,
+                  client: ed.client,
+                  sort: ed.sort,
+                  enabled: ed.enabled,
+                  remark: ed.remark,
+                })
+              : Store.createApp({
+                  name: ed.name,
+                  code: ed.code,
+                  group: ed.group,
+                  href: ed.href,
+                  client: ed.client,
+                  sort: ed.sort,
+                  enabled: ed.enabled,
+                  remark: ed.remark,
+                })
+            this.appSaving = false
+            if (!res.ok) {
+              ArcoVue.Message.error(res.message)
+              return
+            }
+            this.appDrawerVisible = false
+            if (!ed.key && res.app) {
+              this.selectedKey = res.app.key
+              this.activeTab = 'org'
+            }
+            this.fetchList()
+            ArcoVue.Message.success(ed.key ? '保存成功' : '新增成功')
+          }, 180)
+        })
+      },
+      toggleAppEnabled() {
+        const app = this.selectedApp
+        if (!app) return
+        const next = app.enabled === false
+        openConfirm({
+          title: next ? '启用平台' : '停用平台',
+          content: next
+            ? '确认启用「' + app.name + '」？启用后已授权用户可从门户进入。'
+            : '停用后「' + app.name + '」入口及在线访问将不可用，历史编码保留。确认停用？',
+          okText: next ? '启用' : '停用',
+          cancelText: '取消',
+          okButtonProps: next ? undefined : { status: 'danger' },
+          onOk: () => {
+            const res = Store.toggleAppEnabled(app.key, next)
+            if (!res.ok) {
+              ArcoVue.Message.error(res.message)
+              return
+            }
+            this.fetchList()
+            ArcoVue.Message.success(next ? '已启用' : '已停用')
+          },
         })
       },
       // 授权组织
@@ -375,10 +511,13 @@
             <a-card class="general-card pro-page-card" :bordered="false">
               <div class="list-md-master-header">
                 <div class="list-md-master-title-row">
-                  <span class="list-md-master-title">子应用</span>
+                  <span class="list-md-master-title">平台与应用</span>
                   <span class="list-md-master-count">{{ filteredApps.length }} 个</span>
                 </div>
-                <a-input-search v-model="keyword" allow-clear placeholder="搜索应用名称" />
+                <a-input-search v-model="keyword" allow-clear placeholder="搜索平台名称 / 编码" />
+                <a-button type="primary" long @click="openAppCreate">
+                  <template #icon><icon-plus /></template>新增平台
+                </a-button>
               </div>
               <div class="list-md-list">
                 <div
@@ -393,11 +532,15 @@
                     <a-tag size="small" :color="groupColor(item.group)">{{ item.group }}</a-tag>
                   </div>
                   <div class="list-md-item-meta">
+                    <span class="pa-item-code">{{ item.code }}</span>
+                    <a-tag v-if="item.enabled === false" size="small" color="red">已停用</a-tag>
+                    <a-tag v-else-if="!item.configured" size="small" color="gray">暂未配置</a-tag>
+                  </div>
+                  <div class="list-md-item-meta">
                     <span class="pa-item-count">授权组织 {{ item.summary.orgCount }} · 授权用户 {{ item.summary.userCount }} · 管理员 {{ item.summary.adminCount }}</span>
-                    <a-tag v-if="!item.configured" size="small" color="gray">暂未配置</a-tag>
                   </div>
                 </div>
-                <a-empty v-if="!filteredApps.length" description="暂无匹配的子应用" />
+                <a-empty v-if="!filteredApps.length" description="暂无匹配的平台" />
               </div>
             </a-card>
           </div>
@@ -405,7 +548,7 @@
           <div class="list-md-detail">
             <a-card class="general-card" :bordered="false">
               <div v-if="!selectedApp" class="list-md-detail-empty">
-                <a-empty description="请选择左侧子应用查看授权详情" />
+                <a-empty description="请选择左侧平台查看授权详情" />
               </div>
               <div v-else class="list-md-detail-body">
                 <div class="list-md-detail-header">
@@ -413,10 +556,30 @@
                     <div class="list-md-detail-heading">
                       <h3 class="list-md-detail-title">{{ selectedApp.name }}</h3>
                       <div class="list-md-detail-tags">
+                        <span class="pa-detail-code">{{ selectedApp.code }}</span>
                         <a-tag size="small" :color="groupColor(selectedApp.group)">{{ selectedApp.group }}</a-tag>
+                        <a-badge
+                          v-if="selectedApp.enabled !== false"
+                          status="success"
+                          text="启用"
+                        />
+                        <a-badge v-else color="gray" text="停用" />
                         <a-tag v-if="!selectedApp.configured" size="small" color="gray">暂未配置</a-tag>
                       </div>
+                      <div class="pa-detail-meta">
+                        <span>入口地址：<code class="pa-mono">{{ selectedApp.href || '未配置' }}</code></span>
+                        <span v-if="selectedApp.client">认证客户端：<code class="pa-mono">{{ selectedApp.client }}</code></span>
+                        <span>排序：{{ selectedApp.sort }}</span>
+                      </div>
+                      <div v-if="selectedApp.remark" class="pa-detail-remark">{{ selectedApp.remark }}</div>
                     </div>
+                    <a-space wrap class="list-md-detail-actions">
+                      <a-button @click="openAppEdit">编辑</a-button>
+                      <a-button
+                        :status="selectedApp.enabled !== false ? 'warning' : 'success'"
+                        @click="toggleAppEnabled"
+                      >{{ selectedApp.enabled !== false ? '停用' : '启用' }}</a-button>
+                    </a-space>
                   </div>
                   <div class="list-md-metric-grid list-md-metric-grid--header">
                     <div class="list-md-metric">
@@ -535,6 +698,64 @@
             </a-card>
           </div>
         </div>
+
+        <a-drawer
+          v-if="appDrawerVisible"
+          :visible="true"
+          :width="drawerWidth"
+          :title="appEditor.key ? '编辑平台' : '新增平台'"
+          unmount-on-close
+          @cancel="closeAppEditor"
+        >
+          <a-form ref="appFormRef" :model="appEditor" :rules="appRules" layout="vertical">
+            <a-form-item label="平台名称" field="name" required asterisk-position="end">
+              <a-input v-model="appEditor.name" placeholder="如 智慧水文平台" allow-clear />
+            </a-form-item>
+            <a-form-item label="平台编码" field="code" required asterisk-position="end">
+              <a-input
+                v-model="appEditor.code"
+                :disabled="Boolean(appEditor.key)"
+                placeholder="如 APP-HYDRO"
+                allow-clear
+              />
+            </a-form-item>
+            <a-form-item label="所属分组" field="group" required asterisk-position="end">
+              <a-select v-model="appEditor.group" :options="groupOptions" placeholder="请选择所属分组" />
+            </a-form-item>
+            <a-form-item label="入口地址" field="href">
+              <a-input v-model="appEditor.href" placeholder="如 ./hydro.html 或 /hydro/workbench，留空为暂未配置" allow-clear />
+            </a-form-item>
+            <a-form-item label="认证客户端标识" field="client">
+              <a-input v-model="appEditor.client" placeholder="如 client-hydro-work（非密钥标识）" allow-clear />
+            </a-form-item>
+            <a-row :gutter="16">
+              <a-col :span="12">
+                <a-form-item label="排序" field="sort">
+                  <a-input-number v-model="appEditor.sort" :min="1" style="width: 100%" />
+                </a-form-item>
+              </a-col>
+              <a-col :span="12">
+                <a-form-item label="状态" field="enabled">
+                  <a-select
+                    v-model="appEditor.enabled"
+                    :options="[{ label: '启用', value: true }, { label: '停用', value: false }]"
+                  />
+                </a-form-item>
+              </a-col>
+            </a-row>
+            <a-form-item label="平台说明" field="remark">
+              <a-textarea
+                v-model="appEditor.remark"
+                placeholder="简要说明平台职责与入口用途"
+                :auto-size="{ minRows: 3, maxRows: 5 }"
+              />
+            </a-form-item>
+          </a-form>
+          <template #footer>
+            <a-button @click="closeAppEditor">取消</a-button>
+            <a-button type="primary" :loading="appSaving" @click="submitApp">保存</a-button>
+          </template>
+        </a-drawer>
 
         <a-modal
           v-if="orgModalVisible"

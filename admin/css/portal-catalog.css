@@ -794,7 +794,64 @@
   }
 }
 
-/* ===== 应用、模块与菜单目录 增补 ===== */
+/* ===== 门户菜单管理 增补 ===== */
+.cat-page {
+  --list-md-panel-max-height: calc(100dvh - var(--list-md-sticky-top) - 92px);
+}
+
+.cat-page .cat-top-tabs > .arco-tabs-nav {
+  background: var(--color-bg-2);
+  padding: 0 20px;
+  border-radius: 4px;
+  margin-bottom: 16px;
+}
+
+.cat-page .cat-top-tabs > .arco-tabs-content {
+  padding-top: 0;
+}
+
+.list-master-detail-page .cat-master-heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.list-master-detail-page .cat-app-tag {
+  flex-shrink: 0;
+  font-weight: 400;
+}
+
+.list-master-detail-page .cat-toolbar {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.list-master-detail-page .cat-tree-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+}
+
+.list-master-detail-page .cat-tree-row-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.list-master-detail-page .cat-tree-row.is-disabled .cat-tree-row-name {
+  color: var(--color-text-4);
+}
+
+.list-master-detail-page .cat-tree-row .arco-tag {
+  flex-shrink: 0;
+  margin-right: 0;
+}
+
 .list-master-detail-page .list-md-table-wrap {
   margin-top: 4px;
 }
@@ -819,95 +876,15 @@
   word-break: break-all;
 }
 
-.list-master-detail-page .cat-tip {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  margin-top: 12px;
-  padding: 10px 12px;
-  border-left: 3px solid rgb(var(--primary-6));
-  background: var(--color-fill-1);
-  font-size: 12px;
-  line-height: 20px;
-  color: var(--color-text-2);
+.list-master-detail-page .cat-empty-tip {
+  padding: 16px 0 8px;
 }
 
-.list-master-detail-page .cat-tip--drawer {
-  margin-top: 0;
-  margin-bottom: 16px;
-}
-
-.list-master-detail-page .cat-tip .pro-fa-icon {
-  flex-shrink: 0;
-  margin-top: 3px;
-  color: rgb(var(--primary-6));
-}
-
-.list-master-detail-page .cat-tree-panel {
-  padding: 8px 12px;
-  border: 1px solid var(--color-border-2);
-  background: var(--color-fill-1);
-}
-
-.list-master-detail-page .cat-tree {
-  background: transparent;
-}
-
-.list-master-detail-page .cat-tree-node {
+.cat-page .cat-mod-toolbar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
-  min-width: 0;
-}
-
-.list-master-detail-page .cat-tree-node-name {
-  font-size: 13px;
-  line-height: 22px;
-  color: var(--color-text-1);
-}
-
-.list-master-detail-page .cat-tree-node-route {
-  font-size: 12px;
-  line-height: 20px;
-  color: var(--color-text-3);
-  font-variant-numeric: tabular-nums;
-}
-
-.list-master-detail-page .cat-tree-node-module {
-  padding: 0 6px;
-  border: 1px dashed var(--color-border-2);
-  border-radius: 2px;
-  font-size: 12px;
-  line-height: 18px;
-  color: var(--color-text-2);
-}
-
-.list-master-detail-page .cat-tree-node-ops,
-.list-master-detail-page .cat-tree-node-owner {
-  margin-left: auto;
-  flex-shrink: 0;
-}
-
-/* 目录节点名称加重，区分目录与页面的层级 */
-.list-master-detail-page .cat-tree-node.is-dir .cat-tree-node-name {
-  font-weight: 600;
-}
-
-.list-master-detail-page .cat-empty-tip {
-  padding: 8px 0 4px;
-}
-
-.list-master-detail-page .list-md-footnote {
-  margin-top: 12px;
-  font-size: 12px;
-  line-height: 20px;
-  color: var(--color-text-3);
-}
-
-@media (max-width: 768px) {
-  .list-master-detail-page .cat-tree-node-ops,
-  .list-master-detail-page .cat-tree-node-owner {
-    margin-left: 0;
-  }
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
 }
