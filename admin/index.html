@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>统一门户 - 余姚市防洪调度决策支撑系统</title>
+  <script>
+    (function () {
+      var logged = false;
+      try {
+        logged = localStorage.getItem('arco-pro-user-status') === 'login' ||
+          sessionStorage.getItem('arco-pro-user-status') === 'login';
+      } catch (e) {
+        logged = false;
+      }
+      window.location.replace(logged ? './portal-home.html' : './login-cover.html');
+    })();
+  </script>
+</head>
+<body>
+  <noscript><a href="./login-cover.html">进入统一门户</a></noscript>
+</body>
+</html>
