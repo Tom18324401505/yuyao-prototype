@@ -118,12 +118,6 @@
 
   const TIMELINE_SLIDES = [
     {
-      year: '2022',
-      title: '流域监测一张图',
-      desc: '水雨情、站点与工程联通，形成全域感知底座',
-      src: './assets/images/guide-timeline-01.svg',
-    },
-    {
       year: '2023',
       title: '预报预警联动',
       desc: '断面超警研判与调度方案推演贯通',
