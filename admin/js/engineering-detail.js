@@ -70,6 +70,27 @@
     { id: 'CAM-YY-06', name: '姚江大闸（闸下）', position: '闸下', online: true },
   ]
 
+  // 闸门 / 泵组物联网点位目录为原型示意，正式环境由物联平台点位档案提供；须手动关联后才展示读数。
+  const IOT_POINT_CATALOG = {
+    sluice: [
+      { id: 'IOT-SL-OP-01', name: '1#闸孔开度', metric: '开度', unit: 'm', kind: 'number', digits: 2 },
+      { id: 'IOT-SL-OP-02', name: '2#闸孔开度', metric: '开度', unit: 'm', kind: 'number', digits: 2 },
+      { id: 'IOT-SL-UP-01', name: '闸上水位', metric: '水位', unit: 'm', kind: 'number', digits: 2 },
+      { id: 'IOT-SL-DN-01', name: '闸下水位', metric: '水位', unit: 'm', kind: 'number', digits: 2 },
+      { id: 'IOT-SL-FL-01', name: '过闸流量', metric: '流量', unit: 'm³/s', kind: 'number', digits: 1 },
+      { id: 'IOT-SL-ST-01', name: '1#闸门状态', metric: '状态', unit: '', kind: 'gate-state' },
+    ],
+    pump: [
+      { id: 'IOT-PU-ST-01', name: '1号泵组运行状态', metric: '状态', unit: '', kind: 'pump-state' },
+      { id: 'IOT-PU-ST-02', name: '2号泵组运行状态', metric: '状态', unit: '', kind: 'pump-state' },
+      { id: 'IOT-PU-FL-01', name: '1号泵组瞬时流量', metric: '流量', unit: 'm³/s', kind: 'number', digits: 2 },
+      { id: 'IOT-PU-FL-02', name: '2号泵组瞬时流量', metric: '流量', unit: 'm³/s', kind: 'number', digits: 2 },
+      { id: 'IOT-PU-CU-01', name: '1号泵组电流', metric: '电流', unit: 'A', kind: 'number', digits: 0 },
+      { id: 'IOT-PU-PW-01', name: '1号泵组有功功率', metric: '功率', unit: 'kW', kind: 'number', digits: 0 },
+      { id: 'IOT-PU-HD-01', name: '站前水位', metric: '水位', unit: 'm', kind: 'number', digits: 2 },
+    ],
+  }
+
   const STATION_TYPE_LABEL = {
     reservoir: '水库站',
     'gate-pump': '闸泵站',
@@ -185,6 +206,31 @@
     return defaultSegments(record)
   }
 
+  function defaultDocuments(record) {
+    if (record.sourceFile) return []
+    return [
+      { key: 'design', category: '勘设资料', name: record.name + '初步设计文件', date: '2018-03-20', source: '工程资料室', attachmentName: '' },
+      { key: 'operation', category: '控运计划', name: record.name + '2026年度控制运用计划', date: '2026-04-15', source: '调度管理机构', attachmentName: '' },
+      { key: 'scope', category: '管理保护范围', name: '管理范围与保护范围公告', date: '2024-09-01', source: '行政区划公告', attachmentName: '' },
+    ]
+  }
+
+  function loadDocuments(record) {
+    const saved = readArchiveExtra(record.id)
+    if (saved && Array.isArray(saved.documents)) return saved.documents
+    return defaultDocuments(record)
+  }
+
+  function triggerBlobDownload(url, fileName) {
+    const link = document.createElement('a')
+    link.href = url
+    link.download = fileName || 'attachment'
+    link.rel = 'noopener'
+    document.body.appendChild(link)
+    link.click()
+    document.body.removeChild(link)
+  }
+
   function loadMonitorLinks(record) {
     const saved = readArchiveExtra(record.id)
     const stations = loadStationCatalog()
@@ -192,67 +238,50 @@
       return {
         stationCodes: saved.monitor.stationCodes || [],
         videoIds: saved.monitor.videoIds || [],
+        iotPointIds: saved.monitor.iotPointIds || [],
       }
     }
     return {
       stationCodes: defaultStationCodes(record, stations),
       videoIds: defaultVideoIds(record),
+      iotPointIds: [],
     }
   }
 
-  // 水闸孔、泵组的物联读数按设备标识生成稳定示意值；正式环境替换为物联平台最新报文。
-  function buildSluiceIot(record) {
-    const gates = (record.gates && record.gates.length)
-      ? record.gates
-      : Array.from({ length: Number(record.gateCount) || 0 }, (_, index) => ({
-        gateId: 'GATE-' + (index + 1),
-        name: '第 ' + (index + 1) + ' 孔',
-        maxOpening: 8,
-      }))
-    const stamp = formatStamp(new Date())
-    return gates.map((gate, index) => {
-      const hash = hashText(record.id + '|' + (gate.gateId || index))
-      const online = hash % 11 !== 0
-      const max = Number(gate.maxOpening) > 0 ? Number(gate.maxOpening) : 8
-      const opening = Math.round((hash % 1000) / 1000 * max * 100) / 100
-      const up = Math.round((1.6 + (hash % 80) / 100) * 100) / 100
-      const down = Math.round((up - 0.18 - (hash % 25) / 100) * 100) / 100
-      const flow = Math.round(opening * 18.6 * 10) / 10
-      return {
-        key: gate.gateId || ('gate-' + index),
-        name: gate.name || gate.code || ('第 ' + (index + 1) + ' 孔'),
-        opening: online ? opening.toFixed(2) : '—',
-        upLevel: online ? up.toFixed(2) : '—',
-        downLevel: online ? down.toFixed(2) : '—',
-        flow: online ? flow.toFixed(1) : '—',
-        time: stamp,
-        comm: online ? '在线' : '中断',
-      }
-    })
+  function iotCatalogOf(type) {
+    return IOT_POINT_CATALOG[type] || []
   }
 
-  function buildPumpIot(record) {
-    const count = Math.max(0, Number(record.unitCount) || 0)
+  // 物联最新值按点位标识生成稳定示意读数；正式环境替换为物联平台最新报文。
+  function resolveIotReading(point, engineeringId) {
     const stamp = formatStamp(new Date())
-    const design = Number(record.designFlow) || 0
-    const perFlow = count ? design / count : 0
-    const perPower = count ? (Number(record.installedPower) || 0) / count : 0
-    return Array.from({ length: count }, (_, index) => {
-      const hash = hashText(record.id + '|pump|' + index)
+    if (!point) {
+      return { valueText: '—', time: stamp, online: false }
+    }
+    const hash = hashText(String(engineeringId || '') + '|' + point.id)
+    const online = hash % 13 !== 0
+    if (!online) return { valueText: '—', time: stamp, online: false }
+    if (point.kind === 'gate-state') {
+      return { valueText: hash % 3 === 0 ? '全关' : hash % 3 === 1 ? '局部开启' : '全开', time: stamp, online: true }
+    }
+    if (point.kind === 'pump-state') {
       const roll = hash % 10
-      const state = roll === 0 ? '故障' : roll < 4 ? '停机' : '运行'
-      const running = state === '运行'
-      return {
-        key: 'unit-' + (index + 1),
-        name: (index + 1) + '号泵组',
-        state,
-        flow: state === '故障' ? '—' : running ? (perFlow * (0.72 + (hash % 25) / 100)).toFixed(2) : '0.00',
-        current: state === '故障' ? '—' : running ? String(80 + (hash % 140)) : '0',
-        power: state === '故障' ? '—' : running ? String(Math.round(perPower * (0.7 + (hash % 20) / 100))) : '0',
-        time: stamp,
-        comm: state === '故障' ? '中断' : '在线',
-      }
-    })
+      return { valueText: roll === 0 ? '故障' : roll < 4 ? '停机' : '运行', time: stamp, online: true }
+    }
+    const digits = Number.isFinite(Number(point.digits)) ? Number(point.digits) : 2
+    let raw = 0
+    if (point.metric === '开度') raw = (hash % 800) / 100
+    else if (point.metric === '水位') raw = 1.4 + (hash % 220) / 100
+    else if (point.metric === '流量') raw = (hash % 360) / 10
+    else if (point.metric === '电流') raw = 80 + (hash % 140)
+    else if (point.metric === '功率') raw = 400 + (hash % 500)
+    else raw = (hash % 1000) / 100
+    const value = digits === 0 ? String(Math.round(raw)) : raw.toFixed(digits)
+    return {
+      valueText: point.unit ? value + ' ' + point.unit : value,
+      time: stamp,
+      online: true,
+    }
   }
 
   function latestPoint(code, type) {
@@ -340,18 +369,16 @@
           { title: '资料名称', dataIndex: 'name', minWidth: 210 },
           { title: '批准日期', dataIndex: 'date', width: 120 },
           { title: '来源', dataIndex: 'source', width: 150 },
-          { title: '附件', dataIndex: 'attachmentName', minWidth: 180, slotName: 'documentAttachment' },
-          { title: '操作', dataIndex: 'operations', width: 80, slotName: 'documentOperations' },
+          { title: '附件', dataIndex: 'attachmentName', minWidth: 220, slotName: 'documentAttachment' },
+          { title: '操作', dataIndex: 'operations', width: 140, slotName: 'documentOperations' },
         ],
         documentModalVisible: false,
         documentMode: 'create',
         documentEditingKey: '',
         documentForm: {},
-        documentData: info.sourceFile ? [] : [
-          { key: 'design', category: '勘设资料', name: info.name + '初步设计文件', date: '2018-03-20', source: '工程资料室', attachmentName: '' },
-          { key: 'operation', category: '控运计划', name: info.name + '2026年度控制运用计划', date: '2026-04-15', source: '调度管理机构', attachmentName: '' },
-          { key: 'scope', category: '管理保护范围', name: '管理范围与保护范围公告', date: '2024-09-01', source: '行政区划公告', attachmentName: '' },
-        ],
+        documentPendingFile: null,
+        documentSessionFiles: {},
+        documentData: loadDocuments(info),
         curveTypeMap: CURVE_TYPE_MAP,
         curves: window.MonitoringPrepStore
           ? window.MonitoringPrepStore.loadCurves(info.id, CURVE_SEED.filter((item) => item.engineeringId === String(info.id)))
@@ -393,9 +420,10 @@
         segmentForm: {},
         stationCatalog: loadStationCatalog(),
         videoCatalog: VIDEO_CAMERAS,
+        iotCatalog: iotCatalogOf(currentType),
         monitorLinks: loadMonitorLinks(info),
         monitorModalVisible: false,
-        monitorForm: { stationCodes: [], videoIds: [] },
+        monitorForm: { stationCodes: [], videoIds: [], iotPointIds: [] },
         stationColumns: [
           { title: '站点名称', dataIndex: 'name', minWidth: 160 },
           { title: '编码', dataIndex: 'code', width: 120 },
@@ -409,23 +437,13 @@
           { title: '位置', dataIndex: 'position', width: 100 },
           { title: '状态', dataIndex: 'onlineText', width: 90 },
         ],
-        sluiceIotColumns: [
-          { title: '闸孔', dataIndex: 'name', minWidth: 140 },
-          { title: '开度（m）', dataIndex: 'opening', width: 110 },
-          { title: '闸上水位（m）', dataIndex: 'upLevel', width: 130 },
-          { title: '闸下水位（m）', dataIndex: 'downLevel', width: 130 },
-          { title: '过闸流量（m³/s）', dataIndex: 'flow', width: 150 },
-          { title: '采集时间', dataIndex: 'time', width: 160 },
+        iotColumns: [
+          { title: '点位名称', dataIndex: 'name', minWidth: 180 },
+          { title: '监测项', dataIndex: 'metric', width: 110 },
+          { title: '最新值', dataIndex: 'valueText', width: 150 },
+          { title: '更新时间', dataIndex: 'time', width: 170 },
           { title: '通信', dataIndex: 'comm', width: 90 },
-        ],
-        pumpIotColumns: [
-          { title: '泵组', dataIndex: 'name', minWidth: 120 },
-          { title: '运行状态', dataIndex: 'state', width: 110 },
-          { title: '瞬时流量（m³/s）', dataIndex: 'flow', width: 150 },
-          { title: '电流（A）', dataIndex: 'current', width: 110 },
-          { title: '有功功率（kW）', dataIndex: 'power', width: 140 },
-          { title: '采集时间', dataIndex: 'time', width: 160 },
-          { title: '通信', dataIndex: 'comm', width: 90 },
+          { title: '操作', dataIndex: 'operations', width: 90, slotName: 'iotOps' },
         ],
       }
     },
@@ -657,6 +675,18 @@
           value: camera.id,
         }))
       },
+      iotOptions() {
+        return this.iotCatalog.map((point) => ({
+          label: point.name + '（' + point.metric + (point.unit ? ' · ' + point.unit : '') + '）',
+          value: point.id,
+        }))
+      },
+      showIotMonitor() {
+        return this.currentType === 'sluice' || this.currentType === 'pump'
+      },
+      iotSectionTitle() {
+        return this.currentType === 'pump' ? '泵组物联网监测' : '闸门物联网监测'
+      },
       linkedStationRows() {
         const codes = this.monitorLinks.stationCodes || []
         return codes.map((code) => {
@@ -685,11 +715,22 @@
           }
         })
       },
-      sluiceIotRows() {
-        return this.currentType === 'sluice' ? buildSluiceIot(this.info) : []
-      },
-      pumpIotRows() {
-        return this.currentType === 'pump' ? buildPumpIot(this.info) : []
+      linkedIotRows() {
+        if (!this.showIotMonitor) return []
+        const ids = this.monitorLinks.iotPointIds || []
+        return ids.map((id) => {
+          const point = this.iotCatalog.find((item) => item.id === id)
+          const reading = resolveIotReading(point, this.info.id)
+          return {
+            key: id,
+            id,
+            name: point ? point.name : id,
+            metric: point ? point.metric : '—',
+            valueText: reading.valueText,
+            time: reading.time,
+            comm: reading.online ? '在线' : '中断',
+          }
+        })
       },
       usedConditionNames() {
         return new Set((this.waterLevelData || []).map((item) => item.condition))
@@ -724,6 +765,9 @@
     },
     beforeUnmount() {
       this.destroyCurveChart()
+      Object.values(this.documentSessionFiles || {}).forEach((url) => {
+        if (url) URL.revokeObjectURL(url)
+      })
     },
     methods: {
       goBack() {
@@ -1203,18 +1247,54 @@
         this.responsibilityModalVisible = false
         ArcoVue.Message.success('责任角色已保存')
       },
+      persistDocuments() {
+        const rows = this.documentData.map((item) => ({
+          key: item.key,
+          category: item.category || '',
+          name: item.name || '',
+          date: item.date || '',
+          source: item.source || '',
+          attachmentName: item.attachmentName || '',
+        }))
+        writeArchiveExtra(this.info.id, { documents: rows })
+      },
+      rememberDocumentFile(key, file) {
+        const previous = this.documentSessionFiles[key]
+        if (previous) URL.revokeObjectURL(previous)
+        this.documentSessionFiles = { ...this.documentSessionFiles, [key]: URL.createObjectURL(file) }
+      },
+      clearDocumentSessionFile(key) {
+        const previous = this.documentSessionFiles[key]
+        if (!previous) return
+        URL.revokeObjectURL(previous)
+        const next = { ...this.documentSessionFiles }
+        delete next[key]
+        this.documentSessionFiles = next
+      },
+      closeDocumentModal() {
+        this.documentModalVisible = false
+        this.documentPendingFile = null
+      },
       openDocumentCreate() {
         const now = new Date()
         const today = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0') + '-' + String(now.getDate()).padStart(2, '0')
         this.documentMode = 'create'
         this.documentEditingKey = ''
+        this.documentPendingFile = null
         this.documentForm = { category: '', name: '', date: today, source: '', attachmentName: '' }
         this.documentModalVisible = true
       },
       openDocumentEdit(record) {
         this.documentMode = 'edit'
         this.documentEditingKey = record.key
-        this.documentForm = { ...record }
+        this.documentPendingFile = null
+        this.documentForm = {
+          category: record.category || '',
+          name: record.name || '',
+          date: record.date || '',
+          source: record.source || '',
+          attachmentName: record.attachmentName || '',
+        }
         this.documentModalVisible = true
       },
       saveDocument() {
@@ -1222,18 +1302,67 @@
           ArcoVue.Message.warning('请填写资料类别和资料名称')
           return
         }
-        if (this.documentMode === 'create') {
-          this.documentData.push({ ...this.documentForm, key: 'document-' + Date.now() })
-        } else {
-          const index = this.documentData.findIndex((item) => item.key === this.documentEditingKey)
-          if (index !== -1) this.documentData.splice(index, 1, { ...this.documentForm })
+        const key = this.documentMode === 'create' ? ('document-' + Date.now()) : this.documentEditingKey
+        const payload = {
+          key,
+          category: String(this.documentForm.category).trim(),
+          name: String(this.documentForm.name).trim(),
+          date: this.documentForm.date || '',
+          source: String(this.documentForm.source || '').trim(),
+          attachmentName: this.documentForm.attachmentName || '',
         }
-        this.documentModalVisible = false
+        if (this.documentPendingFile) {
+          payload.attachmentName = this.documentPendingFile.name
+          this.rememberDocumentFile(key, this.documentPendingFile)
+        }
+        if (this.documentMode === 'create') {
+          this.documentData.push(payload)
+        } else {
+          const index = this.documentData.findIndex((item) => item.key === key)
+          if (index !== -1) this.documentData.splice(index, 1, payload)
+        }
+        this.persistDocuments()
+        this.closeDocumentModal()
         ArcoVue.Message.success(this.documentMode === 'create' ? '资料文档已新增' : '资料文档已保存')
       },
       onDocumentFileSelected(event) {
         const file = event.target.files && event.target.files[0]
-        this.documentForm.attachmentName = file ? file.name : ''
+        event.target.value = ''
+        this.documentPendingFile = file || null
+        if (file) this.documentForm.attachmentName = file.name
+      },
+      clearDocumentAttachment() {
+        this.documentPendingFile = null
+        this.documentForm.attachmentName = ''
+        if (this.documentMode === 'edit' && this.documentEditingKey) {
+          this.clearDocumentSessionFile(this.documentEditingKey)
+        }
+      },
+      downloadDocument(record) {
+        if (!record.attachmentName) {
+          ArcoVue.Message.warning('该资料没有附件')
+          return
+        }
+        const sessionUrl = this.documentSessionFiles[record.key]
+        if (sessionUrl) {
+          triggerBlobDownload(sessionUrl, record.attachmentName)
+          return
+        }
+        const placeholder = new Blob(
+          ['原型附件占位：' + record.attachmentName + '\n当前会话没有原始文件内容，请重新上传后再下载真实附件。\n'],
+          { type: 'text/plain;charset=utf-8' }
+        )
+        const tempUrl = URL.createObjectURL(placeholder)
+        triggerBlobDownload(tempUrl, record.attachmentName)
+        URL.revokeObjectURL(tempUrl)
+      },
+      deleteDocument(record) {
+        const index = this.documentData.findIndex((item) => item.key === record.key)
+        if (index === -1) return
+        this.documentData.splice(index, 1)
+        this.clearDocumentSessionFile(record.key)
+        this.persistDocuments()
+        ArcoVue.Message.success('资料文档已删除')
       },
       displayStructureField(record, field) {
         return store.display(record, field)
@@ -1343,17 +1472,31 @@
         this.monitorForm = {
           stationCodes: (this.monitorLinks.stationCodes || []).slice(),
           videoIds: (this.monitorLinks.videoIds || []).slice(),
+          iotPointIds: (this.monitorLinks.iotPointIds || []).slice(),
         }
         this.monitorModalVisible = true
       },
-      saveMonitorLinks() {
+      persistMonitorLinks(next) {
         this.monitorLinks = {
-          stationCodes: (this.monitorForm.stationCodes || []).slice(),
-          videoIds: (this.monitorForm.videoIds || []).slice(),
+          stationCodes: (next.stationCodes || []).slice(),
+          videoIds: (next.videoIds || []).slice(),
+          iotPointIds: (next.iotPointIds || []).slice(),
         }
         writeArchiveExtra(this.info.id, { monitor: this.monitorLinks })
+      },
+      saveMonitorLinks() {
+        this.persistMonitorLinks(this.monitorForm)
         this.monitorModalVisible = false
         ArcoVue.Message.success('监测关联已保存')
+      },
+      removeIotPoint(record) {
+        const nextIds = (this.monitorLinks.iotPointIds || []).filter((id) => id !== record.id)
+        this.persistMonitorLinks({
+          stationCodes: this.monitorLinks.stationCodes || [],
+          videoIds: this.monitorLinks.videoIds || [],
+          iotPointIds: nextIds,
+        })
+        ArcoVue.Message.success('已移除点位关联')
       },
     },
     template: `
@@ -1568,11 +1711,25 @@
 
             <a-tab-pane key="documents" title="资料档案">
               <a-typography-title :heading="6" class="profile-section-title">工程资料文档</a-typography-title>
-              <a-table :columns="documentColumns" :data="documentData" :pagination="false" :scroll="{ x: 1100 }" row-key="key">
-                <template #documentAttachment="{ record }">{{ record.attachmentName || '—' }}</template>
-                <template #documentOperations="{ record }"><a-link @click="openDocumentEdit(record)">编辑</a-link></template>
+              <a-table v-if="documentData.length" :columns="documentColumns" :data="documentData" :pagination="false" :scroll="{ x: 1180 }" row-key="key">
+                <template #documentAttachment="{ record }">
+                  <div v-if="record.attachmentName" class="eng-doc-attach">
+                    <span class="eng-doc-attach-name">{{ record.attachmentName }}</span>
+                    <a-link @click="downloadDocument(record)">下载</a-link>
+                  </div>
+                  <span v-else>—</span>
+                </template>
+                <template #documentOperations="{ record }">
+                  <a-space :size="12">
+                    <a-link @click="openDocumentEdit(record)">编辑</a-link>
+                    <a-popconfirm content="确认删除该资料文档？" @ok="deleteDocument(record)">
+                      <a-link status="danger">删除</a-link>
+                    </a-popconfirm>
+                  </a-space>
+                </template>
               </a-table>
-              <div class="eng-hint"><icon-info-circle />仅维护当前工程相关的资料文档，不维护责任角色；资料不自动成为可执行规则或门户权限。</div>
+              <a-empty v-else description="暂无资料文档" />
+              <div class="eng-hint"><icon-info-circle />仅维护当前工程相关的资料文档；上传附件后可下载，列表支持删除。</div>
             </a-tab-pane>
 
             <a-tab-pane key="monitor" title="实时监测">
@@ -1582,15 +1739,24 @@
               <a-typography-title :heading="6" class="profile-section-title eng-monitor-title">视频监控</a-typography-title>
               <a-table v-if="linkedVideoRows.length" :columns="videoColumns" :data="linkedVideoRows" :pagination="false" row-key="key" />
               <a-empty v-else description="未关联视频监控" />
-              <template v-if="currentType === 'sluice'">
-                <a-typography-title :heading="6" class="profile-section-title eng-monitor-title">闸门物联网监测</a-typography-title>
-                <a-table v-if="sluiceIotRows.length" :columns="sluiceIotColumns" :data="sluiceIotRows" :pagination="false" :scroll="{ x: 980 }" row-key="key" />
-                <a-empty v-else description="当前水闸没有闸孔明细" />
-              </template>
-              <template v-else-if="currentType === 'pump'">
-                <a-typography-title :heading="6" class="profile-section-title eng-monitor-title">泵组物联网监测</a-typography-title>
-                <a-table v-if="pumpIotRows.length" :columns="pumpIotColumns" :data="pumpIotRows" :pagination="false" :scroll="{ x: 980 }" row-key="key" />
-                <a-empty v-else description="当前泵站没有泵组台数" />
+              <template v-if="showIotMonitor">
+                <a-typography-title :heading="6" class="profile-section-title eng-monitor-title">{{ iotSectionTitle }}</a-typography-title>
+                <a-table
+                  v-if="linkedIotRows.length"
+                  :columns="iotColumns"
+                  :data="linkedIotRows"
+                  :pagination="false"
+                  :scroll="{ x: 860 }"
+                  row-key="key"
+                >
+                  <template #iotOps="{ record }">
+                    <a-popconfirm content="确认移除该物联网点位关联？" @ok="removeIotPoint(record)">
+                      <a-link status="danger">移除</a-link>
+                    </a-popconfirm>
+                  </template>
+                </a-table>
+                <a-empty v-else description="未关联物联网监测点位" />
+                <div class="eng-hint"><icon-info-circle />点位需在「维护关联」中手动选择；关联后展示最新值与更新时间，可随时移除。</div>
               </template>
             </a-tab-pane>
           </a-tabs>
@@ -1623,7 +1789,7 @@
           :title="documentMode === 'create' ? '新增资料文档' : '编辑资料文档'"
           :width="680"
           unmount-on-close
-          @cancel="documentModalVisible = false"
+          @cancel="closeDocumentModal"
         >
           <a-form :model="documentForm" layout="vertical">
             <a-row :gutter="16">
@@ -1634,17 +1800,17 @@
               <a-col :span="24">
                 <a-form-item label="附件">
                   <input ref="documentFileInput" type="file" style="display:none" @change="onDocumentFileSelected" />
-                  <a-space>
-                    <a-button @click="$refs.documentFileInput.click()">选择附件</a-button>
+                  <a-space wrap>
+                    <a-button @click="$refs.documentFileInput.click()">{{ documentForm.attachmentName ? '重新上传' : '上传附件' }}</a-button>
+                    <a-button v-if="documentForm.attachmentName" type="text" status="danger" @click="clearDocumentAttachment">清除附件</a-button>
                     <span>{{ documentForm.attachmentName || '未选择文件' }}</span>
                   </a-space>
-                  <div class="eng-hint"><icon-info-circle />原型仅记录所选附件的文件名，不上传服务器。</div>
                 </a-form-item>
               </a-col>
             </a-row>
           </a-form>
           <template #footer>
-            <a-button @click="documentModalVisible = false">取消</a-button>
+            <a-button @click="closeDocumentModal">取消</a-button>
             <a-button type="primary" @click="saveDocument">保存</a-button>
           </template>
         </a-modal>
@@ -1787,6 +1953,9 @@
             </a-form-item>
             <a-form-item label="视频监控">
               <a-select v-model="monitorForm.videoIds" :options="videoOptions" multiple allow-search allow-clear placeholder="选择视频监控" />
+            </a-form-item>
+            <a-form-item v-if="showIotMonitor" :label="iotSectionTitle + '点位'">
+              <a-select v-model="monitorForm.iotPointIds" :options="iotOptions" multiple allow-search allow-clear placeholder="选择物联网监测点位" />
             </a-form-item>
           </a-form>
           <template #footer>

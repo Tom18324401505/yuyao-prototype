@@ -592,14 +592,16 @@
         const complete = outflowPoints.length>1 && outflowPoints[0].time===range[0] && outflowPoints[outflowPoints.length-1].time===range[1] && outflowPoints.every(point=>validFlow(point.outflow))
         return { key, name: row.name, mode: row.mode, initial: row.start, outflowRef: key && complete ? reference + ':outflow:' + key : '', peak: complete ? Math.max(...outflowPoints.map(point=>Number(point.outflow))) : null, pointsCount: outflowPoints.length || null, outflowPoints }
       })
+      // 与现行水库调度采用副本同形：含 rainfallPolicy；无 fullSnapshot 时不能证明已采用降雨过程。
       const source = {
         task: task.key, taskNo: task.no, name: task.name, batch: dispatch.id, resultVersion,
         scenario: 'actual', scenarioLabel: '现状工况', auditStatus: 'unreviewed',
         start: range[0] || '', end: range[1] || '', rainRegion: '平原河网区（全域）', ...input,
+        rainfallPolicy: 'linked',
         adoptionRef: input.revision + '/' + dispatch.id + '/' + resultVersion,
         resultRef: reference, members: rows.map(row => row.name), memberRecords,
         processQuality: 'awaiting-model-check',
-        unavailableReason: !range[1] ? '未提供完整计算时段' : !rows.length ? '未提供逐库采用输入' : memberRecords.some(row => !row.outflowRef) ? '逐库出库过程缺失或未覆盖计算时段' : '',
+        unavailableReason: !range[1] ? '未提供完整计算时段' : !rows.length ? '未提供逐库采用输入' : memberRecords.some(row => !row.outflowRef) ? '逐库出库过程缺失或未覆盖计算时段' : !dispatch.fullSnapshot ? '上游未保存与所选成果一致的调度快照及降雨采用过程' : '',
       }
       catalog.push(source)
       dispatch.sourceAdoption = JSON.parse(JSON.stringify(source))

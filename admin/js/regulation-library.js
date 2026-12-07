@@ -1,4 +1,4 @@
-(function () {
+;(function () {
   const STORAGE_KEY = 'yy.regulation-docs.v1'
 
   function nowString() {
@@ -39,7 +39,7 @@
     {
       id: 'REG-2026-003',
       name: '泵站联合调度控制细则',
-      fileName: '泵站联合调度控制细则.pdf',
+      fileName: '',
       version: 'v1.0',
       uploadTime: '2026-11-02 17:45',
       updateTime: '2026-11-02 17:45',
@@ -62,13 +62,15 @@
     data() {
       return {
         keyword: '',
-        loading: false,
         list: loadDocs(),
         selectedId: '',
-        previewUrl: '',
+        sessionFiles: {},
         ruleVisible: false,
         ruleEditor: emptyRule(),
         ruleMode: 'create',
+        editVisible: false,
+        editForm: { id: '', name: '', fileName: '', file: null },
+        pdfFrameError: false,
         isMobile: typeof window !== 'undefined' ? window.innerWidth <= 768 : false,
       }
     },
@@ -81,6 +83,17 @@
       selected() {
         return this.list.find((item) => item.id === this.selectedId) || null
       },
+      selectedPdfUrl() {
+        return this.selected ? this.sessionFiles[this.selected.id] || '' : ''
+      },
+      selectedHasPdf() {
+        return !!(this.selected && (this.selectedPdfUrl || this.selected.fileName))
+      },
+      pdfState() {
+        if (!this.selected) return 'empty'
+        if (this.selectedPdfUrl) return this.pdfFrameError ? 'error' : 'ready'
+        return this.selected.fileName ? 'error' : 'empty'
+      },
       ruleColumns() {
         return [
           { title: '规则摘要', dataIndex: 'summary', ellipsis: true, tooltip: true },
@@ -90,6 +103,14 @@
         ]
       },
     },
+    watch: {
+      selectedId() {
+        this.pdfFrameError = false
+      },
+      selectedPdfUrl() {
+        this.pdfFrameError = false
+      },
+    },
     mounted() {
       this._onResize = () => { this.isMobile = window.innerWidth <= 768 }
       window.addEventListener('resize', this._onResize)
@@ -97,7 +118,7 @@
     },
     beforeUnmount() {
       if (this._onResize) window.removeEventListener('resize', this._onResize)
-      if (this.previewUrl) URL.revokeObjectURL(this.previewUrl)
+      Object.values(this.sessionFiles).forEach((url) => { if (url) URL.revokeObjectURL(url) })
     },
     methods: {
       persist() {
@@ -111,10 +132,15 @@
       onSelect(record) {
         this.selectedId = record.id
       },
-      onUploadClick() {
-        this.$refs.fileInput.click()
+      rememberFile(id, file) {
+        const previous = this.sessionFiles[id]
+        if (previous) URL.revokeObjectURL(previous)
+        this.sessionFiles = { ...this.sessionFiles, [id]: URL.createObjectURL(file) }
       },
-      onFileChange(event) {
+      onUploadClick() {
+        this.$refs.uploadInput.click()
+      },
+      onUploadChange(event) {
         const file = event.target.files && event.target.files[0]
         event.target.value = ''
         if (!file) return
@@ -127,7 +153,6 @@
           id: 'REG-' + Date.now(),
           name: file.name.replace(/\.pdf$/i, ''),
           fileName: file.name,
-          fileUrl: URL.createObjectURL(file),
           version: '',
           uploadTime: stamp,
           updateTime: stamp,
@@ -135,18 +160,56 @@
         }
         this.list.unshift(doc)
         this.selectedId = doc.id
-        this.previewUrl = doc.fileUrl
+        this.rememberFile(doc.id, file)
         this.persist()
         ArcoVue.Message.success('规程已上传')
       },
-      openPreview() {
+      openEdit() {
         const doc = this.selected
         if (!doc) return
-        if (doc.fileUrl) {
-          this.previewUrl = doc.fileUrl
+        this.editForm = { id: doc.id, name: doc.name, fileName: doc.fileName || '', file: null }
+        this.editVisible = true
+      },
+      pickEditFile() {
+        this.$refs.editInput.click()
+      },
+      onEditFileChange(event) {
+        const file = event.target.files && event.target.files[0]
+        event.target.value = ''
+        if (!file) return
+        if (!/\.pdf$/i.test(file.name)) {
+          ArcoVue.Message.warning('请上传 PDF 文件')
           return
         }
-        ArcoVue.Message.info('该规程仅登记了文件名，重新上传 PDF 后可在本页查看')
+        this.editForm.file = file
+        this.editForm.fileName = file.name
+        if (!String(this.editForm.name || '').trim()) this.editForm.name = file.name.replace(/\.pdf$/i, '')
+      },
+      clearEditFile() {
+        this.editForm.file = null
+        this.editForm.fileName = this.selected?.fileName || ''
+      },
+      saveEdit() {
+        const name = String(this.editForm.name || '').trim()
+        if (!name) {
+          ArcoVue.Message.warning('请填写规程名称')
+          return
+        }
+        const index = this.list.findIndex((item) => item.id === this.editForm.id)
+        if (index < 0) return
+        const doc = this.list[index]
+        doc.name = name
+        if (this.editForm.file) {
+          doc.fileName = this.editForm.file.name
+          this.rememberFile(doc.id, this.editForm.file)
+        }
+        doc.updateTime = nowString()
+        this.editVisible = false
+        this.persist()
+        ArcoVue.Message.success('规程已更新')
+      },
+      onPdfError() {
+        this.pdfFrameError = true
       },
       removeDoc(record) {
         ArcoVue.Modal.confirm({
@@ -156,6 +219,12 @@
           cancelText: '取消',
           okButtonProps: { status: 'danger' },
           onOk: () => {
+            if (this.sessionFiles[record.id]) {
+              URL.revokeObjectURL(this.sessionFiles[record.id])
+              const next = { ...this.sessionFiles }
+              delete next[record.id]
+              this.sessionFiles = next
+            }
             this.list = this.list.filter((item) => item.id !== record.id)
             if (this.selectedId === record.id) this.selectedId = this.list[0] ? this.list[0].id : ''
             this.persist()
@@ -193,7 +262,8 @@
     },
     template: `
       <div class="list-master-detail-page">
-        <input ref="fileInput" type="file" accept="application/pdf,.pdf" hidden @change="onFileChange" />
+        <input ref="uploadInput" type="file" accept="application/pdf,.pdf" hidden @change="onUploadChange" />
+        <input ref="editInput" type="file" accept="application/pdf,.pdf" hidden @change="onEditFileChange" />
         <div class="list-md-layout">
           <div class="list-md-master">
             <a-card class="general-card pro-page-card" :bordered="false">
@@ -220,7 +290,7 @@
                     <a-tag size="small">{{ (item.rules || []).length }} 条</a-tag>
                   </div>
                   <div class="list-md-item-meta">
-                    <span>{{ item.fileName }}</span>
+                    <span>{{ item.fileName || '未上传 PDF' }}</span>
                     <span>{{ item.updateTime }}</span>
                   </div>
                 </div>
@@ -239,18 +309,46 @@
                     <div class="list-md-detail-heading">
                       <h3 class="list-md-detail-title">{{ selected.name }}</h3>
                       <div class="list-md-detail-tags">
-                        <span class="list-md-detail-id">{{ selected.fileName }}</span>
+                        <span class="list-md-detail-id">{{ selected.fileName || '未上传 PDF' }}</span>
                         <a-tag v-if="selected.version" size="small" color="arcoblue">{{ selected.version }}</a-tag>
+                        <a-tag v-if="!selectedHasPdf" size="small" color="orangered">缺 PDF</a-tag>
+                        <a-tag v-else-if="!selectedPdfUrl" size="small" color="orange">需重新上传后预览</a-tag>
                       </div>
                     </div>
+                    <a-space class="list-md-detail-actions">
+                      <a-button type="outline" @click="openEdit">编辑</a-button>
+                      <a-button status="danger" @click="removeDoc(selected)">删除</a-button>
+                    </a-space>
                   </div>
-                  <a-space>
-                    <a-button @click="openPreview">查看 PDF</a-button>
-                    <a-button status="danger" @click="removeDoc(selected)">删除</a-button>
-                  </a-space>
                 </div>
                 <div class="list-md-detail-stack">
-                  <iframe v-if="previewUrl && selected.fileUrl === previewUrl" class="reg-pdf-frame" :src="previewUrl" title="规程 PDF"></iframe>
+                  <section class="list-md-detail-section">
+                    <div class="reg-pdf-viewer reg-pdf-viewer--inline">
+                      <div v-if="pdfState === 'empty'" class="reg-pdf-state">
+                        <a-empty description="尚未上传 PDF">
+                          <a-button type="primary" @click="openEdit">去上传</a-button>
+                        </a-empty>
+                      </div>
+                      <div v-else-if="pdfState === 'error'" class="reg-pdf-state">
+                        <a-result status="warning" title="无法显示 PDF">
+                          <template #subtitle>
+                            {{ selected.fileName ? '当前会话没有可预览的文件内容，请重新上传后再查看。' : '该规程未上传 PDF。' }}
+                          </template>
+                          <template #extra>
+                            <a-button type="primary" @click="openEdit">重新上传</a-button>
+                          </template>
+                        </a-result>
+                      </div>
+                      <div v-else class="reg-pdf-stage">
+                        <iframe
+                          class="reg-pdf-frame"
+                          :src="selectedPdfUrl"
+                          title="规程 PDF"
+                          @error="onPdfError"
+                        ></iframe>
+                      </div>
+                    </div>
+                  </section>
                   <section class="list-md-detail-section">
                     <div class="list-md-detail-section-head">
                       <h4 class="list-md-detail-section-title">重要规则</h4>
@@ -278,6 +376,34 @@
             </a-card>
           </div>
         </div>
+
+        <a-modal
+          :visible="editVisible"
+          title="编辑规程"
+          :width="isMobile ? '100%' : 520"
+          unmount-on-close
+          @cancel="editVisible = false"
+        >
+          <a-form :model="editForm" layout="vertical">
+            <a-form-item label="规程名称" required>
+              <a-input v-model="editForm.name" placeholder="请输入规程名称" allow-clear />
+            </a-form-item>
+            <a-form-item label="PDF 文件">
+              <div class="reg-edit-file">
+                <div class="reg-edit-file-name">{{ editForm.fileName || '未上传 PDF' }}</div>
+                <a-space>
+                  <a-button @click="pickEditFile">{{ editForm.fileName ? '重新上传' : '上传 PDF' }}</a-button>
+                  <a-button v-if="editForm.file" type="text" status="danger" @click="clearEditFile">撤销本次选择</a-button>
+                </a-space>
+              </div>
+            </a-form-item>
+          </a-form>
+          <template #footer>
+            <a-button @click="editVisible = false">取消</a-button>
+            <a-button type="primary" @click="saveEdit">保存</a-button>
+          </template>
+        </a-modal>
+
         <a-drawer :visible="ruleVisible" :width="isMobile ? '100%' : 520" :title="ruleMode === 'create' ? '摘录规则' : '编辑规则'" unmount-on-close @cancel="ruleVisible = false">
           <a-form :model="ruleEditor" layout="vertical">
             <a-form-item label="规则摘要" required>

@@ -734,7 +734,7 @@
           }
           if (entity === 'section') {
             return [
-              { title: '名称', dataIndex: 'name', width: 170 },
+              { title: '说明', dataIndex: 'name', width: 170 },
               { title: '左岸堤顶（m）', dataIndex: 'leftCrestText', width: 130 },
               { title: '右岸堤顶（m）', dataIndex: 'rightCrestText', width: 130 },
               { title: '河底高程（m）', dataIndex: 'bedText', width: 130 },
@@ -928,7 +928,7 @@
                 <a-form class="pro-search-form is-collapsed" :model="form" :layout="isMobile ? 'vertical' : 'horizontal'" :label-col-props="isMobile ? undefined : { flex: '6em' }" :wrapper-col-props="isMobile ? undefined : { flex: 1 }" label-align="left">
                   <a-row :gutter="16">
                     <a-col :xs="24" :sm="12" :md="8">
-                      <a-form-item field="keyword" label="名称／编码">
+                      <a-form-item field="keyword" :label="entity === 'section' ? '说明／编码' : '名称／编码'">
                         <a-input v-model="form.keyword" placeholder="输入查询内容" allow-clear @press-enter="onSearch" />
                       </a-form-item>
                     </a-col>

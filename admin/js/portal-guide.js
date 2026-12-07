@@ -116,27 +116,6 @@
     { key: 'gate', href: './portal-home.html' },
   ]
 
-  const TIMELINE_SLIDES = [
-    {
-      year: '2023',
-      title: '预报预警联动',
-      desc: '断面超警研判与调度方案推演贯通',
-      src: './assets/images/guide-timeline-02.svg',
-    },
-    {
-      year: '2024',
-      title: '四预会商与统一门户',
-      desc: '预报·预警·预演·预案一体，按权进入各子应用',
-      src: './assets/images/guide-timeline-03.svg',
-    },
-    {
-      year: '2025',
-      title: '工程调度闭环',
-      desc: '水库、闸泵与北排通道协同调度',
-      src: './assets/images/guide-timeline-04.svg',
-    },
-  ]
-
   const COUNT_OPTIONS = ['2', '3', '5', 'all']
 
   const params = new URLSearchParams(window.location.search)
@@ -148,10 +127,6 @@
   const appsTitleEl = document.getElementById('guideAppsTitle')
   const appsCountEl = document.getElementById('guideAppsCount')
   const countSwitchEl = document.getElementById('guideCountSwitch')
-  const timelineTrackEl = document.getElementById('guideTimelineTrack')
-  const timelineDotsEl = document.getElementById('guideTimelineDots')
-  const timelinePrevBtn = document.getElementById('guideTimelinePrev')
-  const timelineNextBtn = document.getElementById('guideTimelineNext')
   const dismissWrapEl = document.getElementById('guideDismissWrap')
   const dismissEl = document.getElementById('guideDismiss')
   const skipBtn = document.getElementById('guideSkip')
@@ -160,8 +135,6 @@
   let authorizedApps = []
   let visibleApps = []
   let countLimit = 'all'
-  let timelineIndex = 0
-  let timelineTimer = null
 
   function showToast(message) {
     if (!toastEl) return
@@ -351,86 +324,6 @@
     renderApps(visibleApps)
   }
 
-  function goTimeline(index) {
-    if (!TIMELINE_SLIDES.length || !timelineTrackEl) return
-    const total = TIMELINE_SLIDES.length
-    timelineIndex = ((index % total) + total) % total
-    timelineTrackEl.style.transform = 'translateX(-' + timelineIndex * 100 + '%)'
-    Array.prototype.forEach.call(timelineTrackEl.children, function (slide, i) {
-      slide.setAttribute('aria-hidden', i === timelineIndex ? 'false' : 'true')
-    })
-    if (timelineDotsEl) {
-      Array.prototype.forEach.call(timelineDotsEl.children, function (dot, i) {
-        const on = i === timelineIndex
-        dot.classList.toggle('is-active', on)
-        if (on) dot.setAttribute('aria-current', 'true')
-        else dot.removeAttribute('aria-current')
-      })
-    }
-  }
-
-  function restartTimelineAutoplay() {
-    clearInterval(timelineTimer)
-    timelineTimer = setInterval(function () {
-      goTimeline(timelineIndex + 1)
-    }, 5200)
-  }
-
-  function initTimeline() {
-    if (!timelineTrackEl || !timelineDotsEl) return
-    timelineTrackEl.innerHTML = TIMELINE_SLIDES.map(function (slide, index) {
-      return (
-        '<article class="guide-timeline-slide" data-index="' + index + '" aria-hidden="' + (index === 0 ? 'false' : 'true') + '">' +
-          '<img src="' + slide.src + '" alt="" />' +
-          '<div class="guide-timeline-caption">' +
-            '<span class="guide-timeline-year">' + escapeHtml(slide.year) + '</span>' +
-            '<h3 class="guide-timeline-title">' + escapeHtml(slide.title) + '</h3>' +
-            '<p class="guide-timeline-desc">' + escapeHtml(slide.desc) + '</p>' +
-          '</div>' +
-        '</article>'
-      )
-    }).join('')
-
-    timelineDotsEl.innerHTML = TIMELINE_SLIDES.map(function (slide, index) {
-      return (
-        '<button type="button" class="guide-timeline-dot' + (index === 0 ? ' is-active' : '') + '"' +
-          ' data-index="' + index + '"' +
-          ' aria-label="' + escapeHtml(slide.year + ' ' + slide.title) + '"' +
-          ' aria-current="' + (index === 0 ? 'true' : 'false') + '"></button>'
-      )
-    }).join('')
-
-    goTimeline(0)
-    restartTimelineAutoplay()
-
-    if (timelinePrevBtn) {
-      timelinePrevBtn.addEventListener('click', function () {
-        goTimeline(timelineIndex - 1)
-        restartTimelineAutoplay()
-      })
-    }
-    if (timelineNextBtn) {
-      timelineNextBtn.addEventListener('click', function () {
-        goTimeline(timelineIndex + 1)
-        restartTimelineAutoplay()
-      })
-    }
-    timelineDotsEl.addEventListener('click', function (event) {
-      const dot = event.target.closest('.guide-timeline-dot')
-      if (!dot) return
-      goTimeline(parseInt(dot.getAttribute('data-index'), 10) || 0)
-      restartTimelineAutoplay()
-    })
-
-    const timelineRoot = document.getElementById('guideTimeline')
-    if (timelineRoot) {
-      timelineRoot.addEventListener('mouseenter', function () {
-        clearInterval(timelineTimer)
-      })
-      timelineRoot.addEventListener('mouseleave', restartTimelineAutoplay)
-    }
-  }
-
   function renderEmpty() {
     shellEl.classList.remove('is-sparse', 'is-dense')
     dismissWrapEl.hidden = true
@@ -517,7 +410,6 @@
   }
 
   shellEl.hidden = false
-  initTimeline()
   applyCountLimit()
 
   const user = AdminAuth.getUserInfo()
