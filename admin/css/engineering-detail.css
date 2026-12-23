@@ -357,6 +357,21 @@
   margin-top: 20px;
 }
 
+.eng-doc-attach {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.eng-doc-attach-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .eng-note {
   margin: 12px 0 0;
   font-size: 12px;
