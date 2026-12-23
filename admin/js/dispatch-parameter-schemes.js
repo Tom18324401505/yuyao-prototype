@@ -8,9 +8,14 @@
 
   const DispatchParameterSchemesPage = {
     name: 'DispatchParameterSchemesPage',
-    components: { DispatchParamForm: window.DispatchParamForm },
+    components: {
+      DispatchParamForm: window.DispatchParamForm,
+      OperationSchemesTab: window.OperationSchemesTab,
+    },
     data() {
+      const tabParam = typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('tab') : ''
       return {
+        activePlanTab: tabParam === 'single' ? 'single' : 'joint',
         typeLabel: P.TYPE_LABEL,
         typeColor: P.TYPE_COLOR,
         modeLabel: P.MODE_LABEL,
@@ -207,7 +212,10 @@
     },
     template: `
       <div class="dps-page js-page">
-        <div class="dps-layout">
+        <a-card class="general-card pro-page-card js-plans-tabs-card" :bordered="false">
+          <a-tabs v-model:active-key="activePlanTab" type="line" class="js-plans-tabs">
+            <a-tab-pane key="joint" title="联合调度预案">
+              <div class="dps-layout">
           <div class="dps-master">
             <a-card class="general-card pro-page-card" :bordered="false">
               <div class="dps-master-header">
@@ -369,13 +377,19 @@
             <a-button type="primary" @click="saveMember">保存</a-button>
           </template>
         </a-drawer>
+            </a-tab-pane>
+            <a-tab-pane key="single" title="单工程调度预案">
+              <operation-schemes-tab v-if="activePlanTab === 'single'" />
+            </a-tab-pane>
+          </a-tabs>
+        </a-card>
       </div>
     `,
   }
 
   mountProPage({
     pageKey: 'schemes/joint',
-    title: '联合调度方案',
+    title: '调度预案',
     pageComponent: DispatchParameterSchemesPage,
     breadcrumb: true,
   })

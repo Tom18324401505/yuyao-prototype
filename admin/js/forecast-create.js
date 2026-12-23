@@ -418,7 +418,7 @@
         const name = window.EngineeringArchive && EngineeringArchive.matchConditionNameByTime
           ? EngineeringArchive.matchConditionNameByTime(this.stage.startTime)
           : ''
-        this.basic.condition = name || '未匹配到适用工况'
+        this.basic.condition = name || '未匹配到适用控运时期'
       },
       stageEdited() { if(this.fixedLocked)return;this.stage.timeBasis='duration';delete this.stage.calculationEndTime;this.syncConditionByStartTime();this.onPhaseChange(); this.invalidateConfirmations();this.receiveWeather();if(this.rainfall.source==='manual'){this.rainfall.range=[this.stage.startTime,this.stageEndTime];this.syncManualRain()} },
       onPhaseChange() {
@@ -836,7 +836,7 @@
               <a-form-item label="预报模型" required>
                 <a-select v-model="basic.model" :disabled="fixedLocked" :options="modelOptions" placeholder="请选择模型" />
               </a-form-item>
-              <a-form-item label="工况">
+              <a-form-item label="控运时期">
                 <a-input :model-value="basic.condition || '按起报时间自动匹配'" disabled />
               </a-form-item>
             </a-form>
@@ -1074,7 +1074,7 @@
               <a-descriptions-item v-if="stage.phase === 'flood'" label="洪水期预报时长">{{ stage.floodHours }} h</a-descriptions-item>
               <a-descriptions-item v-if="stage.phase === 'post'" label="洪水后期预报时长">{{ stage.recessionHours }} h</a-descriptions-item>
               <a-descriptions-item label="径流系数">{{ stage.runoffCoefficient }}</a-descriptions-item>
-              <a-descriptions-item label="输入方式">{{ inputModeLabel }}</a-descriptions-item>
+              <a-descriptions-item label="入流驱动方式">{{ inputModeLabel }}</a-descriptions-item>
               <a-descriptions-item v-if="inputMode === 'RAINFALL'" label="降雨来源">{{ rainfallSourceText }}</a-descriptions-item>
               <a-descriptions-item v-if="inputMode === 'RAINFALL'" label="降雨时段">{{ (rainfall.range || []).join(' ~ ') || '—' }}</a-descriptions-item>
               <a-descriptions-item v-if="datasetAdopted" label="降雨采用依据" :span="2">{{ adoptionBasisText }}</a-descriptions-item>

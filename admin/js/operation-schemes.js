@@ -430,10 +430,13 @@
     `,
   }
 
-  mountProPage({
-    pageKey: 'schemes/single',
-    title: '单工程调度方案',
-    pageComponent: OperationSchemesPage,
-    breadcrumb: true,
-  })
+  window.OperationSchemesTab = OperationSchemesPage
+  if (!window.__SCHEMES_TAB_HOST__) {
+    mountProPage({
+      pageKey: 'schemes/single',
+      title: '单工程调度预案',
+      pageComponent: OperationSchemesPage,
+      breadcrumb: true,
+    })
+  }
 })()

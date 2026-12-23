@@ -347,17 +347,45 @@
     value.forEach(item => item.batches.forEach(batch => { if (batch.calcStatus === 'completed') batch.calcStatus = 'prepared' }))
     return value
   }
+  function resolveDispatch(item) {
+    const seed = ReservoirForecastData.seed[item.task]
+    const fromSeed = seed?.dispatches?.find(row => row.id === item.batch)
+    if (fromSeed) return fromSeed
+    const live = window.ReservoirTaskStore?.read?.().find(task => task.key === item.task || task.no === item.taskNo)
+    return live?.dispatches?.find(row => row.id === item.batch) || null
+  }
   function findSource(source) {
+    syncLiveCatalog()
     const item = catalog.find(item => (item.task === source.task || item.taskNo === source.task) && item.batch === source.batch && item.resultVersion === source.resultVersion && item.scenario === source.scenario)
     if (!item) return null
-    const dispatch = ReservoirForecastData.seed[item.task]?.dispatches.find(row => row.id === item.batch)
-    const exact = dispatch?.status === 'success' && sameSource(item, dispatch.sourceAdoption)
+    const dispatch = resolveDispatch(item)
+    const adoption = dispatch?.sourceAdoption || item
+    const exact = !!dispatch && (dispatch.status === 'success') && sameSource(item, adoption) && !!dispatch.fullSnapshot
     const snapshot = exact ? dispatch.fullSnapshot : null
-    const rainfallPolicy = snapshot?.inputMode === 'DIRECT_INFLOW' || item.rainfallPolicy === 'separate' ? 'separate' : 'linked'
-    const adopted = { ...clone(item), rainfallPolicy, rainfall: rainfallPolicy === 'linked' ? upstreamRain(item, snapshot) : null }
-    if (!exact) adopted.unavailableReason = '未提供与所选成果版本及情景一致的成功调度'
+    // 与现行水库调度对齐：inputMode 优先；目录 rainfallPolicy 次之；默认按降雨关联。
+    const rainfallPolicy = snapshot?.inputMode === 'DIRECT_INFLOW' || adoption.rainfallPolicy === 'separate' || item.rainfallPolicy === 'separate' ? 'separate' : 'linked'
+    const adopted = { ...clone(item), ...clone(adoption), rainfallPolicy, rainfall: rainfallPolicy === 'linked' ? upstreamRain({ ...item, ...adoption }, snapshot) : null }
+    if (!dispatch) adopted.unavailableReason = '未找到对应水库调度'
+    else if (dispatch.status !== 'success') adopted.unavailableReason = '所选调度尚未计算成功，不能关联'
+    else if (!dispatch.fullSnapshot) adopted.unavailableReason = '上游未保存与所选成果一致的调度快照及降雨采用过程'
+    else if (!sameSource(item, adoption)) adopted.unavailableReason = '未提供与所选成果版本及情景一致的成功调度'
     adopted.unavailableReason = sourceCoverageIssue(adopted)
     return adopted
+  }
+  // 把本地已成功且带 fullSnapshot 的水库调度登记进共用目录，字段与 DEMO 采用副本同形。
+  function syncLiveCatalog() {
+    if (!window.ReservoirTaskStore?.read) return
+    ReservoirTaskStore.read().forEach(task => {
+      ;(task.dispatches || []).forEach(dispatch => {
+        if (dispatch.status !== 'success' || !dispatch.fullSnapshot || !dispatch.sourceAdoption) return
+        const adoption = dispatch.sourceAdoption
+        const keyMatch = item => item.task === adoption.task && item.batch === adoption.batch && item.resultVersion === adoption.resultVersion && item.scenario === adoption.scenario
+        const index = catalog.findIndex(keyMatch)
+        if (index < 0) catalog.push(clone(adoption))
+        else catalog.splice(index, 1, clone(adoption))
+        if (!ReservoirForecastData.seed[task.key]) ReservoirForecastData.seed[task.key] = clone({ ...task, dispatches: task.dispatches })
+      })
+    })
   }
   function prefillSource(source) {
     if (!source.task || !source.batch) return null

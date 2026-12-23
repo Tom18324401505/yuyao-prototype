@@ -517,15 +517,34 @@
     return curve && Array.isArray(curve.points) && curve.points.length ? curve.points : null
   }
 
-  // 控运工况名称固定枚举：档案页不可改名；预报按起报时间匹配；校核取关联工况水位。
+  // 控运时期名称固定枚举：档案页不可改名；预报按起报时间匹配；校核取关联控运时期水位。
+  // 五个时期首尾相接、互不重叠，覆盖全年：汛期三段 + 汛后蓄水期 + 枯水供水期。
   const WATER_PLAN_STORAGE_KEY = 'yy.engineering.waterPlans.v1'
   const OPERATION_CONDITIONS = [
     { key: 'pre-flood', name: '前汛期（汛限水位）', start: '04-15', end: '06-14', source: '调度规程', levelFrom: 'floodLimit', offset: 0.3 },
     { key: 'main-flood', name: '主汛期（汛限水位）', start: '06-15', end: '09-14', source: '调度规程', levelFrom: 'floodLimit', offset: 0 },
     { key: 'post-flood', name: '后汛期（汛限水位）', start: '09-15', end: '10-15', source: '调度规程', levelFrom: 'floodLimit', offset: 0.6 },
-    { key: 'non-flood', name: '非汛期 / 蓄水期', start: '10-16', end: '次年 03-31', source: '设计参数', levelFrom: 'normalPool', offset: 0 },
-    { key: 'dry', name: '枯水期 / 供水期', start: '11-01', end: '03-31', source: '调度规程', levelFrom: 'dry', offset: 0 },
+    { key: 'storage', name: '汛后蓄水期（正常蓄水位）', start: '10-16', end: '11-30', source: '设计参数', levelFrom: 'normalPool', offset: 0 },
+    { key: 'dry', name: '枯水供水期', start: '12-01', end: '次年 04-14', source: '调度规程', levelFrom: 'dry', offset: 0 },
   ]
+  // 旧版重叠划分（非汛期 10-16~03-31 与枯水期 11-01~03-31 交叠、04-01~04-14 无覆盖）迁移到新划分。
+  const LEGACY_CONDITIONS = {
+    '非汛期 / 蓄水期': { key: 'storage', start: '10-16', end: '次年 03-31' },
+    '枯水期 / 供水期': { key: 'dry', start: '11-01', end: '03-31' },
+  }
+  function migrateLegacyPlan(item) {
+    const legacy = item && LEGACY_CONDITIONS[item.condition]
+    if (!legacy) return item
+    const recipe = OPERATION_CONDITIONS.find((entry) => entry.key === legacy.key)
+    const keepRange = item.start !== legacy.start || item.end !== legacy.end
+    return {
+      ...item,
+      conditionKey: recipe.key,
+      condition: recipe.name,
+      start: keepRange ? item.start : recipe.start,
+      end: keepRange ? item.end : recipe.end,
+    }
+  }
   const MEMBER_ARCHIVE_IDS = { R1: '1', R2: '2', R3: '4', 'sample-SXK': '13' }
 
   function toMonthDay(text) {
@@ -600,12 +619,12 @@
     }))
   }
 
-  // 按工程读取控运计划：本地编辑优先，否则按固定工况 + 档案特征水位生成。
+  // 按工程读取控运计划：本地编辑优先，否则按固定控运时期 + 档案特征水位生成。
   function waterLevelPlansOf(engineeringId) {
     const id = String(engineeringId || '')
     const stored = readStoredWaterPlans()[id]
     if (Array.isArray(stored) && stored.length) {
-      return stored.map((item, index) => ({ ...item, key: item.key || ('water-' + index), order: index }))
+      return stored.map((item, index) => ({ ...migrateLegacyPlan(item), key: item.key || ('water-' + index), order: index }))
     }
     const record = load().find((item) => item.type === 'reservoir' && String(item.id) === id) || {}
     return seedWaterLevelPlans(record)
@@ -630,7 +649,7 @@
     writeStoredWaterPlans(all)
   }
 
-  // 按起报时间匹配工况：重叠时取适用时段更短的一条（如枯水期优先于非汛期）。
+  // 按起报时间匹配控运时期：固定划分不重叠；库内自维护适用期若有交叠，取适用时段更短的一条。
   function matchConditionByTime(datetime, plans) {
     const list = Array.isArray(plans) && plans.length ? plans : OPERATION_CONDITIONS.map((item) => ({
       conditionKey: item.key,
@@ -652,7 +671,7 @@
     return hit ? (hit.condition || hit.name || '') : ''
   }
 
-  // 按成员键 / 档案 id / 库名取关联工况，供控运-规程校核取控制水位。
+  // 按成员键 / 档案 id / 库名取关联控运时期，供控运-规程校核取控制水位。
   function resolveWaterPlan(memberKeyOrId, datetime) {
     const archiveId = MEMBER_ARCHIVE_IDS[memberKeyOrId] || String(memberKeyOrId || '')
     const byId = archiveId ? waterLevelPlansOf(archiveId) : []

@@ -51,7 +51,7 @@
       + ' ' + pad(date.getHours()) + ':' + pad(date.getMinutes())
   }
 
-  // 控运计划：工况名称固定（EngineeringArchive.OPERATION_CONDITIONS），水位/适用期可按库维护。
+  // 控运计划：控运时期名称固定（EngineeringArchive.OPERATION_CONDITIONS），水位/适用期可按库维护。
   const OPERATION_CONDITIONS = store.OPERATION_CONDITIONS || []
 
   // 泵站机械电气台账，不含安全等级评定。
@@ -299,7 +299,7 @@
         waterLevelForm: {},
         operationConditions: OPERATION_CONDITIONS,
         waterLevelColumns: [
-          { title: '工况', dataIndex: 'condition', width: 230 },
+          { title: '控运时期', dataIndex: 'condition', width: 230 },
           { title: '控制水位（m）', dataIndex: 'level', width: 145 },
           { title: '升限', dataIndex: 'upLimit', width: 85 },
           { title: '降限', dataIndex: 'downLimit', width: 85 },
@@ -1124,7 +1124,7 @@
       },
       openWaterLevelCreate() {
         if (!this.canAddWaterLevel) {
-          ArcoVue.Message.warning('固定工况均已录入')
+          ArcoVue.Message.warning('固定控运时期均已录入')
           return
         }
         const first = this.availableConditionOptions.find((item) => !this.usedConditionNames.has(item.value))
@@ -1150,17 +1150,17 @@
       },
       saveWaterLevel() {
         if (!this.waterLevelForm.condition || this.waterLevelForm.level === null || this.waterLevelForm.level === '') {
-          ArcoVue.Message.warning('请选择工况并填写控制水位')
+          ArcoVue.Message.warning('请选择控运时期并填写控制水位')
           return
         }
         const fixed = (this.operationConditions || []).some((item) => item.name === this.waterLevelForm.condition)
         if (!fixed) {
-          ArcoVue.Message.warning('工况名称须为固定枚举项，不可自定义')
+          ArcoVue.Message.warning('控运时期名称须为固定枚举项，不可自定义')
           return
         }
         const duplicate = this.waterLevelData.some((item) => item.condition === this.waterLevelForm.condition && item.key !== this.waterLevelEditingKey)
         if (duplicate) {
-          ArcoVue.Message.warning('该工况已存在，不可重复')
+          ArcoVue.Message.warning('该控运时期已存在，不可重复')
           return
         }
         const recipe = (this.operationConditions || []).find((item) => item.name === this.waterLevelForm.condition)
@@ -1535,7 +1535,7 @@
                     </a-space>
                   </template>
                 </a-table>
-                <div class="eng-hint"><icon-info-circle />工况名称为固定枚举，不可修改；预报按起报时间匹配适用工况，控运-规程校核取关联工况水位。</div>
+                <div class="eng-hint"><icon-info-circle />控运时期名称为固定枚举，不可修改；预报按起报时间匹配适用控运时期，控运-规程校核取关联控运时期水位。</div>
               </template>
               <template v-else-if="currentType === 'sluice'">
                 <a-alert :type="gateDetailComplete ? 'success' : 'warning'" class="engineering-detail-alert">
@@ -1659,12 +1659,12 @@
           <a-form :model="waterLevelForm" layout="vertical">
             <a-row :gutter="16">
               <a-col :span="12">
-                <a-form-item label="工况" required>
+                <a-form-item label="控运时期" required>
                   <a-select
                     v-if="waterLevelMode === 'create'"
                     v-model="waterLevelForm.condition"
                     :options="availableConditionOptions"
-                    placeholder="请选择固定工况"
+                    placeholder="请选择固定控运时期"
                     @change="applyConditionTemplate"
                   />
                   <a-input v-else :model-value="waterLevelForm.condition" disabled />

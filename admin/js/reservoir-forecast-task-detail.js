@@ -1053,8 +1053,8 @@
           </div>
           <a-descriptions :column="descCols" size="medium" class="rftd-summary-desc" :label-style="{ width: '96px' }">
             <a-descriptions-item label="预报模型">{{ modelLabel }}</a-descriptions-item>
-            <a-descriptions-item label="输入来源">{{ inputSourceLabel }}</a-descriptions-item>
-            <a-descriptions-item label="工况">{{ conditionLabel }}</a-descriptions-item>
+            <a-descriptions-item label="入流驱动方式">{{ inputSourceLabel }}</a-descriptions-item>
+            <a-descriptions-item label="控运时期">{{ conditionLabel }}</a-descriptions-item>
             <a-descriptions-item label="计算开始阶段">{{ task.stage }}</a-descriptions-item>
             <a-descriptions-item label="阶段时段" :span="descCols">{{ stageRange }}</a-descriptions-item>
             <a-descriptions-item label="降雨时段" :span="descCols">{{ rainRange }}</a-descriptions-item>

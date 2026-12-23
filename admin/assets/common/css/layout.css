@@ -58,6 +58,93 @@
   box-sizing: border-box;
 }
 
+.pro-logo.is-clickable {
+  cursor: pointer;
+}
+
+.pro-logo.is-clickable .pro-logo-mark {
+  transition: transform 0.15s ease, opacity 0.15s ease;
+}
+
+.pro-logo.is-clickable:hover .pro-logo-mark {
+  transform: scale(1.06);
+  opacity: 0.9;
+}
+
+.pro-sider-inner {
+  position: relative;
+  height: 100%;
+}
+
+.pro-sider:not(.is-collapsed) .pro-sider-inner {
+  overflow: hidden;
+}
+
+.pro-sider-layer {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--color-menu-light-bg);
+}
+
+.pro-sider-layer--config {
+  z-index: 2;
+}
+
+.pro-sider-layer .pro-menu-wrapper {
+  flex: 1 1 auto;
+  min-height: 0;
+  height: auto;
+}
+
+.pro-sider-layer--config .pro-menu-wrapper .arco-menu-inner {
+  max-height: 100%;
+}
+
+.pro-sider-drawer-enter-active,
+.pro-sider-drawer-leave-active {
+  transition: transform 0.26s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease;
+}
+
+.pro-sider-drawer-enter-from,
+.pro-sider-drawer-leave-to {
+  transform: translateX(-100%);
+  opacity: 0;
+}
+
+.pro-sider-primary-enter-active,
+.pro-sider-primary-leave-active {
+  transition: transform 0.26s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease;
+}
+
+.pro-sider-primary-enter-from,
+.pro-sider-primary-leave-to {
+  transform: translateX(-18px);
+  opacity: 0;
+}
+
+.pro-sider-config-footer {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  padding: 10px 12px;
+  border-top: 1px solid var(--color-border-2);
+  background: var(--color-menu-light-bg);
+}
+
+.pro-config-exit-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--color-text-2);
+  font-weight: 500;
+}
+
+.pro-config-exit-btn:hover {
+  color: rgb(var(--primary-6));
+}
+
 .pro-sider-brand {
   display: flex;
   align-items: center;

@@ -210,10 +210,10 @@
     }
   }
 
-  // 降雨统计：库区面雨量 + 最大1小时雨量（非1h步长标明 mm/h）；直接入流标「不适用」
+  // 降雨统计：库区面雨量 + 最大1小时雨量（非1h步长标明 mm/h）；直接入流显示「—」并提示原因
   function rainMetrics(rainRows, start, end, isDirectInflow) {
     if (isDirectInflow) {
-      const na = { notApplicable: true, text: '不适用', tone: 'muted', tip: '直接入流模式无降雨产汇流过程，不适用' }
+      const na = { notApplicable: true, text: '—', tone: 'muted', tip: '直接入流方式直接采用入库流量过程，无降雨产汇流计算，不统计降雨指标' }
       return { areaRain: na, maxHourlyRain: na }
     }
     if (!Array.isArray(rainRows) || !rainRows.length || !Number.isFinite(start) || !Number.isFinite(end)) {
@@ -700,7 +700,7 @@
     // 集雨面积加权平均面雨量
     let areaRain = null
     if (isDirectInflow) {
-      areaRain = { notApplicable: true, text: '不适用', tone: 'muted', tip: '直接入流模式无降雨产汇流过程，不适用' }
+      areaRain = { notApplicable: true, text: '—', tone: 'muted', tip: '直接入流方式直接采用入库流量过程，无降雨产汇流计算，不统计降雨指标' }
     } else {
       const items = validMembers.map((m) => ({
         rain: typeof m.stats.areaRain === 'number' ? m.stats.areaRain : null,
@@ -843,9 +843,9 @@
   ]
 
   const CHECK_NOTES = {
-    '库水位上限': '依据起报时间匹配的关联工况控运水位（含升限）：全阶段库水位不得超过该上限',
-    '期末控制水位上限': '依据关联工况控制水位：预泄期/退水期期末水位不得超过目标上限',
-    '期末控制水位下限': '依据关联工况控制水位：退水期期末水位不得低于目标下限',
+    '库水位上限': '依据起报时间匹配的关联控运时期控运水位（含升限）：全阶段库水位不得超过该上限',
+    '期末控制水位上限': '依据关联控运时期控制水位：预泄期/退水期期末水位不得超过目标上限',
+    '期末控制水位下限': '依据关联控运时期控制水位：退水期期末水位不得低于目标下限',
     '最小下泄流量': '依据本批调度规程：出库流量须满足最小生态/调度下泄要求',
     '库水位下降速率': '依据本批调度规程：相邻时段水位降率不得超过规程上限',
     '泄流曲线能力': '依据工程特征泄流曲线：出库流量不得超出当前水位对应泄流能力',

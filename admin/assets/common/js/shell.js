@@ -108,9 +108,19 @@
     name: 'ProShellLogo',
     props: {
       collapsed: { type: Boolean, default: false },
+      clickable: { type: Boolean, default: false },
     },
+    emits: ['logoClick'],
     template: `
-      <div class="pro-logo" :class="{ 'is-collapsed': collapsed }">
+      <div
+        class="pro-logo"
+        :class="{ 'is-collapsed': collapsed, 'is-clickable': clickable }"
+        :role="clickable ? 'button' : null"
+        :tabindex="clickable ? 0 : null"
+        :title="clickable ? '打开系统与站点配置菜单' : ''"
+        @click="clickable && $emit('logoClick')"
+        @keydown.enter.prevent="clickable && $emit('logoClick')"
+      >
         <span class="pro-logo-mark" aria-hidden="true">
           <svg class="pro-logo-mark-icon pro-logo-flood-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
             <path d="M4 4.5h16M6 4.5V16M18 4.5V16M9 8h6v8H9z" />
@@ -853,9 +863,13 @@
       selectedKeys: { type: Array, required: true },
       openKeys: { type: Array, required: true },
       menuRoutes: { type: Array, required: true },
+      configMenuRoutes: { type: Array, default: () => [] },
       drawerMode: { type: Boolean, default: false },
+      logoClickable: { type: Boolean, default: false },
+      configMode: { type: Boolean, default: false },
+      configOpenKeys: { type: Array, default: () => [] },
     },
-    emits: ['menuClick', 'collapse', 'closeDrawer', 'update:selectedKeys', 'update:openKeys', 'update:collapsed'],
+    emits: ['menuClick', 'collapse', 'closeDrawer', 'logoClick', 'exitConfig', 'update:selectedKeys', 'update:openKeys', 'update:configOpenKeys', 'update:collapsed'],
     computed: {
       menuCollapsedWidth() {
         return ArcoProSettings.menuCollapsedWidth
@@ -882,36 +896,66 @@
         :style="{ '--sider-width': menuWidth + 'px' }"
       >
         <div v-if="showBrand" class="pro-sider-brand">
-          <pro-shell-logo :collapsed="collapsed" />
+          <pro-shell-logo :collapsed="collapsed" :clickable="logoClickable" @logo-click="$emit('logoClick')" />
         </div>
-        <div class="pro-sider-inner">
-          <div class="pro-menu-wrapper">
-            <a-menu
-              class="pro-sider-menu"
-              :selected-keys="selectedKeys"
-              :open-keys="openKeys"
-              :collapsed="collapsed"
-              :collapsed-width="menuCollapsedWidth"
-              :level-indent="34"
-              :show-collapse-button="!drawerMode"
-              :popup-max-height="400"
-              :trigger-props="{ position: 'rt', getPopupContainer: () => document.body }"
-              @update:selected-keys="$emit('update:selectedKeys', $event)"
-              @update:open-keys="$emit('update:openKeys', $event)"
-              @update:collapsed="onCollapsedChange"
-              @menu-item-click="$emit('menuClick', $event)"
-              @collapse="onCollapse"
-            >
-              <template #expand-icon-down>
-                <icon-down class="pro-menu-arrow-icon" :size="10" />
-              </template>
-              <template #collapse-icon="{ collapsed: menuCollapsed }">
-                <icon-menu-unfold v-if="menuCollapsed" class="pro-menu-collapse-icon" :size="14" />
-                <icon-menu-fold v-else class="pro-menu-collapse-icon" :size="14" />
-              </template>
-              <pro-menu-tree :routes="menuRoutes" :collapsed="collapsed" />
-            </a-menu>
-          </div>
+        <div class="pro-sider-inner" :class="{ 'is-config-mode': configMode }">
+          <transition name="pro-sider-primary">
+            <div v-show="!configMode" class="pro-sider-layer pro-sider-layer--primary">
+              <div class="pro-menu-wrapper">
+                <a-menu
+                  class="pro-sider-menu"
+                  :selected-keys="selectedKeys"
+                  :open-keys="openKeys"
+                  :collapsed="collapsed"
+                  :collapsed-width="menuCollapsedWidth"
+                  :level-indent="34"
+                  :show-collapse-button="!drawerMode"
+                  :popup-max-height="400"
+                  :trigger-props="{ position: 'rt', getPopupContainer: () => document.body }"
+                  @update:selected-keys="$emit('update:selectedKeys', $event)"
+                  @update:open-keys="$emit('update:openKeys', $event)"
+                  @update:collapsed="onCollapsedChange"
+                  @menu-item-click="$emit('menuClick', $event)"
+                  @collapse="onCollapse"
+                >
+                  <template #expand-icon-down>
+                    <icon-down class="pro-menu-arrow-icon" :size="10" />
+                  </template>
+                  <template #collapse-icon="{ collapsed: menuCollapsed }">
+                    <icon-menu-unfold v-if="menuCollapsed" class="pro-menu-collapse-icon" :size="14" />
+                    <icon-menu-fold v-else class="pro-menu-collapse-icon" :size="14" />
+                  </template>
+                  <pro-menu-tree :routes="menuRoutes" :collapsed="collapsed" />
+                </a-menu>
+              </div>
+            </div>
+          </transition>
+          <transition name="pro-sider-drawer">
+            <div v-show="configMode" class="pro-sider-layer pro-sider-layer--config">
+              <div class="pro-menu-wrapper">
+                <a-menu
+                  class="pro-sider-menu"
+                  :selected-keys="selectedKeys"
+                  :open-keys="configOpenKeys"
+                  :level-indent="34"
+                  @update:selected-keys="$emit('update:selectedKeys', $event)"
+                  @update:open-keys="$emit('update:configOpenKeys', $event)"
+                  @menu-item-click="$emit('menuClick', $event)"
+                >
+                  <template #expand-icon-down>
+                    <icon-down class="pro-menu-arrow-icon" :size="10" />
+                  </template>
+                  <pro-menu-tree :routes="configMenuRoutes" :collapsed="false" />
+                </a-menu>
+              </div>
+              <div class="pro-sider-config-footer">
+                <a-button type="text" class="pro-config-exit-btn" @click="$emit('exitConfig')">
+                  <template #icon><icon-left /></template>
+                  <span>退出</span>
+                </a-button>
+              </div>
+            </div>
+          </transition>
         </div>
       </aside>
     `,
@@ -1039,7 +1083,7 @@
       >
         <header v-if="showNavbar && (layoutMode === 'top' || isNarrow)" class="pro-navbar pro-navbar--global">
           <div class="pro-navbar-left">
-            <pro-shell-logo :collapsed="false" />
+            <pro-shell-logo :collapsed="false" :clickable="hasConfigDrawer" @logo-click="openConfigDrawer" />
             <pro-shell-system-switch :navbar-locale="navbarLocale" />
           </div>
           <pro-shell-navbar-actions
@@ -1065,14 +1109,20 @@
             :show-menu="showMenu"
             :show-brand="isNarrow || layoutMode === 'side'"
             :drawer-mode="isNarrow"
+            :logo-clickable="hasConfigDrawer"
+            :config-mode="configDrawerOpen"
             v-model:collapsed="collapsed"
             v-model:selected-keys="selectedKeys"
             v-model:open-keys="openKeys"
+            v-model:config-open-keys="configOpenKeys"
             :menu-width="menuWidth"
             :menu-routes="menuRoutes"
+            :config-menu-routes="configMenuRoutes"
             @menu-click="handleMenuClick"
             @collapse="handleCollapse"
             @closeDrawer="mobileMenuOpen = false"
+            @logo-click="openConfigDrawer"
+            @exit-config="closeConfigDrawer"
           />
           <div
             :class="[

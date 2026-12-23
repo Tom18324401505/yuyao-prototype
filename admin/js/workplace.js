@@ -116,7 +116,7 @@
   const QUICK_LINKS = [
     { name: '发起水库预报', href: 'forecast-create.html', icon: 'icon-clipboard' },
     { name: '调度执行方案', href: EXECUTION_PLANS, icon: 'icon-file' },
-    { name: '单工程调度方案', href: 'operation-schemes.html', icon: 'icon-settings' },
+    { name: '单工程调度预案', href: 'dispatch-parameter-schemes.html?tab=single', icon: 'icon-settings' },
     { name: '工程档案', href: RESERVOIR_LIST, icon: 'icon-bridge' },
     { name: '参数预设', href: 'data-preparation-rules.html', icon: 'icon-list' },
     { name: '实时数据', href: REALTIME, icon: 'icon-activity' },

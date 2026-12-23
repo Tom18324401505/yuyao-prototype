@@ -25,7 +25,7 @@ window.ArcoProPageHref = {
   'preparation/storm-events': 'historical-storms.html',
   'preparation/flood-events': 'historical-floods.html',
   'emergency/objects': 'emergency-objects.html',
-  'schemes/single': 'operation-schemes.html',
+  'schemes/single': 'dispatch-parameter-schemes.html?tab=single',
   'schemes/joint': 'dispatch-parameter-schemes.html',
   'forecast/tasks': 'forecast-tasks.html',
   'forecast/plain-tasks': 'plain-forecast-tasks.html',
@@ -129,46 +129,14 @@ window.ArcoProRoutes = [
     name: 'menu.dashboard',
     key: 'dashboard',
     system: 'business',
+    layer: 'primary',
     children: [{ name: 'menu.dashboard.workplace', key: 'dashboard/workplace' }],
-  },
-  { name: 'menu.waterMap', key: 'water/map', system: 'business' },
-  {
-    name: 'menu.monitoring',
-    key: 'monitoring',
-    system: 'business',
-    children: [
-      { name: 'menu.monitoring.bindings', key: 'monitoring/bindings' },
-      { name: 'menu.monitoring.realtime', key: 'monitoring/realtime' },
-      { name: 'menu.monitoring.rainfall', key: 'monitoring/rainfall' },
-    ],
-  },
-  {
-    name: 'menu.forecast',
-    key: 'forecast',
-    system: 'business',
-    children: [
-      { name: 'menu.forecast.tasks', key: 'forecast/tasks' },
-      { name: 'menu.forecast.plainTasks', key: 'forecast/plain-tasks' },
-      { name: 'menu.forecast.create', key: 'forecast/create' },
-      { name: 'menu.forecast.plainCreate', key: 'forecast/plain-create' },
-      { name: 'menu.forecast.results', key: 'forecast/results' },
-    ],
-  },
-  {
-    name: 'menu.simulation',
-    key: 'simulation',
-    system: 'business',
-    children: [
-      { name: 'menu.simulation.tasks', key: 'simulation/tasks' },
-      { name: 'menu.simulation.comparison', key: 'simulation/comparison' },
-      { name: 'menu.simulation.executionPlans', key: 'simulation/execution-plans' },
-      { name: 'menu.simulation.executionPlanEditor', key: 'simulation/execution-plan-editor' },
-    ],
   },
   {
     name: 'menu.field',
     key: 'field',
     system: 'business',
+    layer: 'primary',
     children: [
       { name: 'menu.field.warningRelease', key: 'field/warning-release' },
       { name: 'menu.field.typhoon', key: 'field/typhoon' },
@@ -183,9 +151,48 @@ window.ArcoProRoutes = [
     ],
   },
   {
+    name: 'menu.monitoring',
+    key: 'monitoring',
+    system: 'business',
+    layer: 'config',
+    children: [
+      { name: 'menu.monitoring.bindings', key: 'monitoring/bindings' },
+      { name: 'menu.monitoring.realtime', key: 'monitoring/realtime' },
+      { name: 'menu.preparation.inflow', key: 'preparation/inflow' },
+      { name: 'menu.preparation.rules', key: 'preparation/rules' },
+      { name: 'menu.emergency', key: 'emergency/objects' },
+    ],
+  },
+  {
+    name: 'menu.forecast',
+    key: 'forecast',
+    system: 'business',
+    layer: 'primary',
+    children: [
+      { name: 'menu.forecast.tasks', key: 'forecast/tasks' },
+      { name: 'menu.forecast.plainTasks', key: 'forecast/plain-tasks' },
+      { name: 'menu.forecast.create', key: 'forecast/create' },
+      { name: 'menu.forecast.plainCreate', key: 'forecast/plain-create' },
+      { name: 'menu.forecast.results', key: 'forecast/results' },
+    ],
+  },
+  {
+    name: 'menu.simulation',
+    key: 'simulation',
+    system: 'business',
+    layer: 'primary',
+    children: [
+      { name: 'menu.simulation.tasks', key: 'simulation/tasks' },
+      { name: 'menu.simulation.comparison', key: 'simulation/comparison' },
+      { name: 'menu.simulation.executionPlans', key: 'simulation/execution-plans' },
+      { name: 'menu.simulation.executionPlanEditor', key: 'simulation/execution-plan-editor' },
+    ],
+  },
+  {
     name: 'menu.spatial',
     key: 'spatial',
     system: 'business',
+    layer: 'config',
     children: [
       { name: 'menu.spatial.township', key: 'spatial/township' },
       { name: 'menu.spatial.basin', key: 'spatial/basin' },
@@ -198,35 +205,28 @@ window.ArcoProRoutes = [
     name: 'menu.engineering',
     key: 'engineering',
     system: 'business',
+    layer: 'config',
     children: [
       { name: 'menu.engineering.reservoir', key: 'engineering/reservoir' },
       { name: 'menu.engineering.sluice', key: 'engineering/sluice' },
       { name: 'menu.engineering.pump', key: 'engineering/pump' },
       { name: 'menu.engineering.levee', key: 'engineering/levee' },
-      { name: 'menu.engineering.curves', key: 'engineering/curves' },
-      { name: 'menu.engineering.regulations', key: 'engineering/regulations' },
     ],
   },
   {
     name: 'menu.preparation',
     key: 'preparation',
     system: 'business',
+    layer: 'primary',
     children: [
-      { name: 'menu.preparation.rules', key: 'preparation/rules' },
-      { name: 'menu.preparation.inflow', key: 'preparation/inflow' },
+      { name: 'menu.waterMap', key: 'water/map' },
       { name: 'menu.preparation.designStorms', key: 'preparation/design-storms' },
       { name: 'menu.preparation.stormEvents', key: 'preparation/storm-events' },
       { name: 'menu.preparation.floodEvents', key: 'preparation/flood-events' },
-      { name: 'menu.emergency', key: 'emergency/objects' },
-    ],
-  },
-  {
-    name: 'menu.schemes',
-    key: 'schemes',
-    system: 'business',
-    children: [
-      { name: 'menu.schemes.single', key: 'schemes/single' },
-      { name: 'menu.schemes.joint', key: 'schemes/joint' },
+      { name: 'menu.engineering.curves', key: 'engineering/curves' },
+      { name: 'menu.engineering.regulations', key: 'engineering/regulations' },
+      { name: 'menu.schemes', key: 'schemes/joint' },
+      { name: 'menu.monitoring.rainfall', key: 'monitoring/rainfall' },
     ],
   },
   {
@@ -249,6 +249,7 @@ window.ArcoProRoutes = [
     name: 'menu.system',
     key: 'system',
     system: 'business',
+    layer: 'config',
     children: [
       { name: 'menu.system.orgs', key: 'system/orgs' },
       { name: 'menu.system.positions', key: 'system/positions' },
@@ -339,11 +340,13 @@ window.ArcoProRoutes.getSystemOfPageKey = function getSystemOfPageKey(pageKey) {
   return walk(window.ArcoProRoutes, 'business') || 'business'
 }
 
-/** 按系统过滤菜单树（系统切换后只展示对应系统应用下的菜单） */
-window.ArcoProRoutes.getSystemRoutes = function getSystemRoutes(systemKey) {
-  return (window.ArcoProRoutes || []).filter(
-    (route) => (route.system || 'business') === systemKey
-  )
+/** 按系统过滤菜单树（系统切换后只展示对应系统应用下的菜单；可选按 layer 过滤） */
+window.ArcoProRoutes.getSystemRoutes = function getSystemRoutes(systemKey, layer) {
+  return (window.ArcoProRoutes || []).filter((route) => {
+    if ((route.system || 'business') !== systemKey) return false
+    if (!layer) return true
+    return (route.layer || 'primary') === layer
+  })
 }
 
 /** 菜单图标组件名（Font Awesome，见 assets/common/js/fa-icons.js） */

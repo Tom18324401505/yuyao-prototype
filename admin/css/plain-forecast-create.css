@@ -1,4 +1,4 @@
-/* 发起平原预报：来源关联 / 逐库出库 / 闸泵参数 / 检查提交 */
+/* 发起平原预报：基本设置 / 来源关联 / 逐库出库 / 闸泵参数 / 提交确认 */
 
 .pf-page {
   min-width: 0;
@@ -359,11 +359,101 @@
 .pf-map-record dl { margin: 6px 0 0; }
 .pf-map-record dl div { display: flex; justify-content: space-between; gap: 12px; padding: 4px 0; border-top: 1px solid var(--color-border-2); }
 .pf-map-record dd { margin: 0; text-align: right; }
-.pf-map-note, .pf-map-legend small { color: var(--color-text-3); font-size: 12px; margin: 4px 0; }
+.pf-map-note { color: var(--color-text-3); font-size: 12px; margin: 4px 0; }
 .pf-map-time-toggle { color: rgb(var(--primary-6)); background: none; border: 0; padding: 2px 0; font: inherit; cursor: pointer; }
-.pf-map-legend { padding: 8px 12px; }
-.pf-map-legend .arco-checkbox { padding-right: 4px; white-space: nowrap; }
-.pf-map-legend i { display: inline-block; height: 7px; width: 7px; border-radius: 50%; margin-right: 4px; }
+.pf-event-kind {
+  display: inline-flex;
+  margin-bottom: 14px;
+  border: 1px solid var(--color-border-2);
+  border-radius: 4px;
+  overflow: hidden;
+}
+.pf-event-kind button {
+  min-width: 88px;
+  height: 32px;
+  padding: 0 14px;
+  border: 0;
+  background: var(--color-fill-1);
+  color: var(--color-text-2);
+  cursor: pointer;
+  font: inherit;
+}
+.pf-event-kind button.is-on {
+  background: rgb(var(--primary-6));
+  color: #fff;
+  font-weight: 600;
+}
+.pf-basic-form { max-width: 560px; }
+.pf-inline-field { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.pf-inline-field .arco-select { flex: 1; min-width: 180px; }
+.pf-rain-metric { color: rgb(var(--success-6)); font-size: 13px; white-space: nowrap; }
+.pf-map-toolbar {
+  position: absolute;
+  left: 10px;
+  bottom: 12px;
+  z-index: 500;
+  display: flex;
+  gap: 6px;
+  padding: 6px;
+  border: 1px solid var(--color-border-2);
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--color-bg-2) 92%, transparent);
+  box-shadow: 0 4px 14px #1d3a4722;
+}
+.pf-mtb {
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--color-border-2);
+  border-radius: 4px;
+  background: var(--color-bg-2);
+  color: var(--color-text-2);
+  font: inherit;
+  cursor: pointer;
+}
+.pf-mtb:hover, .pf-mtb.is-on { color: rgb(var(--primary-6)); border-color: rgb(var(--primary-3)); background: rgb(var(--primary-1)); }
+.pf-mtb:disabled { opacity: .45; cursor: not-allowed; }
+.pf-map-pop {
+  position: absolute;
+  z-index: 520;
+  width: min(280px, calc(100% - 24px));
+  max-height: min(360px, calc(100% - 70px));
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--color-border-2);
+  border-radius: 6px;
+  background: var(--color-bg-2);
+  box-shadow: 0 8px 24px #1d3a4728;
+}
+.pf-map-pop-layers, .pf-map-pop-tools { left: 10px; bottom: 54px; }
+.pf-map-pop-legend { right: 10px; bottom: 54px; width: min(300px, calc(100% - 24px)); }
+.pf-map-pop > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--color-border-2);
+  background: var(--color-fill-1);
+}
+.pf-map-pop > header span { color: var(--color-text-3); font-size: 12px; }
+.pf-map-pop-body { padding: 8px 10px; overflow: auto; }
+.pf-layer-group + .pf-layer-group { margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--color-border-2); }
+.pf-layer-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; }
+.pf-layer-head button { border: 0; background: none; color: rgb(var(--primary-6)); cursor: pointer; font: inherit; }
+.pf-layer-chk { display: flex; align-items: center; gap: 6px; min-height: 26px; font-size: 12px; color: var(--color-text-2); }
+.pf-layer-chk i, .pf-legend-item i { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+.pf-legend-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.pf-legend-block h4 { margin: 0 0 4px; font-size: 12px; color: var(--color-text-1); }
+.pf-legend-item { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--color-text-2); margin-top: 2px; }
+.pf-tool-search { display: flex; gap: 6px; }
+.pf-tool-search input { flex: 1; min-width: 0; height: 30px; padding: 0 8px; border: 1px solid var(--color-border-2); border-radius: 4px; }
+.pf-tool-search button, .pf-tool-list button { height: 30px; padding: 0 10px; border: 1px solid var(--color-border-2); border-radius: 4px; background: var(--color-bg-2); cursor: pointer; font: inherit; }
+.pf-tool-result { margin-top: 8px; max-height: 120px; overflow: auto; }
+.pf-tool-result button { display: block; width: 100%; text-align: left; border: 0; background: transparent; padding: 6px 2px; cursor: pointer; color: var(--color-text-1); font: inherit; }
+.pf-tool-result button:hover { color: rgb(var(--primary-6)); }
+.pf-tool-list { display: flex; gap: 6px; margin-top: 8px; }
+.pf-tool-list button.is-on { color: rgb(var(--primary-6)); border-color: rgb(var(--primary-3)); background: rgb(var(--primary-1)); }
 @media (max-width: 900px) {
   .pf-workspace { height: auto; grid-template-columns: minmax(0, 1fr); }
   .pf-map { height: min(58dvh, 480px); min-height: 335px; }

@@ -1,15 +1,15 @@
 ;(function () {
   // 演示快照只供原型比对。工程标识沿用原型既有标识，所有数值、时段、文号均为合成。
   const members = [
-    { id: 'R1', name: '四明湖水库', level: 15, area: 4, scale: 4 },
-    { id: 'R2', name: '梁辉水库', level: 40, area: 1.3, scale: 1.3 },
-    { id: 'R3', name: '陆埠水库', level: 45, area: 1, scale: 1 },
-    { id: 'sample-SXK', name: '双溪口水库', level: 59, area: 1.6, scale: 1.6 },
+    { id: 'R1', name: '四明湖水库', level: 15.10, area: 15.9, baseCapacity: 6924, scale: 4.0, inFactor: 1.04, outFactor: 0.78 },
+    { id: 'R2', name: '梁辉水库', level: 41.15, area: 2.89, baseCapacity: 1830, scale: 1.38, inFactor: 0.96, outFactor: 0.92 },
+    { id: 'R3', name: '陆埠水库', level: 45.92, area: 1.02, baseCapacity: 429, scale: 0.82, inFactor: 0.90, outFactor: 0.85 },
+    { id: 'sample-SXK', name: '双溪口水库', level: 59.75, area: 2.26, baseCapacity: 1485, scale: 1.56, inFactor: 1.08, outFactor: 0.95 },
   ]
   const windows = {
-    pre: { label: '预泄期', steps: [0, 3, 6, 9, 12], incoming: [8, 9, 14, 20, 28], release: [22, 24, 25, 25, 25], rain: [0, 1, 2, 3, 5], maxOffset: 0.50, target: -0.12 },
-    incoming: { label: '来洪期', steps: [0, 6, 12, 18, 24], incoming: [28, 47, 62, 38, 24], release: [25, 26, 30, 30, 25], rain: [5, 20, 30, 12, 4], maxOffset: 0.70 },
-    flood: { label: '洪水期', steps: [0, 6, 12, 18, 24], incoming: [24, 45, 68, 42, 19], release: [20, 24, 35, 29, 19], rain: [4, 16, 22, 10, 3], maxOffset: 0.85 },
+    pre: { label: '预泄期', steps: [0, 3, 6, 9, 12], incoming: [8, 9, 14, 20, 28], release: [20, 22, 24, 24, 22], rain: [0, 1, 2, 3, 5], maxOffset: 0.50, target: -0.12 },
+    incoming: { label: '来洪期', steps: [0, 6, 12, 18, 24], incoming: [28, 52, 68, 42, 22], release: [22, 26, 30, 34, 26], rain: [5, 22, 34, 14, 4], maxOffset: 0.70 },
+    flood: { label: '洪水期', steps: [0, 6, 12, 18, 24], incoming: [24, 48, 72, 44, 20], release: [20, 24, 31, 36, 22], rain: [4, 18, 26, 11, 3], maxOffset: 0.85 },
     post: { label: '退水期', steps: [0, 6, 12, 18, 24], incoming: [20, 15, 12, 9, 7], release: [27, 26, 22, 17, 12], rain: [2, 0, 0, 0, 0], maxOffset: 0.80, target: -0.10 },
   }
   const round = (value) => Number(value.toFixed(3))
@@ -32,9 +32,9 @@
       const factors = driver === 'manual' ? [0.83, 0.97, 0.91, 1.08] : [1, 0.89, 1.12, 0.94]
       const inputRows = spec.steps.map((hour, step) => ({
         time: atHour(start, hour),
-        inflow: round(spec.incoming[step] * member.scale * (driver === 'direct' ? 1 : factors[index])),
+        inflow: round(spec.incoming[step] * member.scale * member.inFactor * (driver === 'direct' ? 1 : factors[index])),
         rainfall: driver === 'direct' ? null : round(spec.rain[step] * factors[index] * (driver === 'manual' ? 0.85 : 1)),
-        order: round(spec.release[step] * member.scale * (key === 'flood' && index === 1 ? 1.38 : 1)),
+        order: round(spec.release[step] * member.scale * member.outFactor * (key === 'flood' && index === 1 ? 1.25 : 1)),
       }))
       const priorPoint = prior && prior[index].points.at(-1)
       let inflow = priorPoint ? priorPoint.inflow : inputRows[0].inflow
@@ -52,12 +52,12 @@
           level += (previous.inflow + point.inflow - previous.outflow - point.outflow) * 1800 * hours / (member.area * 1e6)
         }
         point.level = round(level)
-        point.capacity = round((20 + (level - member.level) * member.area) * 100)
+        point.capacity = round(member.baseCapacity + (level - member.level) * member.area * 100)
       })
       reservoirs.push({ key: member.id, name: member.name, mode, start: firstLevel.toFixed(2) + ' m', state: '已采用' })
       const suffix = numberId + '/' + key + '/' + member.id
       const source = (label) => ({ label, version: 'v1', ref: numberId + '/' + label + '/' + suffix, start, end, verified: true })
-      // 控运计划上限取起报时间匹配到的关联工况控制水位（含升限）；无档案匹配时回退合成值。
+      // 控运计划上限取起报时间匹配到的关联控运时期控制水位（含升限）；无档案匹配时回退合成值。
       const linked = window.EngineeringArchive && EngineeringArchive.resolveWaterPlan
         ? EngineeringArchive.resolveWaterPlan(member.id, start)
         : null
@@ -78,8 +78,8 @@
         regulation: { ...source('调度规程'), min: round(5 * member.scale), fall: 0.075, warning: planHigh },
         engineering: key === 'post' && index === 3 ? null : {
           ...source('工程特征'),
-          curve: [[member.level - 0.6, round(24 * member.scale)], [member.level + 0.4, round(37 * member.scale)], [member.level + 1.4, round(52 * member.scale)]],
-          storageCurve: [-0.6, 0.4, 1.4].map(offset => [member.level + offset, round((20 + offset * member.area) * 100)]),
+          curve: [[member.level - 1.5, round(24 * member.scale)], [member.level + 0.5, round(42 * member.scale)], [member.level + 3.0, round(68 * member.scale)]],
+          storageCurve: [-1.5, 0, 1.5, 3.0].map(offset => [member.level + offset, round(member.baseCapacity + offset * member.area * 100)]),
           storageTolerance: 0.25, balanceTolerance: 0.01,
         },
         downstream: key === 'post' && index === 2 ? null : {
@@ -166,11 +166,11 @@
   }
 
   const tasks = [
-    makeTask('DEMO-RSV-PRE', '洪水前期', '2026-11-06 08:00', ['pre', 'incoming']),
-    makeTask('DEMO-RSV-FLOOD', '洪水期', '2026-11-06 20:00', ['flood']),
-    makeTask('DEMO-RSV-POST', '洪水后期', '2026-11-07 20:00', ['post']),
-    makeTask('DEMO-RSV-WX', '洪水前期', '2026-11-19 08:00', ['pre', 'incoming'], 'weather'),
-    makeTask('DEMO-RSV-MAN', '洪水期', '2026-11-23 06:00', ['flood'], 'manual'),
+    makeTask('DEMO-RSV-PRE', '洪水前期', '2026-08-12 08:00', ['pre', 'incoming']),
+    makeTask('DEMO-RSV-FLOOD', '洪水期', '2026-08-12 20:00', ['flood']),
+    makeTask('DEMO-RSV-POST', '洪水后期', '2026-08-13 20:00', ['post']),
+    makeTask('DEMO-RSV-WX', '洪水前期', '2026-08-24 08:00', ['pre', 'incoming'], 'weather'),
+    makeTask('DEMO-RSV-MAN', '洪水期', '2026-09-18 06:00', ['flood'], 'manual'),
   ]
 
   function covers(source, start, end) {

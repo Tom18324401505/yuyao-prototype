@@ -496,7 +496,7 @@
           }
           return line
         })
-        downloadCsv('雨情列表_' + this.periodName + '.csv', header, lines)
+        downloadCsv('水文报表_' + this.periodName + '.csv', header, lines)
       },
       onPrint() {
         window.print()
@@ -778,7 +778,7 @@
 
   mountProPage({
     pageKey: 'monitoring/rainfall',
-    title: '雨情列表',
+    title: '水文报表',
     breadcrumb: true,
     pageComponent: RainfallListPage,
   })

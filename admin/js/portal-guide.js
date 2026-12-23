@@ -1,4 +1,4 @@
-﻿;(function () {
+﻿﻿﻿﻿;(function () {
   // 未登录回登录页；带 galleryPreview=1 时放行以便静态预览
   if (!AdminAuth.requireAuth()) return
 

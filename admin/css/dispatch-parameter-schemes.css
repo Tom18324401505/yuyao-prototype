@@ -28,3 +28,11 @@
   line-height: 22px;
   color: var(--color-text-1);
 }
+
+.js-plans-tabs-card > .arco-card-body {
+  padding-top: 8px;
+}
+
+.js-plans-tabs > .arco-tabs-nav {
+  margin-bottom: 12px;
+}

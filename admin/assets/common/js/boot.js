@@ -485,20 +485,36 @@ window.mountProPage = function mountProPage(config) {
     data() {
       const collapsed = ArcoProMenuCollapse.getInitial()
       const themeColorId = ArcoProTheme.getInitialColorId()
+      const systemKey = ArcoProRoutes.getSystemOfPageKey(config.pageKey)
+      const isBusinessSystem = systemKey === 'business'
+      const configMenuRoutes = isBusinessSystem
+        ? ArcoProRoutes.getSystemRoutes('business', 'config')
+        : []
+      const hasConfigDrawer = isBusinessSystem && configMenuRoutes.length > 0
+      let initialConfigMode = false
+      try {
+        initialConfigMode = hasConfigDrawer && sessionStorage.getItem('arco-pro-sider-config-mode') === '1'
+      } catch (e) {
+        /* ignore */
+      }
       return {
         pageKey: config.pageKey,
         collapsed,
         selectedKeys: [config.pageKey],
         openKeys: collapsed ? [] : ArcoProRoutes.getDefaultOpenKeys(config.pageKey),
+        configOpenKeys: ArcoProRoutes.getDefaultOpenKeys(config.pageKey),
+        configDrawerOpen: initialConfigMode,
+        configMenuRoutes,
+        hasConfigDrawer,
         dark: ArcoProTheme.getInitialDark(),
         themeColorId,
         layoutMode: ArcoProLayout.getInitialMode(),
         navbarScrolled: false,
         isNarrow: typeof window !== 'undefined' ? window.innerWidth <= 768 : false,
         mobileMenuOpen: false,
-        menuRoutes: ArcoProRoutes.getSystemRoutes(
-          ArcoProRoutes.getSystemOfPageKey(config.pageKey)
-        ),
+        menuRoutes: isBusinessSystem
+          ? ArcoProRoutes.getSystemRoutes('business', 'primary')
+          : ArcoProRoutes.getSystemRoutes(systemKey),
         themeColor: ArcoProTheme.getThemeColor(themeColorId),
         themePresets: ArcoProTheme.presetList,
         showNavbar: ArcoProSettings.navbar,
@@ -548,6 +564,22 @@ window.mountProPage = function mountProPage(config) {
           ? ArcoProSettings.menuCollapsedWidth
           : ArcoProSettings.menuWidth
       },
+      activeSiderRoutes() {
+        return this.hasConfigDrawer && this.configDrawerOpen
+          ? this.configMenuRoutes
+          : this.menuRoutes
+      },
+      activeSiderOpenKeys: {
+        get() {
+          return this.hasConfigDrawer && this.configDrawerOpen
+            ? this.configOpenKeys
+            : this.openKeys
+        },
+        set(val) {
+          if (this.hasConfigDrawer && this.configDrawerOpen) this.configOpenKeys = val
+          else this.openKeys = val
+        },
+      },
     },
     watch: {
       menuWidth: {
@@ -588,8 +620,35 @@ window.mountProPage = function mountProPage(config) {
         if (this.isNarrow) this.mobileMenuOpen = false
         const current = window.location.pathname.split('/').pop() || 'dashboard.html'
         if (href !== current) {
-          if (window.ArcoProPageProgress) ArcoProPageProgress.navigate(href)
-          else window.location.href = href
+          const target = href + (href.includes('?') ? '&' : '?') + '_v=20261209.6'
+          if (window.ArcoProPageProgress) ArcoProPageProgress.navigate(target)
+          else window.location.href = target
+        }
+      },
+      openConfigDrawer() {
+        if (!this.hasConfigDrawer) return
+        if (this.collapsed) {
+          this.collapsed = false
+          ArcoProMenuCollapse.persist(false)
+        }
+        const defaults = ArcoProRoutes.getDefaultOpenKeys(this.pageKey)
+        if (defaults.length) {
+          const merged = new Set([...(this.configOpenKeys || []), ...defaults])
+          this.configOpenKeys = Array.from(merged)
+        }
+        this.configDrawerOpen = true
+        try {
+          sessionStorage.setItem('arco-pro-sider-config-mode', '1')
+        } catch (e) {
+          /* ignore */
+        }
+      },
+      closeConfigDrawer() {
+        this.configDrawerOpen = false
+        try {
+          sessionStorage.setItem('arco-pro-sider-config-mode', '0')
+        } catch (e) {
+          /* ignore */
         }
       },
       handleCollapse(collapsed) {

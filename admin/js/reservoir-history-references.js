@@ -94,8 +94,8 @@
     }) : []
     if (!direct) put(rainRecord.id, rainRecord)
     const matchedCondition = window.EngineeringArchive && EngineeringArchive.matchConditionNameByTime
-      ? (EngineeringArchive.matchConditionNameByTime(first.start) || '未匹配到适用工况')
-      : '未匹配到适用工况'
+      ? (EngineeringArchive.matchConditionNameByTime(first.start) || '未匹配到适用控运时期')
+      : '未匹配到适用控运时期'
     return { schema: 1, provenance: 'prototype-fixture', basic: { name: task.name, event: task.event || '',
       model: 'experience', condition: matchedCondition }, stage, inputMode: direct ? 'DIRECT_INFLOW' : 'RAINFALL',
       rainfall: { source, range, region: '余姚市', adoption: direct ? null : copy, editedPoints: direct ? [] : clone(city),
