@@ -116,7 +116,7 @@
         })
       },
       typhoonOptions() {
-        return this.typhoons.map((item) => ({ label: item.name + '（' + item.code + '）', value: item.id }))
+        return this.typhoons.map((item) => ({ label: (window.FieldTyphoonStore && FieldTyphoonStore.eventDisplayLabel ? FieldTyphoonStore.eventDisplayLabel(item) : item.name), value: item.id }))
       },
       pagedRows() {
         const start = (this.page - 1) * this.pageSize
@@ -202,11 +202,11 @@
         const form = this.editor
         const typhoon = this.typhoons.find((item) => item.id === form.typhoonId)
         if (!typhoon) {
-          ArcoVue.Message.warning('请选择台风')
+          ArcoVue.Message.warning('请选择洪水场次')
           return false
         }
         if (!typhoon.startTime) {
-          ArcoVue.Message.warning('所选台风未维护开始时间')
+          ArcoVue.Message.warning('所选洪水场次未维护开始时间')
           return false
         }
         if (!String(form.title || '').trim()) {
@@ -222,7 +222,7 @@
           return false
         }
         if (form.endTime < typhoon.startTime) {
-          ArcoVue.Message.warning('截止时间不能早于台风开始时间')
+          ArcoVue.Message.warning('截止时间不能早于场次开始时间')
           return false
         }
         if (form.generateTime < form.endTime) {
@@ -351,7 +351,7 @@
               <a-form class="pro-search-form is-collapsed" :model="form" :layout="isNarrow ? 'vertical' : 'horizontal'" :label-col-props="isNarrow ? undefined : { flex: '6em' }" :wrapper-col-props="isNarrow ? undefined : { flex: 1 }" label-align="left">
                 <a-row :gutter="16">
                   <a-col :xs="24" :sm="12" :md="12">
-                    <a-form-item field="typhoonId" label="台风">
+                    <a-form-item field="typhoonId" label="洪水场次">
                       <a-select v-model="form.typhoonId" :options="typhoonOptions" placeholder="全部" allow-clear allow-search />
                     </a-form-item>
                   </a-col>
@@ -381,7 +381,7 @@
 
           <a-table
             :columns="[
-              { title: '台风', dataIndex: 'typhoon', width: 120, slotName: 'typhoon' },
+              { title: '洪水场次', dataIndex: 'typhoon', width: 140, slotName: 'typhoon' },
               { title: '简报名称', dataIndex: 'name', minWidth: 250, slotName: 'name' },
               { title: '开始时间', dataIndex: 'startTime', width: 150, slotName: 'startTime' },
               { title: '截止时间', dataIndex: 'endTime', width: 150 },
@@ -468,11 +468,11 @@
 
         <a-modal v-model:visible="modalVisible" :title="modalTitle" :width="isNarrow ? '96%' : 480" unmount-on-close :mask-closable="false">
           <a-form :model="editor" layout="vertical">
-            <a-form-item label="台风" required>
-              <a-select v-model="editor.typhoonId" :options="typhoonOptions" placeholder="请选择台风" allow-search @change="onTyphoonChange" />
+            <a-form-item label="洪水场次" required>
+              <a-select v-model="editor.typhoonId" :options="typhoonOptions" placeholder="请选择洪水场次" allow-search @change="onTyphoonChange" />
             </a-form-item>
             <a-form-item label="开始时间">
-              <a-input :model-value="editor.startTime" disabled placeholder="选择台风后自动带出" />
+              <a-input :model-value="editor.startTime" disabled placeholder="选择洪水场次后自动带出" />
             </a-form-item>
             <a-form-item label="抬头" required>
               <a-input v-model="editor.title" placeholder="如：蔷薇台风简报" allow-clear />

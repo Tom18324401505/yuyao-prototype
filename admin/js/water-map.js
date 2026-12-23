@@ -28,19 +28,48 @@
     township: { color: 'rgba(11,79,108,.5)', weight: 1.1, opacity: 0.8, dashArray: '5 4', fillColor: '#0B4F6C', fillOpacity: 0.035, lineCap: 'round', lineJoin: 'round' },
   }
 
+  const HYDRO_ICON_GREEN = '#009A29'
   const PIN_MARK = {
-    reservoir: {
-      shape: '<rect x="-12" y="-12" width="24" height="24" rx="5.2"/>',
-      glyph: '<path d="M4 18.4h16M6.3 17l1.9-8h7.6l1.9 8M3.4 8.4c2-1.4 4-1.4 6 0s4 1.4 6 0"/>',
-    },
-    sluice: {
-      shape: '<path d="M0 -12.6 10.9 -6.3v12.6L0 12.6-10.9 6.3v-12.6z"/>',
-      glyph: '<path d="M5.4 19V7.4L12 4l6.6 3.4V19M7.8 10.4h8.4M7.8 13.6h8.4M7.8 16.8h8.4M3.4 19h17.2"/>',
-    },
     pump: {
       shape: '<circle r="11.4"/>',
       glyph: '<circle cx="12" cy="12" r="6.2" fill="none"/><path d="M12 9.6V5.2M13.7 13l3.8 2.2M10.3 13l-3.8 2.2"/>',
     },
+  }
+
+  function reservoirSymbolInner(color) {
+    const c = color || HYDRO_ICON_GREEN
+    return (
+      '<circle r="9.6" fill="#fff" stroke="' + c + '" stroke-width="1.7"/>' +
+      '<path d="M-9.6 0A9.6 9.6 0 0 0 9.6 0Z" fill="' + c + '" stroke="none"/>' +
+      '<line x1="-12.8" y1="0" x2="12.8" y2="0" stroke="' + c + '" stroke-width="2.1" stroke-linecap="round"/>'
+    )
+  }
+
+  function sluiceSymbolInner(color) {
+    const c = color || HYDRO_ICON_GREEN
+    return (
+      '<circle r="10" fill="#fff" stroke="' + c + '" stroke-width="1.7"/>' +
+      '<path d="M-7.5-5.5 0.8 0-7.5 5.5Z" fill="' + c + '" stroke="none"/>' +
+      '<path d="M7.5-5.5-0.8 0 7.5 5.5Z" fill="' + c + '" stroke="none"/>'
+    )
+  }
+
+  function reservoirLayerInner(color) {
+    const c = color || HYDRO_ICON_GREEN
+    return (
+      '<circle cx="12" cy="12" r="7.6" fill="#fff" stroke="' + c + '" stroke-width="1.5"/>' +
+      '<path d="M4.4 12A7.6 7.6 0 0 0 19.6 12Z" fill="' + c + '" stroke="none"/>' +
+      '<line x1="2.2" y1="12" x2="21.8" y2="12" stroke="' + c + '" stroke-width="1.8" stroke-linecap="round"/>'
+    )
+  }
+
+  function sluiceLayerInner(color) {
+    const c = color || HYDRO_ICON_GREEN
+    return (
+      '<circle cx="12" cy="12" r="8" fill="#fff" stroke="' + c + '" stroke-width="1.5"/>' +
+      '<path d="M6.2 7.6 12.6 12 6.2 16.4Z" fill="' + c + '" stroke="none"/>' +
+      '<path d="M17.8 7.6 11.4 12 17.8 16.4Z" fill="' + c + '" stroke="none"/>'
+    )
   }
 
   const DIVISION_KEYS = ['township', 'riverZone', 'spatialZone', 'waterSystem']
@@ -76,8 +105,6 @@
     riverZone: '<path d="M4 7h7v6H4zM13 11h7v6h-7z"/><path d="M8 7V4M16 11V8"/>',
     spatialZone: '<path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z"/>',
     waterSystem: '<path d="M3 8c2 0 2-2 4-2s2 2 4 2 2-2 4-2 2 2 4 2"/><path d="M3 13c2 0 2-2 4-2s2 2 4 2 2-2 4-2 2 2 4 2"/><path d="M3 18c2 0 2-2 4-2s2 2 4 2 2-2 4-2 2 2 4 2"/>',
-    reservoir: '<path d="M4 18h16"/><path d="M7 18V8h10v10"/><path d="M4 9c2.2-1.4 4.4-1.4 6.6 0S15.4 10.4 17.6 9"/>',
-    sluice: '<path d="M5 19V8l7-4 7 4v11"/><path d="M8 11h8M8 14.5h8M8 18h8"/>',
     pump: '<circle cx="12" cy="12" r="3.2"/><path d="M12 5v3.2M12 15.8V19M5 12h3.2M15.8 12H19"/>',
     levee: '<path d="M3 16 8 8h8l5 8"/><path d="M3 19h18"/>',
   }
@@ -157,6 +184,16 @@
   }
 
   function markSvg(pin, active) {
+    if (pin === 'reservoir') {
+      return '<svg class="wm-mark wm-mark--hydro' + (active ? ' is-active' : '') + '" viewBox="-16 -16 32 32" aria-hidden="true">'
+        + reservoirSymbolInner()
+        + '</svg>'
+    }
+    if (pin === 'sluice') {
+      return '<svg class="wm-mark wm-mark--hydro' + (active ? ' is-active' : '') + '" viewBox="-16 -16 32 32" aria-hidden="true">'
+        + sluiceSymbolInner()
+        + '</svg>'
+    }
     const spec = PIN_MARK[pin]
     if (!spec) return ''
     return '<svg class="wm-mark' + (active ? ' is-active' : '') + '" viewBox="-16 -16 32 32" aria-hidden="true">'
@@ -775,6 +812,12 @@
         return store && store.ICONS[type] ? store.iconSvg(type) : ''
       },
       layerIcon(type) {
+        if (type === 'reservoir') {
+          return '<svg class="wm-hydro-symbol" viewBox="0 0 24 24" aria-hidden="true">' + reservoirLayerInner() + '</svg>'
+        }
+        if (type === 'sluice') {
+          return '<svg class="wm-hydro-symbol" viewBox="0 0 24 24" aria-hidden="true">' + sluiceLayerInner() + '</svg>'
+        }
         const body = LAYER_ICONS[type]
         if (body) return '<svg viewBox="0 0 24 24" aria-hidden="true">' + body + '</svg>'
         return this.emergencyIcon(type)

@@ -1,5 +1,5 @@
 ;(function () {
-  const cfg = window.FieldWorkPage || { pageKey: 'field/typhoon', title: '台风管理' }
+  const cfg = window.FieldWorkPage || { pageKey: 'field/typhoon', title: '台风/洪水场次' }
   const Store = window.FieldTyphoonStore
   const Forecast = window.FieldForecastStore
 
@@ -8,8 +8,21 @@
     mixins: [window.FieldWorkData.narrowMixin],
     data() {
       return {
-        tab: 'all',
+        searchForm: {
+          keyword: '',
+          type: 'all',
+          status: 'all',
+        },
+        appliedQuery: {
+          keyword: '',
+          type: 'all',
+          status: 'all',
+        },
         list: Store.read(),
+        eventTypeOptions: Store.EVENT_TYPES || [
+          { label: '暴雨', value: 'rainstorm' },
+          { label: '台风', value: 'typhoon' },
+        ],
         intervalOptions: Forecast.INTERVAL_OPTIONS,
         modalVisible: false,
         modalMode: 'create',
@@ -18,32 +31,50 @@
       }
     },
     computed: {
-      tabs() {
-        return [
-          { key: 'all', title: '全部' },
-          { key: 'active', title: '进行中' },
-          { key: 'ended', title: '已结束' },
-        ]
-      },
       filtered() {
-        if (this.tab === 'active') return this.list.filter((item) => !item.endTime)
-        if (this.tab === 'ended') return this.list.filter((item) => !!item.endTime)
-        return this.list
+        const kw = String(this.appliedQuery.keyword || '').trim().toLowerCase()
+        const tp = this.appliedQuery.type || 'all'
+        const st = this.appliedQuery.status || 'all'
+        return (this.list || []).filter((item) => {
+          if (kw) {
+            const nm = String(item.name || '').toLowerCase()
+            const cd = String(item.code || '').toLowerCase()
+            if (!nm.includes(kw) && !cd.includes(kw)) return false
+          }
+          if (tp !== 'all' && (item.type || 'rainstorm') !== tp) return false
+          if (st === 'active' && !!item.endTime) return false
+          if (st === 'ended' && !item.endTime) return false
+          return true
+        })
       },
       modalTitle() {
-        return this.modalMode === 'create' ? '新增台风事件' : '修改台风事件'
+        return this.modalMode === 'create' ? '新增台风/洪水场次' : '修改台风/洪水场次'
       },
     },
     methods: {
       emptyEditor() {
-        return { name: '', code: '', startTime: '', endTime: '', autoForecast: false, intervalHours: 6 }
+        return { name: '', code: '', type: 'rainstorm', startTime: '', endTime: '', autoForecast: false, intervalHours: 6 }
+      },
+      typeLabel(type) {
+        return Store.eventTypeLabel ? Store.eventTypeLabel(type) : (type === 'typhoon' ? '台风' : '暴雨')
+      },
+      applySearch() {
+        this.appliedQuery = {
+          keyword: this.searchForm.keyword,
+          type: this.searchForm.type,
+          status: this.searchForm.status,
+        }
+      },
+      resetSearch() {
+        this.searchForm = { keyword: '', type: 'all', status: 'all' }
+        this.appliedQuery = { keyword: '', type: 'all', status: 'all' }
       },
       taskCount(item) {
         return Forecast.countForTyphoon(item.id)
       },
       refresh() {
         this.list = Store.read()
-        this.tab = 'all'
+        this.resetSearch()
         ArcoVue.Message.success('已刷新')
       },
       openCreate() {
@@ -58,6 +89,7 @@
         this.editor = {
           name: item.name,
           code: item.code,
+          type: item.type === 'typhoon' ? 'typhoon' : 'rainstorm',
           startTime: item.startTime,
           endTime: item.endTime,
           autoForecast: !!item.autoForecast,
@@ -68,11 +100,11 @@
       saveTyphoon() {
         const form = this.editor
         if (!String(form.name || '').trim()) {
-          ArcoVue.Message.warning('请填写台风名称')
+          ArcoVue.Message.warning('请填写场次名称')
           return
         }
         if (!String(form.code || '').trim()) {
-          ArcoVue.Message.warning('请填写台风编号')
+          ArcoVue.Message.warning('请填写场次编号')
           return
         }
         if (!form.startTime) {
@@ -86,6 +118,7 @@
         const values = {
           name: String(form.name).trim(),
           code: String(form.code).trim(),
+          type: form.type === 'typhoon' ? 'typhoon' : 'rainstorm',
           startTime: form.startTime,
           endTime: form.endTime || '',
           autoForecast: !!form.autoForecast,
@@ -95,16 +128,15 @@
         if (this.modalMode === 'create') {
           saved = { id: 'ty-' + Date.now(), completion: '--', ...values }
           this.list.unshift(saved)
-          this.tab = 'all'
+          this.resetSearch()
         } else {
           saved = this.list.find((item) => item.id === this.editingId) || null
           if (saved) Object.assign(saved, values)
         }
         Store.write(this.list)
-        // 开启自动触发时，在台风起止时间内按间隔补齐尚未生成的预报任务
         const generated = saved && values.autoForecast ? Forecast.generateForTyphoon(saved) : 0
         ArcoVue.Message.success(
-          (this.modalMode === 'create' ? '台风事件已新增' : '台风事件已保存') +
+          (this.modalMode === 'create' ? '场次已新增' : '场次已保存') +
           (generated ? '，已自动生成 ' + generated + ' 个预报任务，待审批' : '')
         )
         this.modalVisible = false
@@ -115,13 +147,13 @@
           titleAlign: 'start',
           modalClass: 'pro-confirm-modal',
           width: 380,
-          title: '删除台风事件',
+          title: '删除台风/洪水场次',
           content: '确定删除「' + item.name + '（' + item.code + '）」？删除后不可恢复。',
           okButtonProps: { status: 'danger' },
           onOk: () => {
             this.list = this.list.filter((row) => row.id !== item.id)
             Store.write(this.list)
-            ArcoVue.Message.success('台风事件已删除')
+            ArcoVue.Message.success('场次已删除')
           },
         })
       },
@@ -129,29 +161,75 @@
         window.location.href = './field-rainfall-briefing.html?typhoon=' + encodeURIComponent(item.id)
       },
       openForecast(item) {
-        window.location.href = './field-forecast-result.html?typhoon=' + encodeURIComponent(item.id)
+        window.location.href = './forecast2-tasks.html?eventId=' + encodeURIComponent(item.id)
       },
     },
     template: `
-      <div class="fw-page fw-typhoon">
-        <a-card class="general-card pro-page-card">
+      <div class="fw-page fw-typhoon list-search-table-page">
+        <!-- 顶部独立查询筛选卡片（遵循全局 Arco Pro pro-search-panel 规范） -->
+        <a-card class="general-card">
+          <a-row class="pro-search-panel" :gutter="16">
+            <a-col :flex="1">
+              <a-form :model="searchForm" layout="horizontal" class="pro-search-form" auto-label-width>
+                <a-row :gutter="[16, 12]">
+                  <a-col :xs="24" :sm="12" :lg="8">
+                    <a-form-item label="场次名称" style="margin-bottom:0;">
+                      <a-input
+                        v-model="searchForm.keyword"
+                        placeholder="请输入场次名称或编号"
+                        allow-clear
+                        @press-enter="applySearch"
+                        @clear="applySearch"
+                      />
+                    </a-form-item>
+                  </a-col>
+                  <a-col :xs="24" :sm="12" :lg="8">
+                    <a-form-item label="场次类型" style="margin-bottom:0;">
+                      <a-select v-model="searchForm.type" @change="applySearch">
+                        <a-option value="all">全部类型</a-option>
+                        <a-option value="rainstorm">暴雨</a-option>
+                        <a-option value="typhoon">台风</a-option>
+                      </a-select>
+                    </a-form-item>
+                  </a-col>
+                  <a-col :xs="24" :sm="12" :lg="8">
+                    <a-form-item label="场次状态" style="margin-bottom:0;">
+                      <a-select v-model="searchForm.status" @change="applySearch">
+                        <a-option value="all">全部状态</a-option>
+                        <a-option value="active">进行中</a-option>
+                        <a-option value="ended">已结束</a-option>
+                      </a-select>
+                    </a-form-item>
+                  </a-col>
+                </a-row>
+              </a-form>
+            </a-col>
+            <a-col flex="188px" class="pro-search-actions" style="display:flex;">
+              <a-button type="primary" @click="applySearch"><template #icon><icon-search /></template>查询</a-button>
+              <a-button @click="resetSearch"><template #icon><icon-refresh /></template>重置</a-button>
+            </a-col>
+          </a-row>
+        </a-card>
+
+        <!-- 下方主内容卡片：标题与操作按钮 + 场次卡片网格 -->
+        <a-card class="general-card">
           <div class="pro-toolbar">
             <div class="pro-toolbar-main">
-              <h2 class="pro-menu-title">台风管理</h2>
-              <a-tabs v-model:active-key="tab" type="text" size="small" class="fw-typhoon-tabs">
-                <a-tab-pane v-for="item in tabs" :key="item.key" :title="item.title" />
-              </a-tabs>
+              <h2 class="pro-menu-title">台风/洪水场次</h2>
             </div>
             <div class="pro-toolbar-right">
               <a-button @click="refresh"><template #icon><icon-refresh /></template>刷新</a-button>
-              <a-button type="primary" @click="openCreate"><template #icon><icon-plus /></template>新增台风</a-button>
+              <a-button type="primary" @click="openCreate"><template #icon><icon-plus /></template>新增场次</a-button>
             </div>
           </div>
 
           <div v-if="filtered.length" class="fw-typhoon-grid">
             <article v-for="item in filtered" :key="item.id" class="fw-typhoon-card">
               <div class="fw-typhoon-head">
-                <h4 class="fw-typhoon-name">{{ item.name }}</h4>
+                <a-space size="mini" style="min-width:0;">
+                  <h4 class="fw-typhoon-name">{{ item.name }}</h4>
+                  <a-tag size="small" :color="item.type === 'typhoon' ? 'purple' : 'arcoblue'">{{ typeLabel(item.type) }}</a-tag>
+                </a-space>
                 <span class="fw-status-dot" :class="item.endTime ? 'is-ended' : 'is-active'">
                   <i></i>{{ item.endTime ? '已结束' : '进行中' }}
                 </span>
@@ -174,8 +252,8 @@
                   <a class="fw-brief-link" title="查看关联水雨情简报" @click="openBriefing(item)">一份简报</a>
                 </div>
                 <div class="fw-typhoon-progress-row">
-                  <span>台风预报任务 <b>{{ taskCount(item).total }}</b> 个</span>
-                  <a class="fw-brief-link" title="查看预报成果并审批" @click="openForecast(item)">预报成果</a>
+                  <span>预报任务 <b>{{ taskCount(item).total }}</b> 个</span>
+                  <a class="fw-brief-link" title="查看该场次关联预报调度方案" @click="openForecast(item)">更多</a>
                 </div>
               </div>
               <div class="fw-typhoon-foot">
@@ -188,8 +266,8 @@
               </div>
             </article>
           </div>
-          <a-empty v-else :description="tab === 'active' ? '暂无进行中的台风事件' : '暂无已结束的台风事件'">
-            <a-button type="primary" @click="openCreate">新增台风</a-button>
+          <a-empty v-else description="暂无符合条件的台风/洪水场次">
+            <a-button type="primary" @click="openCreate">新增场次</a-button>
           </a-empty>
         </a-card>
 
@@ -202,13 +280,21 @@
         >
           <a-form :model="editor" layout="vertical">
             <a-row :gutter="16">
-              <a-col :xs="24" :sm="12">
-                <a-form-item label="台风名称" required>
-                  <a-input v-model="editor.name" placeholder="如：10号梅花" allow-clear />
+              <a-col :span="24">
+                <a-form-item label="场次类型" required>
+                  <a-radio-group v-model="editor.type" type="button">
+                    <a-radio value="rainstorm">暴雨</a-radio>
+                    <a-radio value="typhoon">台风</a-radio>
+                  </a-radio-group>
                 </a-form-item>
               </a-col>
               <a-col :xs="24" :sm="12">
-                <a-form-item label="台风编号" required>
+                <a-form-item label="场次名称" required>
+                  <a-input v-model="editor.name" :placeholder="editor.type === 'typhoon' ? '如：10号梅花' : '如：2026年梅汛期强暴雨'" allow-clear />
+                </a-form-item>
+              </a-col>
+              <a-col :xs="24" :sm="12">
+                <a-form-item label="场次编号" required>
                   <a-input v-model="editor.code" placeholder="如：202610" allow-clear />
                 </a-form-item>
               </a-col>
@@ -223,14 +309,14 @@
                   />
                 </a-form-item>
               </a-col>
-              <a-col :span="24">
+              <a-col :xs="24" :sm="12">
                 <a-form-item label="结束时间（可选）">
                   <a-date-picker
                     v-model="editor.endTime"
                     show-time
                     value-format="YYYY-MM-DD HH:mm"
                     style="width: 100%"
-                    placeholder="请选择日期"
+                    placeholder="请选择结束时间"
                   />
                 </a-form-item>
               </a-col>

@@ -109,7 +109,7 @@
     },
     methods: {
       loadTasks() {
-        this.tasks = Store.read()
+        this.tasks = Store.dispatchTasks()
       },
       pusherOf(row) {
         return row.pusher || (row.driver === 'auto' ? '系统' : '—')
@@ -165,11 +165,11 @@
       unlink(row) {
         ArcoVue.Modal.confirm({
           title: '解除关联',
-          content: '解除后该平原预报不再显示于预报数据，可从平原预报任务重新推送关联。',
+          content: '解除后该任务不再显示于预报数据，预报调度任务本身仍保留。',
           okText: '解除关联',
           cancelText: '取消',
           onOk: () => {
-            Store.unlink(row.key)
+            Store.hideDispatch(row.key)
             this.loadTasks()
             this.ensureFirstExpanded()
             ArcoVue.Message.success('已解除关联')
@@ -196,8 +196,8 @@
       goResult(row) {
         window.location.href = './field-forecast-result.html?task=' + encodeURIComponent(row.key)
       },
-      goPlainTasks() {
-        window.location.href = './plain-forecast-tasks.html'
+      goDispatchTasks() {
+        window.location.href = './forecast2-tasks.html'
       },
     },
     template: `
@@ -236,7 +236,7 @@
           <div class="pro-toolbar">
             <h2 class="pro-menu-title">预报数据</h2>
             <div class="pro-toolbar-right">
-              <a-button @click="goPlainTasks">平原预报任务</a-button>
+              <a-button @click="goDispatchTasks">预报调度任务</a-button>
               <a-button :disabled="!filtered.length" @click="exportSummary"><template #icon><icon-download /></template>导出汇总</a-button>
               <a-tooltip content="刷新">
                 <a-button class="pro-toolbar-icon-btn" @click="refresh"><template #icon><icon-refresh /></template></a-button>

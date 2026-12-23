@@ -54,11 +54,37 @@
   // 控运计划：控运时期名称固定（EngineeringArchive.OPERATION_CONDITIONS），水位/适用期可按库维护。
   const OPERATION_CONDITIONS = store.OPERATION_CONDITIONS || []
 
-  // 泵站机械电气台账，不含安全等级评定。
-  const pumpDevices = [
-    { key: 'EQ-BZ-01', code: 'EQ-BZ-01', name: '1号轴流泵机组', type: '机械设备', model: 'ZLQ-900', rating: '单机流量 3.75 m³/s；设计扬程 5.20 m', operationDate: '2019-05-01' },
-    { key: 'EQ-BZ-02', code: 'EQ-BZ-02', name: '1号配套电机', type: '电气设备', model: 'Y900-12', rating: '额定功率 900 kW；额定电压 10 kV', operationDate: '2019-05-01' },
-  ]
+  // 泵站机械电气台账：按档案机组台数/设计流量/扬程/功率动态生成（全部完好示意）。
+  function buildPumpDevices(record) {
+    const count = Math.max(1, Number(record && record.unitCount) || 2)
+    const perFlow = record && Number(record.designFlow) ? (Number(record.designFlow) / count).toFixed(1) : '20.0'
+    const head = record && Number(record.designHead) ? Number(record.designHead).toFixed(2) : '4.20'
+    const perPower = record && Number(record.installedPower) ? Math.round(Number(record.installedPower) / count) : 1800
+    const pumpType = (record && record.pumpType) || '竖井贯流泵'
+    const opDate = (record && record.operationDate) || '2021-05-01'
+    const rows = []
+    for (let i = 1; i <= count; i += 1) {
+      rows.push({
+        key: `EQ-BZ-${i}-P`,
+        code: `EQ-${record.code || 'BZ'}-P${String(i).padStart(2, '0')}`,
+        name: `${i}号${pumpType}机组`,
+        type: '水泵机组',
+        model: pumpType === '竖井贯流泵' ? 'GLP-1800' : 'ZLQ-1200',
+        rating: `单机流量 ${perFlow} m³/s；设计扬程 ${head} m`,
+        operationDate: opDate,
+      })
+      rows.push({
+        key: `EQ-BZ-${i}-M`,
+        code: `EQ-${record.code || 'BZ'}-M${String(i).padStart(2, '0')}`,
+        name: `${i}号配套异步电机`,
+        type: '电气设备',
+        model: `YKS-${perPower}`,
+        rating: `额定功率 ${perPower} kW；额定电压 10 kV`,
+        operationDate: opDate,
+      })
+    }
+    return rows
+  }
 
   // 视频目录与水雨情测站管理页保持同一套示意摄像头，正式档案由视频平台提供。
   const VIDEO_CAMERAS = [
@@ -69,27 +95,6 @@
     { id: 'CAM-YY-05', name: '姚江大闸（闸上）', position: '闸上', online: true },
     { id: 'CAM-YY-06', name: '姚江大闸（闸下）', position: '闸下', online: true },
   ]
-
-  // 闸门 / 泵组物联网点位目录为原型示意，正式环境由物联平台点位档案提供；须手动关联后才展示读数。
-  const IOT_POINT_CATALOG = {
-    sluice: [
-      { id: 'IOT-SL-OP-01', name: '1#闸孔开度', metric: '开度', unit: 'm', kind: 'number', digits: 2 },
-      { id: 'IOT-SL-OP-02', name: '2#闸孔开度', metric: '开度', unit: 'm', kind: 'number', digits: 2 },
-      { id: 'IOT-SL-UP-01', name: '闸上水位', metric: '水位', unit: 'm', kind: 'number', digits: 2 },
-      { id: 'IOT-SL-DN-01', name: '闸下水位', metric: '水位', unit: 'm', kind: 'number', digits: 2 },
-      { id: 'IOT-SL-FL-01', name: '过闸流量', metric: '流量', unit: 'm³/s', kind: 'number', digits: 1 },
-      { id: 'IOT-SL-ST-01', name: '1#闸门状态', metric: '状态', unit: '', kind: 'gate-state' },
-    ],
-    pump: [
-      { id: 'IOT-PU-ST-01', name: '1号泵组运行状态', metric: '状态', unit: '', kind: 'pump-state' },
-      { id: 'IOT-PU-ST-02', name: '2号泵组运行状态', metric: '状态', unit: '', kind: 'pump-state' },
-      { id: 'IOT-PU-FL-01', name: '1号泵组瞬时流量', metric: '流量', unit: 'm³/s', kind: 'number', digits: 2 },
-      { id: 'IOT-PU-FL-02', name: '2号泵组瞬时流量', metric: '流量', unit: 'm³/s', kind: 'number', digits: 2 },
-      { id: 'IOT-PU-CU-01', name: '1号泵组电流', metric: '电流', unit: 'A', kind: 'number', digits: 0 },
-      { id: 'IOT-PU-PW-01', name: '1号泵组有功功率', metric: '功率', unit: 'kW', kind: 'number', digits: 0 },
-      { id: 'IOT-PU-HD-01', name: '站前水位', metric: '水位', unit: 'm', kind: 'number', digits: 2 },
-    ],
-  }
 
   const STATION_TYPE_LABEL = {
     reservoir: '水库站',
@@ -171,31 +176,86 @@
     if (record.type !== 'levee' || record.sourceFile) return []
     const start = record.startStake || ''
     const end = record.endStake || ''
-    const linked = record.id === '11' ? ['sec-yj-04', 'sec-yj-05'] : []
+    if (record.id === '11') {
+      return [
+        {
+          key: 'seg-1',
+          segment: '上游—余姚城区左岸',
+          startStake: 'K0+000',
+          endStake: 'K20+000',
+          indicator: '设计 / 实测(1985基准)',
+          designCrest: 4.13,
+          actualCrest: 4.11,
+          floodLevel: 3.20,
+          surveyDate: '2026-08-01',
+          sectionKeys: ['sec-yj-01', 'sec-yj-03', 'sec-yj-04'],
+        },
+        {
+          key: 'seg-2',
+          segment: '蜀山—丈亭—河姆渡—大闸左岸',
+          startStake: 'K20+000',
+          endStake: 'K38+200',
+          indicator: '设计 / 实测(1985基准)',
+          designCrest: 3.90,
+          actualCrest: 3.69,
+          floodLevel: 2.60,
+          surveyDate: '2026-08-01',
+          sectionKeys: ['sec-yj-05', 'sec-yj-07', 'sec-yj-08', 'sec-yj-10'],
+        },
+      ]
+    }
+    if (record.id === '29') {
+      return [
+        {
+          key: 'seg-1',
+          segment: '菁江渡—余姚城区右岸',
+          startStake: 'K0+000',
+          endStake: 'K20+000',
+          indicator: '设计 / 实测(1985基准)',
+          designCrest: 4.13,
+          actualCrest: 3.96,
+          floodLevel: 2.60,
+          surveyDate: '2026-08-01',
+          sectionKeys: ['sec-yj-02', 'sec-yj-04'],
+        },
+        {
+          key: 'seg-2',
+          segment: '蜀山—丈亭低洼右岸',
+          startStake: 'K20+000',
+          endStake: 'K38+200',
+          indicator: '设计 / 实测(1985基准)',
+          designCrest: 3.90,
+          actualCrest: 3.73,
+          floodLevel: 2.50,
+          surveyDate: '2026-08-01',
+          sectionKeys: ['sec-yj-05', 'sec-yj-07'],
+        },
+      ]
+    }
     return [
       {
         key: 'seg-1',
         segment: '第一堤段',
         startStake: start,
         endStake: '中段',
-        indicator: '设计 / 实测',
-        designCrest: 7.2,
-        actualCrest: 7.12,
-        floodLevel: record.designFloodLevel || 6.45,
-        surveyDate: '2026-03-15',
-        sectionKeys: linked.slice(0, 1),
+        indicator: '设计 / 实测(1985基准)',
+        designCrest: 3.90,
+        actualCrest: 3.73,
+        floodLevel: record.designFloodLevel || 3.00,
+        surveyDate: '2026-08-01',
+        sectionKeys: ['sec-yj-07', 'sec-yj-09'],
       },
       {
         key: 'seg-2',
         segment: '第二堤段',
         startStake: '中段',
         endStake: end,
-        indicator: '设计 / 实测',
-        designCrest: 7.1,
-        actualCrest: null,
-        floodLevel: record.designFloodLevel ? Number((Number(record.designFloodLevel) - 0.07).toFixed(2)) : 6.38,
-        surveyDate: '2026-03-15',
-        sectionKeys: linked.slice(1),
+        indicator: '设计 / 实测(1985基准)',
+        designCrest: 3.85,
+        actualCrest: 3.78,
+        floodLevel: record.designFloodLevel || 3.00,
+        surveyDate: '2026-08-01',
+        sectionKeys: ['sec-yj-09'],
       },
     ]
   }
@@ -206,82 +266,87 @@
     return defaultSegments(record)
   }
 
-  function defaultDocuments(record) {
-    if (record.sourceFile) return []
-    return [
-      { key: 'design', category: '勘设资料', name: record.name + '初步设计文件', date: '2018-03-20', source: '工程资料室', attachmentName: '' },
-      { key: 'operation', category: '控运计划', name: record.name + '2026年度控制运用计划', date: '2026-04-15', source: '调度管理机构', attachmentName: '' },
-      { key: 'scope', category: '管理保护范围', name: '管理范围与保护范围公告', date: '2024-09-01', source: '行政区划公告', attachmentName: '' },
-    ]
-  }
-
-  function loadDocuments(record) {
-    const saved = readArchiveExtra(record.id)
-    if (saved && Array.isArray(saved.documents)) return saved.documents
-    return defaultDocuments(record)
-  }
-
-  function triggerBlobDownload(url, fileName) {
-    const link = document.createElement('a')
-    link.href = url
-    link.download = fileName || 'attachment'
-    link.rel = 'noopener'
-    document.body.appendChild(link)
-    link.click()
-    document.body.removeChild(link)
-  }
-
   function loadMonitorLinks(record) {
     const saved = readArchiveExtra(record.id)
     const stations = loadStationCatalog()
+    const roleBindings = store.monitorBindingsOf ? store.monitorBindingsOf(record) : []
     if (saved && saved.monitor) {
+      const rawCodes = saved.monitor.stationCodes || roleBindings.map((b) => b.code)
+      const isStale = roleBindings.length && rawCodes.some((c) => ['70205050', '70304820', '70304910'].includes(String(c)))
+      const codes = isStale ? roleBindings.map((b) => b.code) : rawCodes
+      const bindings = !isStale && Array.isArray(saved.monitor.stationBindings) && saved.monitor.stationBindings.length
+        ? saved.monitor.stationBindings
+        : codes.map((c) => roleBindings.find((b) => b.code === c) || { code: c, role: 'reference', isPrimary: false, note: '' })
       return {
-        stationCodes: saved.monitor.stationCodes || [],
+        stationCodes: codes,
+        stationBindings: bindings,
         videoIds: saved.monitor.videoIds || [],
-        iotPointIds: saved.monitor.iotPointIds || [],
       }
     }
+    const seedCodes = roleBindings.length ? roleBindings.map((b) => b.code) : defaultStationCodes(record, stations)
+    const bindings = roleBindings.length
+      ? roleBindings
+      : seedCodes.map((c) => ({ code: c, role: 'reference', note: '' }))
     return {
-      stationCodes: defaultStationCodes(record, stations),
+      stationCodes: seedCodes,
+      stationBindings: bindings,
       videoIds: defaultVideoIds(record),
-      iotPointIds: [],
     }
   }
 
-  function iotCatalogOf(type) {
-    return IOT_POINT_CATALOG[type] || []
-  }
-
-  // 物联最新值按点位标识生成稳定示意读数；正式环境替换为物联平台最新报文。
-  function resolveIotReading(point, engineeringId) {
+  // 水闸孔、泵组的物联读数按设备标识生成稳定示意值；正式环境替换为物联平台最新报文。
+  function buildSluiceIot(record) {
+    const gates = (record.gates && record.gates.length)
+      ? record.gates
+      : Array.from({ length: Number(record.gateCount) || 0 }, (_, index) => ({
+        gateId: 'GATE-' + (index + 1),
+        name: '第 ' + (index + 1) + ' 孔',
+        maxOpening: 8,
+      }))
     const stamp = formatStamp(new Date())
-    if (!point) {
-      return { valueText: '—', time: stamp, online: false }
-    }
-    const hash = hashText(String(engineeringId || '') + '|' + point.id)
-    const online = hash % 13 !== 0
-    if (!online) return { valueText: '—', time: stamp, online: false }
-    if (point.kind === 'gate-state') {
-      return { valueText: hash % 3 === 0 ? '全关' : hash % 3 === 1 ? '局部开启' : '全开', time: stamp, online: true }
-    }
-    if (point.kind === 'pump-state') {
+    return gates.map((gate, index) => {
+      const hash = hashText(record.id + '|' + (gate.gateId || index))
+      const online = hash % 11 !== 0
+      const max = Number(gate.maxOpening) > 0 ? Number(gate.maxOpening) : 8
+      const opening = Math.round((hash % 1000) / 1000 * max * 100) / 100
+      const up = Math.round((1.6 + (hash % 80) / 100) * 100) / 100
+      const down = Math.round((up - 0.18 - (hash % 25) / 100) * 100) / 100
+      const flow = Math.round(opening * 18.6 * 10) / 10
+      return {
+        key: gate.gateId || ('gate-' + index),
+        name: gate.name || gate.code || ('第 ' + (index + 1) + ' 孔'),
+        opening: online ? opening.toFixed(2) : '—',
+        upLevel: online ? up.toFixed(2) : '—',
+        downLevel: online ? down.toFixed(2) : '—',
+        flow: online ? flow.toFixed(1) : '—',
+        time: stamp,
+        comm: online ? '在线' : '中断',
+      }
+    })
+  }
+
+  function buildPumpIot(record) {
+    const count = Math.max(0, Number(record.unitCount) || 0)
+    const stamp = formatStamp(new Date())
+    const design = Number(record.designFlow) || 0
+    const perFlow = count ? design / count : 0
+    const perPower = count ? (Number(record.installedPower) || 0) / count : 0
+    return Array.from({ length: count }, (_, index) => {
+      const hash = hashText(record.id + '|pump|' + index)
       const roll = hash % 10
-      return { valueText: roll === 0 ? '故障' : roll < 4 ? '停机' : '运行', time: stamp, online: true }
-    }
-    const digits = Number.isFinite(Number(point.digits)) ? Number(point.digits) : 2
-    let raw = 0
-    if (point.metric === '开度') raw = (hash % 800) / 100
-    else if (point.metric === '水位') raw = 1.4 + (hash % 220) / 100
-    else if (point.metric === '流量') raw = (hash % 360) / 10
-    else if (point.metric === '电流') raw = 80 + (hash % 140)
-    else if (point.metric === '功率') raw = 400 + (hash % 500)
-    else raw = (hash % 1000) / 100
-    const value = digits === 0 ? String(Math.round(raw)) : raw.toFixed(digits)
-    return {
-      valueText: point.unit ? value + ' ' + point.unit : value,
-      time: stamp,
-      online: true,
-    }
+      const state = roll === 0 ? '故障' : roll < 4 ? '停机' : '运行'
+      const running = state === '运行'
+      return {
+        key: 'unit-' + (index + 1),
+        name: (index + 1) + '号泵组',
+        state,
+        flow: state === '故障' ? '—' : running ? (perFlow * (0.72 + (hash % 25) / 100)).toFixed(2) : '0.00',
+        current: state === '故障' ? '—' : running ? String(80 + (hash % 140)) : '0',
+        power: state === '故障' ? '—' : running ? String(Math.round(perPower * (0.7 + (hash % 20) / 100))) : '0',
+        time: stamp,
+        comm: state === '故障' ? '中断' : '在线',
+      }
+    })
   }
 
   function latestPoint(code, type) {
@@ -321,21 +386,29 @@
         spatialEditorSaving: false,
         structureConfigs: store.structureConfigs,
         runStatusMap: store.runStatusMap,
-        waterLevelData: info.sourceFile || currentType !== 'reservoir' ? [] : store.waterLevelPlansOf(info.id),
+        waterLevelData: (() => (info.sourceFile || currentType !== 'reservoir' ? [] : store.waterLevelPlansOf(info.id)))(),
+        selectedPlanYear: (() => {
+          const list = info.sourceFile || currentType !== 'reservoir' ? [] : store.waterLevelPlansOf(info.id)
+          const yrs = list.map((it) => Number(it.year) || (store.DEFAULT_PLAN_YEAR || 2026))
+          return yrs.length ? Math.max(...yrs) : (store.DEFAULT_PLAN_YEAR || 2026)
+        })(),
         waterLevelModalVisible: false,
-        waterLevelMode: 'create',
+        waterLevelMode: 'edit',
         waterLevelEditingKey: '',
         waterLevelForm: {},
+        yearPlanModalVisible: false,
+        yearPlanMode: 'create',
+        yearPlanForm: { year: (store.DEFAULT_PLAN_YEAR || 2026) + 1, copyFromYear: store.DEFAULT_PLAN_YEAR || 2026, rows: [] },
         operationConditions: OPERATION_CONDITIONS,
         waterLevelColumns: [
-          { title: '控运时期', dataIndex: 'condition', width: 230 },
-          { title: '控制水位（m）', dataIndex: 'level', width: 145 },
+          { title: '控运时期', dataIndex: 'condition', width: 220 },
+          { title: '控制水位（m）', dataIndex: 'level', width: 135 },
           { title: '升限', dataIndex: 'upLimit', width: 85 },
           { title: '降限', dataIndex: 'downLimit', width: 85 },
-          { title: '适用起', dataIndex: 'start', width: 115 },
-          { title: '适用止', dataIndex: 'end', width: 125 },
-          { title: '来源', dataIndex: 'source', minWidth: 130 },
-          { title: '操作', dataIndex: 'operations', width: 140, slotName: 'operations' },
+          { title: '适用起', dataIndex: 'start', width: 110 },
+          { title: '适用止', dataIndex: 'end', width: 120 },
+          { title: '来源', dataIndex: 'source', minWidth: 125 },
+          { title: '操作', dataIndex: 'operations', width: 130, slotName: 'operations' },
         ],
         gateColumns: [
           { title: '稳定闸孔 ID', dataIndex: 'gateId', width: 155 },
@@ -369,16 +442,18 @@
           { title: '资料名称', dataIndex: 'name', minWidth: 210 },
           { title: '批准日期', dataIndex: 'date', width: 120 },
           { title: '来源', dataIndex: 'source', width: 150 },
-          { title: '附件', dataIndex: 'attachmentName', minWidth: 220, slotName: 'documentAttachment' },
-          { title: '操作', dataIndex: 'operations', width: 140, slotName: 'documentOperations' },
+          { title: '附件', dataIndex: 'attachmentName', minWidth: 180, slotName: 'documentAttachment' },
+          { title: '操作', dataIndex: 'operations', width: 80, slotName: 'documentOperations' },
         ],
         documentModalVisible: false,
         documentMode: 'create',
         documentEditingKey: '',
         documentForm: {},
-        documentPendingFile: null,
-        documentSessionFiles: {},
-        documentData: loadDocuments(info),
+        documentData: info.sourceFile ? [] : [
+          { key: 'design', category: '勘设资料', name: info.name + '初步设计文件', date: '2018-03-20', source: '工程资料室', attachmentName: '' },
+          { key: 'operation', category: '控运计划', name: info.name + '2026年度控制运用计划', date: '2026-04-15', source: '调度管理机构', attachmentName: '' },
+          { key: 'scope', category: '管理保护范围', name: '管理范围与保护范围公告', date: '2024-09-01', source: '行政区划公告', attachmentName: '' },
+        ],
         curveTypeMap: CURVE_TYPE_MAP,
         curves: window.MonitoringPrepStore
           ? window.MonitoringPrepStore.loadCurves(info.id, CURVE_SEED.filter((item) => item.engineeringId === String(info.id)))
@@ -401,7 +476,7 @@
           { title: '额定参数', dataIndex: 'rating', minWidth: 210 },
           { title: '投运日期', dataIndex: 'operationDate', width: 120 },
         ],
-        equipmentData: currentType === 'pump' && !info.sourceFile ? pumpDevices : [],
+        equipmentData: currentType === 'pump' && !info.sourceFile ? buildPumpDevices(info) : [],
         segmentColumns: [
           { title: '堤段', dataIndex: 'segment', width: 130 },
           { title: '起止桩号', dataIndex: 'stakes', minWidth: 180 },
@@ -420,30 +495,41 @@
         segmentForm: {},
         stationCatalog: loadStationCatalog(),
         videoCatalog: VIDEO_CAMERAS,
-        iotCatalog: iotCatalogOf(currentType),
         monitorLinks: loadMonitorLinks(info),
         monitorModalVisible: false,
-        monitorForm: { stationCodes: [], videoIds: [], iotPointIds: [] },
+        monitorRoleOptions: store.MONITOR_ROLES || [],
+        monitorForm: { stationCodes: [], stationBindings: [], videoIds: [] },
         stationColumns: [
-          { title: '站点名称', dataIndex: 'name', minWidth: 160 },
-          { title: '编码', dataIndex: 'code', width: 120 },
-          { title: '类别', dataIndex: 'category', width: 120 },
-          { title: '水位（m）', dataIndex: 'level', width: 110 },
-          { title: '雨量（mm）', dataIndex: 'rain', width: 110 },
-          { title: '流量（m³/s）', dataIndex: 'flow', width: 120 },
+          { title: '站点名称', dataIndex: 'name', minWidth: 150 },
+          { title: '编码', dataIndex: 'code', width: 115 },
+          { title: '主站', dataIndex: 'isPrimaryLabel', width: 76 },
+          { title: '监测代表位置', dataIndex: 'roleLabel', width: 150 },
+          { title: '角色说明', dataIndex: 'roleNote', minWidth: 160 },
+          { title: '类别', dataIndex: 'category', width: 110 },
+          { title: '操作', slotName: 'ops', width: 88, align: 'center' },
         ],
         videoColumns: [
           { title: '监控点', dataIndex: 'name', minWidth: 200 },
           { title: '位置', dataIndex: 'position', width: 100 },
           { title: '状态', dataIndex: 'onlineText', width: 90 },
         ],
-        iotColumns: [
-          { title: '点位名称', dataIndex: 'name', minWidth: 180 },
-          { title: '监测项', dataIndex: 'metric', width: 110 },
-          { title: '最新值', dataIndex: 'valueText', width: 150 },
-          { title: '更新时间', dataIndex: 'time', width: 170 },
+        sluiceIotColumns: [
+          { title: '闸孔', dataIndex: 'name', minWidth: 140 },
+          { title: '开度（m）', dataIndex: 'opening', width: 110 },
+          { title: '闸上水位（m）', dataIndex: 'upLevel', width: 130 },
+          { title: '闸下水位（m）', dataIndex: 'downLevel', width: 130 },
+          { title: '过闸流量（m³/s）', dataIndex: 'flow', width: 150 },
+          { title: '采集时间', dataIndex: 'time', width: 160 },
           { title: '通信', dataIndex: 'comm', width: 90 },
-          { title: '操作', dataIndex: 'operations', width: 90, slotName: 'iotOps' },
+        ],
+        pumpIotColumns: [
+          { title: '泵组', dataIndex: 'name', minWidth: 120 },
+          { title: '运行状态', dataIndex: 'state', width: 110 },
+          { title: '瞬时流量（m³/s）', dataIndex: 'flow', width: 150 },
+          { title: '电流（A）', dataIndex: 'current', width: 110 },
+          { title: '有功功率（kW）', dataIndex: 'power', width: 140 },
+          { title: '采集时间', dataIndex: 'time', width: 160 },
+          { title: '通信', dataIndex: 'comm', width: 90 },
         ],
       }
     },
@@ -675,27 +761,22 @@
           value: camera.id,
         }))
       },
-      iotOptions() {
-        return this.iotCatalog.map((point) => ({
-          label: point.name + '（' + point.metric + (point.unit ? ' · ' + point.unit : '') + '）',
-          value: point.id,
-        }))
-      },
-      showIotMonitor() {
-        return this.currentType === 'sluice' || this.currentType === 'pump'
-      },
-      iotSectionTitle() {
-        return this.currentType === 'pump' ? '泵组物联网监测' : '闸门物联网监测'
-      },
       linkedStationRows() {
-        const codes = this.monitorLinks.stationCodes || []
-        return codes.map((code) => {
+        const bindings = Array.isArray(this.monitorLinks.stationBindings) && this.monitorLinks.stationBindings.length
+          ? this.monitorLinks.stationBindings
+          : (this.monitorLinks.stationCodes || []).map((code) => ({ code, role: 'reference', note: '' }))
+        return bindings.map((bind, idx) => {
+          const code = bind.code
           const station = this.stationCatalog.find((item) => item.code === code)
           const points = this.stationPoints(station)
+          const roleLabel = store.monitorRoleLabel ? store.monitorRoleLabel(bind.role) : (bind.role || '参考/备用测站')
           return {
-            key: code,
+            key: `${code}-${idx}`,
             code,
             name: station ? station.name : code,
+            isPrimaryLabel: bind.isPrimary ? '主站' : '—',
+            roleLabel,
+            roleNote: bind.note || '—',
             category: this.stationCategory(station),
             level: points.indexOf('level') === -1 ? '—' : formatPoint(latestPoint(code, 'level'), 2),
             rain: points.indexOf('rain') === -1 ? '—' : formatPoint(latestPoint(code, 'rain'), 1),
@@ -715,25 +796,37 @@
           }
         })
       },
-      linkedIotRows() {
-        if (!this.showIotMonitor) return []
-        const ids = this.monitorLinks.iotPointIds || []
-        return ids.map((id) => {
-          const point = this.iotCatalog.find((item) => item.id === id)
-          const reading = resolveIotReading(point, this.info.id)
-          return {
-            key: id,
-            id,
-            name: point ? point.name : id,
-            metric: point ? point.metric : '—',
-            valueText: reading.valueText,
-            time: reading.time,
-            comm: reading.online ? '在线' : '中断',
-          }
-        })
+      sluiceIotRows() {
+        return this.currentType === 'sluice' ? buildSluiceIot(this.info) : []
+      },
+      pumpIotRows() {
+        return this.currentType === 'pump' ? buildPumpIot(this.info) : []
+      },
+      planYears() {
+        const defaultYr = store.DEFAULT_PLAN_YEAR || 2026
+        const set = new Set((this.waterLevelData || []).map((item) => Number(item.year) || defaultYr))
+        return Array.from(set).sort((a, b) => b - a)
+      },
+      latestPlanYear() {
+        return this.planYears.length ? this.planYears[0] : (store.DEFAULT_PLAN_YEAR || 2026)
+      },
+      selectedYearPlans() {
+        const defaultYr = store.DEFAULT_PLAN_YEAR || 2026
+        const yr = Number(this.selectedPlanYear) || this.latestPlanYear
+        const orderMap = {}
+        ;(this.operationConditions || []).forEach((c, idx) => { orderMap[c.name] = idx })
+        return (this.waterLevelData || [])
+          .filter((item) => Number(item.year || defaultYr) === yr)
+          .slice()
+          .sort((a, b) => (orderMap[a.condition] ?? 99) - (orderMap[b.condition] ?? 99))
       },
       usedConditionNames() {
-        return new Set((this.waterLevelData || []).map((item) => item.condition))
+        const yr = Number(this.waterLevelForm && this.waterLevelForm.year) || (store.DEFAULT_PLAN_YEAR || 2026)
+        return new Set(
+          (this.waterLevelData || [])
+            .filter((item) => Number(item.year || (store.DEFAULT_PLAN_YEAR || 2026)) === yr && item.key !== this.waterLevelEditingKey)
+            .map((item) => item.condition)
+        )
       },
       availableConditionOptions() {
         return (this.operationConditions || [])
@@ -741,7 +834,7 @@
           .map((item) => ({ label: item.name, value: item.name, key: item.key, start: item.start, end: item.end, source: item.source }))
       },
       canAddWaterLevel() {
-        return this.currentType === 'reservoir' && this.availableConditionOptions.some((item) => !this.usedConditionNames.has(item.value))
+        return this.currentType === 'reservoir'
       },
     },
     watch: {
@@ -765,9 +858,6 @@
     },
     beforeUnmount() {
       this.destroyCurveChart()
-      Object.values(this.documentSessionFiles || {}).forEach((url) => {
-        if (url) URL.revokeObjectURL(url)
-      })
     },
     methods: {
       goBack() {
@@ -1153,46 +1243,113 @@
       persistWaterLevels() {
         if (this.currentType === 'reservoir' && this.info && this.info.id) {
           store.saveWaterLevelPlans(this.info.id, this.waterLevelData)
+          this.waterLevelData = store.waterLevelPlansOf(this.info.id)
+          if (this.planYears.length && !this.planYears.includes(Number(this.selectedPlanYear))) {
+            this.selectedPlanYear = this.planYears[0]
+          }
         }
       },
-      applyConditionTemplate(name) {
-        const recipe = (this.operationConditions || []).find((item) => item.name === name)
-        if (!recipe) return
-        this.waterLevelForm.conditionKey = recipe.key
-        this.waterLevelForm.condition = recipe.name
-        if (this.waterLevelMode === 'create') {
-          this.waterLevelForm.start = recipe.start
-          this.waterLevelForm.end = recipe.end
-          this.waterLevelForm.source = recipe.source
-        }
+      buildYearPlanRows(sourceYear) {
+        const defaultYr = store.DEFAULT_PLAN_YEAR || 2026
+        const refYr = Number(sourceYear) || this.latestPlanYear
+        const refList = (this.waterLevelData || []).filter((item) => Number(item.year || defaultYr) === refYr)
+        return (this.operationConditions || []).map((c) => {
+          const hit = refList.find((it) => it.condition === c.name || it.conditionKey === c.key)
+          return {
+            conditionKey: c.key,
+            condition: c.name,
+            level: hit && hit.level != null ? Number(hit.level) : null,
+            upLimit: hit ? (hit.upLimit || '+0.10') : '+0.10',
+            downLimit: hit ? (hit.downLimit || '-0.10') : '-0.10',
+            start: hit ? (hit.start || c.start) : c.start,
+            end: hit ? (hit.end || c.end) : c.end,
+            source: hit ? (hit.source || c.source) : c.source,
+          }
+        })
+      },
+      onCopyYearPlanChange(srcYear) {
+        this.yearPlanForm.rows = this.buildYearPlanRows(srcYear)
       },
       openWaterLevelCreate() {
-        if (!this.canAddWaterLevel) {
-          ArcoVue.Message.warning('固定控运时期均已录入')
+        const nextYr = this.latestPlanYear + 1
+        this.yearPlanMode = 'create'
+        this.yearPlanForm = {
+          year: nextYr,
+          copyFromYear: this.latestPlanYear,
+          rows: this.buildYearPlanRows(this.latestPlanYear),
+        }
+        this.yearPlanModalVisible = true
+      },
+      openYearPlanEdit() {
+        const yr = Number(this.selectedPlanYear) || this.latestPlanYear
+        this.yearPlanMode = 'edit'
+        this.yearPlanForm = {
+          year: yr,
+          copyFromYear: yr,
+          rows: this.buildYearPlanRows(yr),
+        }
+        this.yearPlanModalVisible = true
+      },
+      saveYearPlan() {
+        const yr = Number(this.yearPlanForm.year)
+        if (!Number.isInteger(yr) || yr < 2000 || yr > 2099) {
+          ArcoVue.Message.warning('请填写有效的归属年份（如 2027）')
           return
         }
-        const first = this.availableConditionOptions.find((item) => !this.usedConditionNames.has(item.value))
-        this.waterLevelMode = 'create'
-        this.waterLevelEditingKey = ''
-        this.waterLevelForm = {
-          conditionKey: first ? first.key : '',
-          condition: first ? first.value : '',
-          level: null,
-          upLimit: '+0.10',
-          downLimit: '-0.10',
-          start: first ? first.start : '',
-          end: first ? first.end : '',
-          source: first ? first.source : '',
+        if (this.yearPlanMode === 'create' && this.planYears.includes(yr)) {
+          ArcoVue.Message.warning(`${yr} 年度控运计划已存在，请更换年份或切换至该年度直接编辑`)
+          return
         }
-        this.waterLevelModalVisible = true
+        const rows = this.yearPlanForm.rows || []
+        const missing = rows.find((r) => r.level === null || r.level === '' || !Number.isFinite(Number(r.level)))
+        if (missing) {
+          ArcoVue.Message.warning(`请填写「${missing.condition}」的控制水位`)
+          return
+        }
+        const defaultYr = store.DEFAULT_PLAN_YEAR || 2026
+        const kept = (this.waterLevelData || []).filter((item) => Number(item.year || defaultYr) !== yr)
+        const created = rows.map((r, idx) => ({
+          key: `water-${yr}-${r.conditionKey || idx}`,
+          year: yr,
+          conditionKey: r.conditionKey,
+          condition: r.condition,
+          level: Number(r.level),
+          upLimit: String(r.upLimit || '+0.10').trim(),
+          downLimit: String(r.downLimit || '-0.10').trim(),
+          start: String(r.start || '').trim(),
+          end: String(r.end || '').trim(),
+          source: String(r.source || '调度规程').trim(),
+          order: idx,
+        }))
+        this.waterLevelData = kept.concat(created)
+        this.persistWaterLevels()
+        this.selectedPlanYear = yr
+        this.yearPlanModalVisible = false
+        ArcoVue.Message.success(this.yearPlanMode === 'create' ? `已新增 ${yr} 年度控运计划（${created.length} 个控运时期）` : `已保存 ${yr} 年度控运计划`)
+      },
+      deleteSelectedYearPlans() {
+        if (this.planYears.length <= 1) {
+          ArcoVue.Message.warning('至少须保留 1 个年度的控运计划')
+          return
+        }
+        const defaultYr = store.DEFAULT_PLAN_YEAR || 2026
+        const yr = Number(this.selectedPlanYear)
+        this.waterLevelData = (this.waterLevelData || []).filter((item) => Number(item.year || defaultYr) !== yr)
+        this.persistWaterLevels()
+        ArcoVue.Message.success(`已删除 ${yr} 年度控运计划`)
       },
       openWaterLevelEdit(record) {
         this.waterLevelMode = 'edit'
         this.waterLevelEditingKey = record.key
-        this.waterLevelForm = { ...record }
+        this.waterLevelForm = { ...record, year: Number(record.year) || (store.DEFAULT_PLAN_YEAR || 2026) }
         this.waterLevelModalVisible = true
       },
       saveWaterLevel() {
+        const yr = Number(this.waterLevelForm.year)
+        if (!Number.isInteger(yr) || yr < 2000 || yr > 2099) {
+          ArcoVue.Message.warning('请填写有效的归属年份（如 2026）')
+          return
+        }
         if (!this.waterLevelForm.condition || this.waterLevelForm.level === null || this.waterLevelForm.level === '') {
           ArcoVue.Message.warning('请选择控运时期并填写控制水位')
           return
@@ -1202,26 +1359,30 @@
           ArcoVue.Message.warning('控运时期名称须为固定枚举项，不可自定义')
           return
         }
-        const duplicate = this.waterLevelData.some((item) => item.condition === this.waterLevelForm.condition && item.key !== this.waterLevelEditingKey)
+        const defaultYr = store.DEFAULT_PLAN_YEAR || 2026
+        const duplicate = this.waterLevelData.some(
+          (item) => Number(item.year || defaultYr) === yr && item.condition === this.waterLevelForm.condition && item.key !== this.waterLevelEditingKey
+        )
         if (duplicate) {
-          ArcoVue.Message.warning('该控运时期已存在，不可重复')
+          ArcoVue.Message.warning(`${yr} 年该控运时期已存在，不可重复`)
           return
         }
         const recipe = (this.operationConditions || []).find((item) => item.name === this.waterLevelForm.condition)
         const next = {
           ...this.waterLevelForm,
+          year: yr,
           conditionKey: recipe ? recipe.key : this.waterLevelForm.conditionKey,
           condition: recipe ? recipe.name : this.waterLevelForm.condition,
         }
         if (this.waterLevelMode === 'create') {
-          this.waterLevelData.push({ ...next, key: 'water-' + (recipe ? recipe.key : Date.now()) })
+          this.waterLevelData.push({ ...next, key: `water-${yr}-${recipe ? recipe.key : Date.now()}` })
         } else {
           const index = this.waterLevelData.findIndex((item) => item.key === this.waterLevelEditingKey)
           if (index !== -1) this.waterLevelData.splice(index, 1, { ...next, key: this.waterLevelEditingKey })
         }
         this.persistWaterLevels()
         this.waterLevelModalVisible = false
-        ArcoVue.Message.success(this.waterLevelMode === 'create' ? '控运计划已新增' : '控运计划已保存')
+        ArcoVue.Message.success(this.waterLevelMode === 'create' ? `${yr} 年控运计划已新增` : `${yr} 年控运计划已保存`)
       },
       deleteWaterLevel(record) {
         const index = this.waterLevelData.findIndex((item) => item.key === record.key)
@@ -1247,54 +1408,18 @@
         this.responsibilityModalVisible = false
         ArcoVue.Message.success('责任角色已保存')
       },
-      persistDocuments() {
-        const rows = this.documentData.map((item) => ({
-          key: item.key,
-          category: item.category || '',
-          name: item.name || '',
-          date: item.date || '',
-          source: item.source || '',
-          attachmentName: item.attachmentName || '',
-        }))
-        writeArchiveExtra(this.info.id, { documents: rows })
-      },
-      rememberDocumentFile(key, file) {
-        const previous = this.documentSessionFiles[key]
-        if (previous) URL.revokeObjectURL(previous)
-        this.documentSessionFiles = { ...this.documentSessionFiles, [key]: URL.createObjectURL(file) }
-      },
-      clearDocumentSessionFile(key) {
-        const previous = this.documentSessionFiles[key]
-        if (!previous) return
-        URL.revokeObjectURL(previous)
-        const next = { ...this.documentSessionFiles }
-        delete next[key]
-        this.documentSessionFiles = next
-      },
-      closeDocumentModal() {
-        this.documentModalVisible = false
-        this.documentPendingFile = null
-      },
       openDocumentCreate() {
         const now = new Date()
         const today = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0') + '-' + String(now.getDate()).padStart(2, '0')
         this.documentMode = 'create'
         this.documentEditingKey = ''
-        this.documentPendingFile = null
         this.documentForm = { category: '', name: '', date: today, source: '', attachmentName: '' }
         this.documentModalVisible = true
       },
       openDocumentEdit(record) {
         this.documentMode = 'edit'
         this.documentEditingKey = record.key
-        this.documentPendingFile = null
-        this.documentForm = {
-          category: record.category || '',
-          name: record.name || '',
-          date: record.date || '',
-          source: record.source || '',
-          attachmentName: record.attachmentName || '',
-        }
+        this.documentForm = { ...record }
         this.documentModalVisible = true
       },
       saveDocument() {
@@ -1302,67 +1427,18 @@
           ArcoVue.Message.warning('请填写资料类别和资料名称')
           return
         }
-        const key = this.documentMode === 'create' ? ('document-' + Date.now()) : this.documentEditingKey
-        const payload = {
-          key,
-          category: String(this.documentForm.category).trim(),
-          name: String(this.documentForm.name).trim(),
-          date: this.documentForm.date || '',
-          source: String(this.documentForm.source || '').trim(),
-          attachmentName: this.documentForm.attachmentName || '',
-        }
-        if (this.documentPendingFile) {
-          payload.attachmentName = this.documentPendingFile.name
-          this.rememberDocumentFile(key, this.documentPendingFile)
-        }
         if (this.documentMode === 'create') {
-          this.documentData.push(payload)
+          this.documentData.push({ ...this.documentForm, key: 'document-' + Date.now() })
         } else {
-          const index = this.documentData.findIndex((item) => item.key === key)
-          if (index !== -1) this.documentData.splice(index, 1, payload)
+          const index = this.documentData.findIndex((item) => item.key === this.documentEditingKey)
+          if (index !== -1) this.documentData.splice(index, 1, { ...this.documentForm })
         }
-        this.persistDocuments()
-        this.closeDocumentModal()
+        this.documentModalVisible = false
         ArcoVue.Message.success(this.documentMode === 'create' ? '资料文档已新增' : '资料文档已保存')
       },
       onDocumentFileSelected(event) {
         const file = event.target.files && event.target.files[0]
-        event.target.value = ''
-        this.documentPendingFile = file || null
-        if (file) this.documentForm.attachmentName = file.name
-      },
-      clearDocumentAttachment() {
-        this.documentPendingFile = null
-        this.documentForm.attachmentName = ''
-        if (this.documentMode === 'edit' && this.documentEditingKey) {
-          this.clearDocumentSessionFile(this.documentEditingKey)
-        }
-      },
-      downloadDocument(record) {
-        if (!record.attachmentName) {
-          ArcoVue.Message.warning('该资料没有附件')
-          return
-        }
-        const sessionUrl = this.documentSessionFiles[record.key]
-        if (sessionUrl) {
-          triggerBlobDownload(sessionUrl, record.attachmentName)
-          return
-        }
-        const placeholder = new Blob(
-          ['原型附件占位：' + record.attachmentName + '\n当前会话没有原始文件内容，请重新上传后再下载真实附件。\n'],
-          { type: 'text/plain;charset=utf-8' }
-        )
-        const tempUrl = URL.createObjectURL(placeholder)
-        triggerBlobDownload(tempUrl, record.attachmentName)
-        URL.revokeObjectURL(tempUrl)
-      },
-      deleteDocument(record) {
-        const index = this.documentData.findIndex((item) => item.key === record.key)
-        if (index === -1) return
-        this.documentData.splice(index, 1)
-        this.clearDocumentSessionFile(record.key)
-        this.persistDocuments()
-        ArcoVue.Message.success('资料文档已删除')
+        this.documentForm.attachmentName = file ? file.name : ''
       },
       displayStructureField(record, field) {
         return store.display(record, field)
@@ -1469,34 +1545,51 @@
         ArcoVue.Message.success('堤段沿程资料已删除')
       },
       openMonitorEditor() {
+        const codes = (this.monitorLinks.stationCodes || []).slice()
+        const existing = Array.isArray(this.monitorLinks.stationBindings) ? this.monitorLinks.stationBindings : []
         this.monitorForm = {
-          stationCodes: (this.monitorLinks.stationCodes || []).slice(),
+          stationCodes: codes,
+          stationBindings: codes.map((c) => {
+            const hit = existing.find((b) => b.code === c)
+            return hit ? { ...hit, isPrimary: !!hit.isPrimary } : { code: c, role: 'reference', isPrimary: false, note: '' }
+          }),
           videoIds: (this.monitorLinks.videoIds || []).slice(),
-          iotPointIds: (this.monitorLinks.iotPointIds || []).slice(),
         }
         this.monitorModalVisible = true
       },
-      persistMonitorLinks(next) {
-        this.monitorLinks = {
-          stationCodes: (next.stationCodes || []).slice(),
-          videoIds: (next.videoIds || []).slice(),
-          iotPointIds: (next.iotPointIds || []).slice(),
-        }
-        writeArchiveExtra(this.info.id, { monitor: this.monitorLinks })
+      onMonitorStationsChange(codes) {
+        const prev = this.monitorForm.stationBindings || []
+        const next = (codes || []).map((c) => {
+          const hit = prev.find((b) => b.code === c)
+          return hit ? hit : { code: c, role: 'reference', isPrimary: false, note: '' }
+        })
+        if (next.length && !next.some((b) => b.isPrimary)) next[0].isPrimary = true
+        this.monitorForm.stationBindings = next
+      },
+      setPrimaryMonitorStation(code) {
+        ;(this.monitorForm.stationBindings || []).forEach((b) => {
+          b.isPrimary = b.code === code
+        })
+      },
+      monitorStationName(code) {
+        const st = this.stationCatalog.find((item) => item.code === code)
+        return st ? `${st.name}（${code}）` : code
+      },
+      openStationDetail(code) {
+        if (!code) return
+        window.open(`./monitoring-bindings.html?code=${encodeURIComponent(code)}`, '_blank')
       },
       saveMonitorLinks() {
-        this.persistMonitorLinks(this.monitorForm)
+        const codes = (this.monitorForm.stationCodes || []).slice()
+        const bindings = (this.monitorForm.stationBindings || []).filter((b) => codes.includes(b.code))
+        this.monitorLinks = {
+          stationCodes: codes,
+          stationBindings: bindings,
+          videoIds: (this.monitorForm.videoIds || []).slice(),
+        }
+        writeArchiveExtra(this.info.id, { monitor: this.monitorLinks })
         this.monitorModalVisible = false
-        ArcoVue.Message.success('监测关联已保存')
-      },
-      removeIotPoint(record) {
-        const nextIds = (this.monitorLinks.iotPointIds || []).filter((id) => id !== record.id)
-        this.persistMonitorLinks({
-          stationCodes: this.monitorLinks.stationCodes || [],
-          videoIds: this.monitorLinks.videoIds || [],
-          iotPointIds: nextIds,
-        })
-        ArcoVue.Message.success('已移除点位关联')
+        ArcoVue.Message.success('监测关联与业务角色已保存')
       },
     },
     template: `
@@ -1668,17 +1761,32 @@
 
             <a-tab-pane key="special" :title="specialTitle">
               <template v-if="currentType === 'reservoir'">
-                <a-table :columns="waterLevelColumns" :data="waterLevelData" :pagination="false" :scroll="{ x: 1140 }" row-key="key">
+                <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:12px;">
+                  <a-space size="small" wrap>
+                    <span style="font-size:13px;font-weight:500;color:var(--color-text-2);">控运年份：</span>
+                    <a-radio-group v-model="selectedPlanYear" type="button" size="small">
+                      <a-radio v-for="yr in planYears" :key="yr" :value="yr">{{ yr }} 年</a-radio>
+                    </a-radio-group>
+                    <a-tag v-if="Number(selectedPlanYear) === Number(latestPlanYear)" size="small" color="green">最近年份 · 预报优先采用</a-tag>
+                  </a-space>
+                  <a-space size="small">
+                    <a-button size="small" @click="openYearPlanEdit"><template #icon><icon-edit /></template>编辑本年全部</a-button>
+                    <a-popconfirm v-if="planYears.length > 1" :content="'确认删除 ' + selectedPlanYear + ' 年度全部控运计划？'" @ok="deleteSelectedYearPlans">
+                      <a-button size="small" status="danger">删除本年计划</a-button>
+                    </a-popconfirm>
+                  </a-space>
+                </div>
+                <a-table :columns="waterLevelColumns" :data="selectedYearPlans" :pagination="false" :scroll="{ x: 1120 }" row-key="key">
                   <template #operations="{ record }">
                     <a-space :size="12">
                       <a-link @click="openWaterLevelEdit(record)">编辑</a-link>
-                      <a-popconfirm content="确认删除该控运计划？" @ok="deleteWaterLevel(record)">
+                      <a-popconfirm content="确认删除该控运时期记录？" @ok="deleteWaterLevel(record)">
                         <a-link status="danger">删除</a-link>
                       </a-popconfirm>
                     </a-space>
                   </template>
                 </a-table>
-                <div class="eng-hint"><icon-info-circle />控运时期名称为固定枚举，不可修改；预报按起报时间匹配适用控运时期，控运-规程校核取关联控运时期水位。</div>
+                <div class="eng-hint"><icon-info-circle />控运计划按年份归档维护，新增时一次性配置该年度全部 5 个固定控运时期；预报调度与控运校核优先取最近年份的控运要求。</div>
               </template>
               <template v-else-if="currentType === 'sluice'">
                 <a-alert :type="gateDetailComplete ? 'success' : 'warning'" class="engineering-detail-alert">
@@ -1705,58 +1813,39 @@
                   </template>
                 </a-table>
                 <a-empty v-else description="暂无堤段沿程资料" />
-                <div class="eng-hint"><icon-info-circle />实测缺项留空，不补 0。断面关联取控制断面目录。</div>
+                <div class="eng-hint"><icon-info-circle />实测缺项留空，不补 0。断面关联取断面目录。</div>
               </template>
             </a-tab-pane>
 
             <a-tab-pane key="documents" title="资料档案">
               <a-typography-title :heading="6" class="profile-section-title">工程资料文档</a-typography-title>
-              <a-table v-if="documentData.length" :columns="documentColumns" :data="documentData" :pagination="false" :scroll="{ x: 1180 }" row-key="key">
-                <template #documentAttachment="{ record }">
-                  <div v-if="record.attachmentName" class="eng-doc-attach">
-                    <span class="eng-doc-attach-name">{{ record.attachmentName }}</span>
-                    <a-link @click="downloadDocument(record)">下载</a-link>
-                  </div>
-                  <span v-else>—</span>
-                </template>
-                <template #documentOperations="{ record }">
-                  <a-space :size="12">
-                    <a-link @click="openDocumentEdit(record)">编辑</a-link>
-                    <a-popconfirm content="确认删除该资料文档？" @ok="deleteDocument(record)">
-                      <a-link status="danger">删除</a-link>
-                    </a-popconfirm>
-                  </a-space>
-                </template>
+              <a-table :columns="documentColumns" :data="documentData" :pagination="false" :scroll="{ x: 1100 }" row-key="key">
+                <template #documentAttachment="{ record }">{{ record.attachmentName || '—' }}</template>
+                <template #documentOperations="{ record }"><a-link @click="openDocumentEdit(record)">编辑</a-link></template>
               </a-table>
-              <a-empty v-else description="暂无资料文档" />
-              <div class="eng-hint"><icon-info-circle />仅维护当前工程相关的资料文档；上传附件后可下载，列表支持删除。</div>
+              <div class="eng-hint"><icon-info-circle />仅维护当前工程相关的资料文档，不维护责任角色；资料不自动成为可执行规则或门户权限。</div>
             </a-tab-pane>
 
             <a-tab-pane key="monitor" title="实时监测">
               <a-typography-title :heading="6" class="profile-section-title">水雨情站点</a-typography-title>
-              <a-table v-if="linkedStationRows.length" :columns="stationColumns" :data="linkedStationRows" :pagination="false" :scroll="{ x: 860 }" row-key="key" />
+              <a-table v-if="linkedStationRows.length" :columns="stationColumns" :data="linkedStationRows" :pagination="false" :scroll="{ x: 760 }" row-key="key">
+                <template #ops="{ record }">
+                  <a-button type="text" size="small" @click="openStationDetail(record.code)">详情</a-button>
+                </template>
+              </a-table>
               <a-empty v-else description="未关联水雨情站点" />
               <a-typography-title :heading="6" class="profile-section-title eng-monitor-title">视频监控</a-typography-title>
               <a-table v-if="linkedVideoRows.length" :columns="videoColumns" :data="linkedVideoRows" :pagination="false" row-key="key" />
               <a-empty v-else description="未关联视频监控" />
-              <template v-if="showIotMonitor">
-                <a-typography-title :heading="6" class="profile-section-title eng-monitor-title">{{ iotSectionTitle }}</a-typography-title>
-                <a-table
-                  v-if="linkedIotRows.length"
-                  :columns="iotColumns"
-                  :data="linkedIotRows"
-                  :pagination="false"
-                  :scroll="{ x: 860 }"
-                  row-key="key"
-                >
-                  <template #iotOps="{ record }">
-                    <a-popconfirm content="确认移除该物联网点位关联？" @ok="removeIotPoint(record)">
-                      <a-link status="danger">移除</a-link>
-                    </a-popconfirm>
-                  </template>
-                </a-table>
-                <a-empty v-else description="未关联物联网监测点位" />
-                <div class="eng-hint"><icon-info-circle />点位需在「维护关联」中手动选择；关联后展示最新值与更新时间，可随时移除。</div>
+              <template v-if="currentType === 'sluice'">
+                <a-typography-title :heading="6" class="profile-section-title eng-monitor-title">闸门物联网监测</a-typography-title>
+                <a-table v-if="sluiceIotRows.length" :columns="sluiceIotColumns" :data="sluiceIotRows" :pagination="false" :scroll="{ x: 980 }" row-key="key" />
+                <a-empty v-else description="当前水闸没有闸孔明细" />
+              </template>
+              <template v-else-if="currentType === 'pump'">
+                <a-typography-title :heading="6" class="profile-section-title eng-monitor-title">泵组物联网监测</a-typography-title>
+                <a-table v-if="pumpIotRows.length" :columns="pumpIotColumns" :data="pumpIotRows" :pagination="false" :scroll="{ x: 980 }" row-key="key" />
+                <a-empty v-else description="当前泵站没有泵组台数" />
               </template>
             </a-tab-pane>
           </a-tabs>
@@ -1789,7 +1878,7 @@
           :title="documentMode === 'create' ? '新增资料文档' : '编辑资料文档'"
           :width="680"
           unmount-on-close
-          @cancel="closeDocumentModal"
+          @cancel="documentModalVisible = false"
         >
           <a-form :model="documentForm" layout="vertical">
             <a-row :gutter="16">
@@ -1800,24 +1889,95 @@
               <a-col :span="24">
                 <a-form-item label="附件">
                   <input ref="documentFileInput" type="file" style="display:none" @change="onDocumentFileSelected" />
-                  <a-space wrap>
-                    <a-button @click="$refs.documentFileInput.click()">{{ documentForm.attachmentName ? '重新上传' : '上传附件' }}</a-button>
-                    <a-button v-if="documentForm.attachmentName" type="text" status="danger" @click="clearDocumentAttachment">清除附件</a-button>
+                  <a-space>
+                    <a-button @click="$refs.documentFileInput.click()">选择附件</a-button>
                     <span>{{ documentForm.attachmentName || '未选择文件' }}</span>
                   </a-space>
+                  <div class="eng-hint"><icon-info-circle />原型仅记录所选附件的文件名，不上传服务器。</div>
                 </a-form-item>
               </a-col>
             </a-row>
           </a-form>
           <template #footer>
-            <a-button @click="closeDocumentModal">取消</a-button>
+            <a-button @click="documentModalVisible = false">取消</a-button>
             <a-button type="primary" @click="saveDocument">保存</a-button>
           </template>
         </a-modal>
 
         <a-modal
+          v-model:visible="yearPlanModalVisible"
+          :title="yearPlanMode === 'create' ? '新增年度控运计划' : (yearPlanForm.year + ' 年度控运计划')"
+          :width="920"
+          unmount-on-close
+          @cancel="yearPlanModalVisible = false"
+        >
+          <a-form :model="yearPlanForm" layout="inline" style="margin-bottom:12px;">
+            <a-form-item label="归属年份" required>
+              <a-input-number
+                v-model="yearPlanForm.year"
+                :disabled="yearPlanMode === 'edit'"
+                :min="2020"
+                :max="2035"
+                :precision="0"
+                style="width: 120px"
+                placeholder="如 2027"
+              />
+            </a-form-item>
+            <a-form-item v-if="yearPlanMode === 'create' && planYears.length" label="套用参考年份初值">
+              <a-select
+                v-model="yearPlanForm.copyFromYear"
+                style="width: 140px"
+                @change="onCopyYearPlanChange"
+              >
+                <a-option v-for="yr in planYears" :key="yr" :value="yr">{{ yr }} 年</a-option>
+              </a-select>
+            </a-form-item>
+          </a-form>
+          <a-table :data="yearPlanForm.rows" :pagination="false" :bordered="true" size="small" row-key="conditionKey">
+            <template #columns>
+              <a-table-column title="控运时期" data-index="condition" :width="195" />
+              <a-table-column title="控制水位（m）" :width="135">
+                <template #cell="{ record }">
+                  <a-input-number v-model="record.level" :precision="2" :step="0.05" size="small" style="width:100%;" placeholder="必填" />
+                </template>
+              </a-table-column>
+              <a-table-column title="升限" :width="92">
+                <template #cell="{ record }">
+                  <a-input v-model="record.upLimit" size="small" placeholder="+0.10" />
+                </template>
+              </a-table-column>
+              <a-table-column title="降限" :width="92">
+                <template #cell="{ record }">
+                  <a-input v-model="record.downLimit" size="small" placeholder="-0.10" />
+                </template>
+              </a-table-column>
+              <a-table-column title="适用起" :width="108">
+                <template #cell="{ record }">
+                  <a-input v-model="record.start" size="small" placeholder="04-15" />
+                </template>
+              </a-table-column>
+              <a-table-column title="适用止" :width="118">
+                <template #cell="{ record }">
+                  <a-input v-model="record.end" size="small" placeholder="06-14" />
+                </template>
+              </a-table-column>
+              <a-table-column title="来源" :min-width="110">
+                <template #cell="{ record }">
+                  <a-input v-model="record.source" size="small" placeholder="调度规程" />
+                </template>
+              </a-table-column>
+            </template>
+          </a-table>
+          <div class="eng-hint" style="margin-top:8px;"><icon-info-circle />新增年度计划时一次性设置全年 5 个固定控运时期的控制水位及适用时段，保存后预报调度将优先采用最近年份的控运要求。</div>
+          <template #footer>
+            <a-button @click="yearPlanModalVisible = false">取消</a-button>
+            <a-button type="primary" @click="saveYearPlan">保存全年控运计划</a-button>
+          </template>
+        </a-modal>
+
+        <a-modal
           v-model:visible="waterLevelModalVisible"
-          :title="waterLevelMode === 'create' ? '新增控运计划' : '编辑控运计划'"
+          title="编辑单期控运计划"
           :width="620"
           unmount-on-close
           @cancel="waterLevelModalVisible = false"
@@ -1825,20 +1985,18 @@
           <a-form :model="waterLevelForm" layout="vertical">
             <a-row :gutter="16">
               <a-col :span="12">
+                <a-form-item label="归属年份" required>
+                  <a-input :model-value="(waterLevelForm.year || 2026) + ' 年'" disabled />
+                </a-form-item>
+              </a-col>
+              <a-col :span="12">
                 <a-form-item label="控运时期" required>
-                  <a-select
-                    v-if="waterLevelMode === 'create'"
-                    v-model="waterLevelForm.condition"
-                    :options="availableConditionOptions"
-                    placeholder="请选择固定控运时期"
-                    @change="applyConditionTemplate"
-                  />
-                  <a-input v-else :model-value="waterLevelForm.condition" disabled />
+                  <a-input :model-value="waterLevelForm.condition" disabled />
                 </a-form-item>
               </a-col>
               <a-col :span="12"><a-form-item label="控制水位（m）" required><a-input-number v-model="waterLevelForm.level" :precision="2" style="width: 100%" placeholder="请输入控制水位" /></a-form-item></a-col>
-              <a-col :span="12"><a-form-item label="升限"><a-input v-model="waterLevelForm.upLimit" placeholder="如 +0.10" /></a-form-item></a-col>
-              <a-col :span="12"><a-form-item label="降限"><a-input v-model="waterLevelForm.downLimit" placeholder="如 -0.10" /></a-form-item></a-col>
+              <a-col :span="6"><a-form-item label="升限"><a-input v-model="waterLevelForm.upLimit" placeholder="如 +0.10" /></a-form-item></a-col>
+              <a-col :span="6"><a-form-item label="降限"><a-input v-model="waterLevelForm.downLimit" placeholder="如 -0.10" /></a-form-item></a-col>
               <a-col :span="12"><a-form-item label="适用起"><a-input v-model="waterLevelForm.start" placeholder="如 04-15" /></a-form-item></a-col>
               <a-col :span="12"><a-form-item label="适用止"><a-input v-model="waterLevelForm.end" placeholder="如 06-14" /></a-form-item></a-col>
               <a-col :span="24"><a-form-item label="来源"><a-input v-model="waterLevelForm.source" placeholder="请输入来源" /></a-form-item></a-col>
@@ -1929,7 +2087,7 @@
               <a-col :span="12"><a-form-item label="测量日期"><a-date-picker v-model="segmentForm.surveyDate" value-format="YYYY-MM-DD" style="width: 100%" placeholder="请选择测量日期" /></a-form-item></a-col>
               <a-col :span="12">
                 <a-form-item label="关联断面">
-                  <a-select v-model="segmentForm.sectionKeys" :options="sectionOptions" multiple allow-search allow-clear placeholder="选择控制断面" />
+                  <a-select v-model="segmentForm.sectionKeys" :options="sectionOptions" multiple allow-search allow-clear placeholder="选择断面" />
                 </a-form-item>
               </a-col>
             </a-row>
@@ -1942,20 +2100,42 @@
 
         <a-modal
           v-model:visible="monitorModalVisible"
-          title="维护监测关联"
-          :width="640"
+          title="维护监测关联（带业务角色）"
+          :width="720"
           unmount-on-close
           @cancel="monitorModalVisible = false"
         >
           <a-form :model="monitorForm" layout="vertical">
-            <a-form-item label="水雨情站点">
-              <a-select v-model="monitorForm.stationCodes" :options="stationOptions" multiple allow-search allow-clear placeholder="选择水雨情站点" />
+            <a-form-item label="水雨情站点（支持多工程共用同一测站）">
+              <a-select v-model="monitorForm.stationCodes" :options="stationOptions" multiple allow-search allow-clear placeholder="选择水雨情站点" @change="onMonitorStationsChange" />
             </a-form-item>
+            <div v-if="monitorForm.stationBindings && monitorForm.stationBindings.length" style="margin-bottom:14px;">
+              <div style="font-size:12px;font-weight:600;margin-bottom:6px;">测站关联角色配置</div>
+              <a-table :data="monitorForm.stationBindings" :pagination="false" size="small" :bordered="false" row-key="code">
+                <template #columns>
+                  <a-table-column title="水雨情站点" :width="210">
+                    <template #cell="{ record }">{{ monitorStationName(record.code) }}</template>
+                  </a-table-column>
+                  <a-table-column title="设为主站" :width="104">
+                    <template #cell="{ record }">
+                      <a-radio :model-value="!!record.isPrimary" @change="setPrimaryMonitorStation(record.code)">主站</a-radio>
+                    </template>
+                  </a-table-column>
+                  <a-table-column title="业务角色" :width="180">
+                    <template #cell="{ record }">
+                      <a-select v-model="record.role" :options="monitorRoleOptions" size="small" />
+                    </template>
+                  </a-table-column>
+                  <a-table-column title="说明">
+                    <template #cell="{ record }">
+                      <a-input v-model="record.note" size="small" placeholder="如 闸上内河/坝前水位" />
+                    </template>
+                  </a-table-column>
+                </template>
+              </a-table>
+            </div>
             <a-form-item label="视频监控">
               <a-select v-model="monitorForm.videoIds" :options="videoOptions" multiple allow-search allow-clear placeholder="选择视频监控" />
-            </a-form-item>
-            <a-form-item v-if="showIotMonitor" :label="iotSectionTitle + '点位'">
-              <a-select v-model="monitorForm.iotPointIds" :options="iotOptions" multiple allow-search allow-clear placeholder="选择物联网监测点位" />
             </a-form-item>
           </a-form>
           <template #footer>

@@ -82,7 +82,7 @@
     subBasin: '子流域',
     river: '河流',
     reach: '河段',
-    section: '控制断面',
+    section: '断面',
     riverZone: '河区',
     spatialZone: '分区',
   }
@@ -374,38 +374,56 @@
     if (profile) Object.assign(reach, clone(profile))
   })
 
-  // 断面高程取自用户 2026-11-28 提供的断面表；列表「说明」用通用断面+固定随机编号脱敏展示。
+  // 断面高程与警戒/保证水位取自业务提供的 13 处控制断面特征参数表（1985 国家高程基准）。
   // 该表未提供河底高程：按「警戒水位 − 1.14m」推算为原型示意值，正式数据须以实测断面为准；缺警戒的停用断面河底留空。
-  // 原「北渡」「澄浪堰」堤顶为「/」：暂按同河段断面代表堤顶 4.13m 补齐，同样为示意值，正式须以实测替换。
+  // 原「北渡」「澄浪堰」堤顶为「/」：暂按同河段断面代表堤顶 4.13m 补齐以便绘制横剖面，正式须以实测替换。
   const SECTION_DISPLAY_NAMES = {
-    'sec-yj-01': '通用断面-4827',
-    'sec-yj-02': '通用断面-9136',
-    'sec-yj-03': '通用断面-2754',
-    'sec-yj-04': '通用断面-6081',
-    'sec-yj-05': '通用断面-1549',
-    'sec-yj-06': '通用断面-7362',
-    'sec-yj-07': '通用断面-3905',
-    'sec-yj-08': '通用断面-8214',
-    'sec-yj-09': '通用断面-4670',
-    'sec-yj-10': '通用断面-5528',
-    'sec-yj-11': '通用断面-1893',
-    'sec-yj-12': '通用断面-6741',
-    'sec-yj-13': '通用断面-3056',
+    'sec-yj-01': '永思桥',
+    'sec-yj-02': '菁江渡',
+    'sec-yj-03': '开丰桥',
+    'sec-yj-04': '余姚',
+    'sec-yj-05': '蜀山闸上',
+    'sec-yj-06': '蜀山闸下',
+    'sec-yj-07': '丈亭',
+    'sec-yj-08': '河姆渡',
+    'sec-yj-09': '东山河闸下',
+    'sec-yj-10': '姚江大闸',
+    'sec-yj-11': '宁波三江口',
+    'sec-yj-12': '北渡',
+    'sec-yj-13': '澄浪堰',
+  }
+  const SECTION_STATION_BINDINGS = {
+    'sec-yj-01': [{ code: '7030BG08', name: '永思桥', purpose: '断面水位站', point: '雨量、水位、流量' }],
+    'sec-yj-02': [{ code: '7031BG76', name: '菁江渡', purpose: '断面水位站', point: '水位' }],
+    'sec-yj-03': [{ code: '70304100', name: '开丰桥', purpose: '断面水位站', point: '雨量、水位' }],
+    'sec-yj-04': [{ code: '70304400', name: '余姚', purpose: '断面水位站', point: '水位、流量' }],
+    'sec-yj-05': [{ code: '70304700', name: '蜀山大闸上', purpose: '断面水位站', point: '水位、流量' }],
+    'sec-yj-06': [
+      { code: '70304701', name: '蜀山大闸下', purpose: '断面水位站', point: '水位' },
+      { code: '7030BG30', name: '蜀山大闸下', purpose: '断面水位站', point: '水位、流量' },
+    ],
+    'sec-yj-07': [{ code: '70311600', name: '丈亭', purpose: '断面水位站', point: '雨量、水位' }],
+    'sec-yj-08': [{ code: '7031BG92', name: '河姆渡（姚江）', purpose: '断面水位站', point: '水位、流量' }],
+    'sec-yj-09': [{ code: '73300115', name: '东山河闸下', purpose: '断面水位站', point: '水位' }],
+    'sec-yj-10': [{ code: '70305000', name: '姚江大闸上', purpose: '断面水位站', point: '雨量、水位、流量' }],
+    'sec-yj-11': [{ code: '70301200', name: '宁波', purpose: '断面水位站', point: '水位' }],
+    'sec-yj-12': [{ code: '70300800', name: '北渡', purpose: '断面水位站', point: '水位、流量' }],
+    'sec-yj-13': [{ code: '70301000', name: '澄浪堰', purpose: '断面水位站', point: '水位、流量' }],
   }
   const sections = [
-    { key: 'sec-yj-01', code: 'DM-YJ-01', name: SECTION_DISPLAY_NAMES['sec-yj-01'], status: 'enabled', datum: '1985国家高程基准', source: '用户提供断面表（2026-11-28）', leftCrest: 4.11, rightCrest: 4.11, bed: 1.56, water: { warn: 2.7, ensure: 3.2 }, reachLinks: [], stations: [] },
-    { key: 'sec-yj-02', code: 'DM-YJ-02', name: SECTION_DISPLAY_NAMES['sec-yj-02'], status: 'enabled', datum: '1985国家高程基准', source: '用户提供断面表（2026-11-28）', leftCrest: 4.13, rightCrest: 3.96, bed: 0.96, water: { warn: 2.1, ensure: 2.6 }, reachLinks: [], stations: [] },
-    { key: 'sec-yj-03', code: 'DM-YJ-03', name: SECTION_DISPLAY_NAMES['sec-yj-03'], status: 'enabled', datum: '1985国家高程基准', source: '用户提供断面表（2026-11-28）', leftCrest: 4.13, rightCrest: 4.13, bed: 0.96, water: { warn: 2.1, ensure: 2.6 }, reachLinks: [], stations: [] },
-    { key: 'sec-yj-04', code: 'DM-YJ-04', name: SECTION_DISPLAY_NAMES['sec-yj-04'], status: 'enabled', datum: '1985国家高程基准', source: '用户提供断面表（2026-11-28）', leftCrest: 4.13, rightCrest: 4.13, bed: 0.96, water: { warn: 2.1, ensure: 2.6 }, reachLinks: [], stations: [] },
-    { key: 'sec-yj-05', code: 'DM-YJ-05', name: SECTION_DISPLAY_NAMES['sec-yj-05'], status: 'enabled', datum: '1985国家高程基准', source: '用户提供断面表（2026-11-28）', leftCrest: 4.13, rightCrest: 4.13, bed: 0.96, water: { warn: 2.1, ensure: 2.6 }, reachLinks: [], stations: [] },
-    { key: 'sec-yj-06', code: 'DM-YJ-06', name: SECTION_DISPLAY_NAMES['sec-yj-06'], status: 'enabled', datum: '1985国家高程基准', source: '用户提供断面表（2026-11-28）', leftCrest: 4.13, rightCrest: 4.13, bed: 0.86, water: { warn: 2.0, ensure: 2.5 }, reachLinks: [], stations: [] },
-    { key: 'sec-yj-07', code: 'DM-YJ-07', name: SECTION_DISPLAY_NAMES['sec-yj-07'], status: 'enabled', datum: '1985国家高程基准', source: '用户提供断面表（2026-11-28）', leftCrest: 3.73, rightCrest: 3.73, bed: 0.86, water: { warn: 2.0, ensure: 2.5 }, reachLinks: [], stations: [] },
-    { key: 'sec-yj-08', code: 'DM-YJ-08', name: SECTION_DISPLAY_NAMES['sec-yj-08'], status: 'disabled', datum: '1985国家高程基准', source: '用户提供断面表（2026-11-28）', leftCrest: 3.69, rightCrest: 3.78, bed: null, water: { warn: null, ensure: null }, reachLinks: [], stations: [] },
-    { key: 'sec-yj-09', code: 'DM-YJ-09', name: SECTION_DISPLAY_NAMES['sec-yj-09'], status: 'disabled', datum: '1985国家高程基准', source: '用户提供断面表（2026-11-28）', leftCrest: 3.69, rightCrest: 3.78, bed: null, water: { warn: null, ensure: null }, reachLinks: [], stations: [] },
-    { key: 'sec-yj-10', code: 'DM-YJ-10', name: SECTION_DISPLAY_NAMES['sec-yj-10'], status: 'enabled', datum: '1985国家高程基准', source: '用户提供断面表（2026-11-28）', leftCrest: 3.73, rightCrest: 3.87, bed: 0.86, water: { warn: 2.0, ensure: 2.6 }, reachLinks: [], stations: [] },
-    { key: 'sec-yj-11', code: 'DM-YJ-11', name: SECTION_DISPLAY_NAMES['sec-yj-11'], status: 'enabled', datum: '1985国家高程基准', source: '用户提供断面表（2026-11-28）', leftCrest: 4.13, rightCrest: 4.13, bed: 1.36, water: { warn: 2.5, ensure: 3.0 }, reachLinks: [], stations: [] },
-    { key: 'sec-yj-12', code: 'DM-YJ-12', name: SECTION_DISPLAY_NAMES['sec-yj-12'], status: 'enabled', datum: '1985国家高程基准', source: '用户提供断面表（2026-11-28）', leftCrest: 4.13, rightCrest: 4.13, bed: 1.26, water: { warn: 2.4, ensure: 3.4 }, reachLinks: [], stations: [] },
-    { key: 'sec-yj-13', code: 'DM-YJ-13', name: SECTION_DISPLAY_NAMES['sec-yj-13'], status: 'enabled', datum: '1985国家高程基准', source: '用户提供断面表（2026-11-28）', leftCrest: 4.13, rightCrest: 4.13, bed: 1.36, water: { warn: 2.5, ensure: 3.0 }, reachLinks: [], stations: [] },
+    { key: 'sec-yj-01', code: 'DM-YJ-01', name: SECTION_DISPLAY_NAMES['sec-yj-01'], status: 'enabled', datum: '1985国家高程基准', source: '断面特征参数表', leftCrest: 4.11, rightCrest: 4.11, bed: 1.56, water: { warn: 2.7, ensure: 3.2 }, reachLinks: [], stations: clone(SECTION_STATION_BINDINGS['sec-yj-01']) },
+    { key: 'sec-yj-02', code: 'DM-YJ-02', name: SECTION_DISPLAY_NAMES['sec-yj-02'], status: 'enabled', datum: '1985国家高程基准', source: '断面特征参数表', leftCrest: 4.13, rightCrest: 3.96, bed: 0.96, water: { warn: 2.1, ensure: 2.6 }, reachLinks: [], stations: clone(SECTION_STATION_BINDINGS['sec-yj-02']) },
+    { key: 'sec-yj-03', code: 'DM-YJ-03', name: SECTION_DISPLAY_NAMES['sec-yj-03'], status: 'enabled', datum: '1985国家高程基准', source: '断面特征参数表', leftCrest: 4.13, rightCrest: 4.13, bed: 0.96, water: { warn: 2.1, ensure: 2.6 }, reachLinks: [], stations: clone(SECTION_STATION_BINDINGS['sec-yj-03']) },
+    { key: 'sec-yj-04', code: 'DM-YJ-04', name: SECTION_DISPLAY_NAMES['sec-yj-04'], status: 'enabled', datum: '1985国家高程基准', source: '断面特征参数表', leftCrest: 4.13, rightCrest: 4.13, bed: 0.96, water: { warn: 2.1, ensure: 2.6 }, reachLinks: [], stations: clone(SECTION_STATION_BINDINGS['sec-yj-04']) },
+    { key: 'sec-yj-05', code: 'DM-YJ-05', name: SECTION_DISPLAY_NAMES['sec-yj-05'], status: 'enabled', datum: '1985国家高程基准', source: '断面特征参数表', leftCrest: 4.13, rightCrest: 4.13, bed: 0.96, water: { warn: 2.1, ensure: 2.6 }, reachLinks: [], stations: clone(SECTION_STATION_BINDINGS['sec-yj-05']) },
+    { key: 'sec-yj-06', code: 'DM-YJ-06', name: SECTION_DISPLAY_NAMES['sec-yj-06'], status: 'enabled', datum: '1985国家高程基准', source: '断面特征参数表', leftCrest: 4.13, rightCrest: 4.13, bed: 0.86, water: { warn: 2.0, ensure: 2.5 }, reachLinks: [], stations: clone(SECTION_STATION_BINDINGS['sec-yj-06']) },
+    { key: 'sec-yj-07', code: 'DM-YJ-07', name: SECTION_DISPLAY_NAMES['sec-yj-07'], status: 'enabled', datum: '1985国家高程基准', source: '断面特征参数表', leftCrest: 3.73, rightCrest: 3.73, bed: 0.86, water: { warn: 2.0, ensure: 2.5 }, reachLinks: [], stations: clone(SECTION_STATION_BINDINGS['sec-yj-07']) },
+    { key: 'sec-yj-08', code: 'DM-YJ-08', name: SECTION_DISPLAY_NAMES['sec-yj-08'], status: 'disabled', datum: '1985国家高程基准', source: '断面特征参数表', leftCrest: 3.69, rightCrest: 3.78, bed: null, water: { warn: null, ensure: null }, reachLinks: [], stations: clone(SECTION_STATION_BINDINGS['sec-yj-08']) },
+    { key: 'sec-yj-09', code: 'DM-YJ-09', name: SECTION_DISPLAY_NAMES['sec-yj-09'], status: 'disabled', datum: '1985国家高程基准', source: '断面特征参数表', leftCrest: 3.69, rightCrest: 3.78, bed: null, water: { warn: null, ensure: null }, reachLinks: [], stations: clone(SECTION_STATION_BINDINGS['sec-yj-09']) },
+    { key: 'sec-yj-10', code: 'DM-YJ-10', name: SECTION_DISPLAY_NAMES['sec-yj-10'], status: 'enabled', datum: '1985国家高程基准', source: '断面特征参数表', leftCrest: 3.73, rightCrest: 3.87, bed: 0.86, water: { warn: 2.0, ensure: 2.6 }, reachLinks: [], stations: clone(SECTION_STATION_BINDINGS['sec-yj-10']) },
+    { key: 'sec-yj-11', code: 'DM-YJ-11', name: SECTION_DISPLAY_NAMES['sec-yj-11'], status: 'enabled', datum: '1985国家高程基准', source: '断面特征参数表', leftCrest: 4.13, rightCrest: 4.13, bed: 1.36, water: { warn: 2.5, ensure: 3.0 }, reachLinks: [], stations: clone(SECTION_STATION_BINDINGS['sec-yj-11']) },
+    { key: 'sec-yj-12', code: 'DM-YJ-12', name: SECTION_DISPLAY_NAMES['sec-yj-12'], status: 'enabled', datum: '1985国家高程基准', source: '断面特征参数表', leftCrest: 4.13, rightCrest: 4.13, bed: 1.26, water: { warn: 2.4, ensure: 3.4 }, reachLinks: [], stations: clone(SECTION_STATION_BINDINGS['sec-yj-12']) },
+    { key: 'sec-yj-13', code: 'DM-YJ-13', name: SECTION_DISPLAY_NAMES['sec-yj-13'], status: 'enabled', datum: '1985国家高程基准', source: '断面特征参数表', leftCrest: 4.13, rightCrest: 4.13, bed: 1.36, water: { warn: 2.5, ensure: 3.0 }, reachLinks: [], stations: clone(SECTION_STATION_BINDINGS['sec-yj-13']) },
   ]
 
   // 断面—河段与河区归属为原型示意：按姚江干流沿程顺序挂接上下游河段，精确桩号与区划待业务确认。
@@ -620,7 +638,7 @@
       { key: 'source', label: '来源', type: 'text', editable: true },
     ],
     section: [
-      { key: 'name', label: '说明', type: 'text', required: true, editable: true },
+      { key: 'name', label: '断面名称', type: 'text', required: true, editable: true },
       { key: 'code', label: '编码', type: 'text', required: true, editable: true },
       { key: 'datum', label: '高程基准', type: 'text', editable: true },
       { key: 'status', label: '状态', type: 'status', editable: true },
@@ -716,7 +734,10 @@
     if (!keyword) return true
     const text = String(keyword).trim().toLowerCase()
     if (!text) return true
-    return [item.name, publicCode(item.code)].some((v) => String(v || '').toLowerCase().includes(text))
+    const stationFields = Array.isArray(item.stations)
+      ? item.stations.flatMap((s) => [s && s.name, s && s.code])
+      : []
+    return [item.name, publicCode(item.code), ...stationFields].some((v) => String(v || '').toLowerCase().includes(text))
   }
 
   function matchStatus(item, status) {
@@ -801,6 +822,21 @@
       if (value === null || value === undefined || value === '') return '—'
       return Number(value).toFixed(2) + ' m'
     },
+    syncStationSectionBinding(station, nextSectionKey) {
+      if (!station || !station.code) return
+      const code = String(station.code)
+      const name = String(station.name || code)
+      const point = String(station.pointText || '水位')
+      sections.forEach((section) => {
+        if (!Array.isArray(section.stations)) section.stations = []
+        const filtered = section.stations.filter((s) => !(s && ((s.code && s.code === code) || (!s.code && s.name === name))))
+        if (section.key === nextSectionKey) {
+          filtered.push({ code, name, purpose: '断面水位站', point })
+        }
+        section.stations = filtered
+      })
+      persistRecords()
+    },
     persistRecords,
   }
 
@@ -808,7 +844,8 @@
   const RECORD_LISTS = ['townships', 'basins', 'subBasins', 'rivers', 'reaches', 'sections', 'riverZones', 'spatialZones']
   // 结构版本：5 = 八大流域 + 姚江挂甬江 + 删除三个原子流域 + 补齐河流/河段 + 河流业务档案与单归属。
   // 结构版本：6 = 控制断面说明字段脱敏为「通用断面-编号」。
-  const STRUCTURE_VERSION = 6
+  // 结构版本：7 = 录入 13 处控制断面真实测站名称并建立与水雨情测站台账的双向关联。
+  const STRUCTURE_VERSION = 7
 
   function readStored(key) {
     try {
@@ -949,6 +986,11 @@
     sections.forEach((section) => {
       const nextName = SECTION_DISPLAY_NAMES[section.key]
       if (nextName) section.name = nextName
+      if (section.source === '用户提供断面表（2026-11-28）') section.source = '断面特征参数表'
+      const presetStations = SECTION_STATION_BINDINGS[section.key]
+      if (presetStations && (!Array.isArray(section.stations) || !section.stations.length)) {
+        section.stations = clone(presetStations)
+      }
     })
   }
 

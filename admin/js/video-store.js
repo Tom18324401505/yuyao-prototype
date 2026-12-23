@@ -1,0 +1,1078 @@
+;(function (global) {
+  const STORAGE_KEY = 'yy.video.aggregation.store.v1'
+  const STORE_VERSION = 1
+
+  const SOURCE_PLATFORM = '余姚市视频聚合平台'
+
+  const OBJECT_TYPES = [
+    { value: 'reservoir', label: '水库', color: 'arcoblue' },
+    { value: 'sluice', label: '水闸', color: 'cyan' },
+    { value: 'pump', label: '泵站', color: 'purple' },
+    { value: 'levee', label: '堤防', color: 'gold' },
+    { value: 'pond', label: '山塘', color: 'green' },
+    { value: 'section', label: '断面', color: 'orange' },
+    { value: 'station', label: '水雨情测站', color: 'blue' },
+    { value: 'construction', label: '在建工程', color: 'magenta' },
+    { value: 'other', label: '其他对象', color: 'gray' },
+  ]
+
+  const DEVICE_TYPES = [
+    { value: 'bullet', label: '枪机' },
+    { value: 'dome', label: '快球' },
+    { value: 'panoramic', label: '全景' },
+    { value: 'other', label: '其他' },
+  ]
+
+  const VIDEO_CATEGORIES = [
+    '大坝主体',
+    '溢洪道/泄洪口',
+    '启闭室/机房',
+    '闸门/闸上下游',
+    '河道断面/水尺',
+    '管理处/办公区',
+    '施工关键部位',
+    '低洼易涝点',
+  ]
+
+  function clone(val) {
+    return JSON.parse(JSON.stringify(val))
+  }
+
+  function nowText() {
+    const d = new Date()
+    const pad = (n) => String(n).padStart(2, '0')
+    return (
+      d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) +
+      ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds())
+    )
+  }
+
+  function defaultGroups() {
+    return [
+      { id: 'grp-reservoir', name: '四大水库大坝', groupType: '防洪专题', sort: 1, remark: '四明湖、梁辉、陆埠、双溪口核心大坝视角' },
+      { id: 'grp-spillway', name: '溢洪道与泄洪口', groupType: '防洪专题', sort: 2, remark: '水库泄洪通道及下游消能区监控' },
+      { id: 'grp-mainstream', name: '姚江干流与重点闸泵', groupType: '防洪专题', sort: 3, remark: '姚江干流控制断面、蜀山/丈亭/姚江大闸' },
+      { id: 'grp-pond', name: '山塘与镇街隐患点', groupType: '日常巡检', sort: 4, remark: '兰江、马渚、小曹娥等镇街重点山塘泵闸' },
+      { id: 'grp-construction', name: '北排二通道在建工地', groupType: '工程建设', sort: 5, remark: '通用工程建设分区示例：隧洞进口、拌合区、坝头' },
+    ]
+  }
+
+  function defaultCameras() {
+    return [
+      {
+        id: 'CAM-SMH-01',
+        externalCode: '33028100001320000101',
+        sourcePlatform: SOURCE_PLATFORM,
+        deviceType: 'dome',
+        capabilities: { ptz: true, playback: true, audio: true },
+        onlineStatus: 'online',
+        selfCheckStatus: 'normal',
+        selfCheckMsg: '码流正常 · 25fps · 图像清晰',
+        lastSyncAt: '2026-12-12 14:45:00',
+        videoName: '四明湖水库-主坝全景球机',
+        orgName: '四明湖水库管理站',
+        objectType: 'reservoir',
+        objectId: '1',
+        objectName: '四明湖水库',
+        category: '大坝主体',
+        riverZoneKey: 'rz-south',
+        riverZoneName: '南部山区',
+        townshipKey: 'town-ln',
+        townshipName: '梁弄镇',
+        stationCodes: ['70304400'],
+        groupIds: ['grp-reservoir'],
+        longitude: 121.08924,
+        latitude: 29.92781,
+        isFrontendVisible: true,
+        isFocus: true,
+        managerName: '张明远',
+        remark: '主坝右岸高点，可全览库区及溢洪道闸门',
+        sceneType: 'dam',
+        status: 'enabled',
+      },
+      {
+        id: 'CAM-SMH-02',
+        externalCode: '33028100001320000102',
+        sourcePlatform: SOURCE_PLATFORM,
+        deviceType: 'dome',
+        capabilities: { ptz: true, playback: true, audio: false },
+        onlineStatus: 'online',
+        selfCheckStatus: 'normal',
+        selfCheckMsg: '码流正常 · 25fps · 夜间补光正常',
+        lastSyncAt: '2026-12-12 14:45:00',
+        videoName: '四明湖水库-溢洪道泄洪球机',
+        orgName: '四明湖水库管理站',
+        objectType: 'reservoir',
+        objectId: '1',
+        objectName: '四明湖水库',
+        category: '溢洪道/泄洪口',
+        riverZoneKey: 'rz-south',
+        riverZoneName: '南部山区',
+        townshipKey: 'town-ln',
+        townshipName: '梁弄镇',
+        stationCodes: [],
+        groupIds: ['grp-reservoir', 'grp-spillway'],
+        longitude: 121.09412,
+        latitude: 29.93015,
+        isFrontendVisible: true,
+        isFocus: true,
+        managerName: '张明远',
+        remark: '重点监视 3 孔溢洪闸启闭与下泄流态',
+        sceneType: 'spillway',
+        status: 'enabled',
+      },
+      {
+        id: 'CAM-SMH-03',
+        externalCode: '33028100001320000103',
+        sourcePlatform: SOURCE_PLATFORM,
+        deviceType: 'bullet',
+        capabilities: { ptz: false, playback: true, audio: true },
+        onlineStatus: 'online',
+        selfCheckStatus: 'normal',
+        selfCheckMsg: '码流正常 · 20fps',
+        lastSyncAt: '2026-12-12 14:45:00',
+        videoName: '四明湖水库-启闭室内枪机',
+        orgName: '四明湖水库管理站',
+        objectType: 'reservoir',
+        objectId: '1',
+        objectName: '四明湖水库',
+        category: '启闭室/机房',
+        riverZoneKey: 'rz-south',
+        riverZoneName: '南部山区',
+        townshipKey: 'town-ln',
+        townshipName: '梁弄镇',
+        stationCodes: [],
+        groupIds: ['grp-reservoir'],
+        longitude: 121.09385,
+        latitude: 29.92964,
+        isFrontendVisible: false,
+        isFocus: false,
+        managerName: '张明远',
+        remark: '室内设备巡检视角，前端地图默认不展示',
+        sceneType: 'room',
+        status: 'enabled',
+      },
+      {
+        id: 'CAM-LH-01',
+        externalCode: '33028100001320000201',
+        sourcePlatform: SOURCE_PLATFORM,
+        deviceType: 'dome',
+        capabilities: { ptz: true, playback: true, audio: false },
+        onlineStatus: 'online',
+        selfCheckStatus: 'normal',
+        selfCheckMsg: '码流正常 · 25fps',
+        lastSyncAt: '2026-12-12 14:45:00',
+        videoName: '梁辉水库-大坝主视角球机',
+        orgName: '梁辉水库管理站',
+        objectType: 'reservoir',
+        objectId: '2',
+        objectName: '梁辉水库',
+        category: '大坝主体',
+        riverZoneKey: 'rz-south',
+        riverZoneName: '南部山区',
+        townshipKey: 'town-lz',
+        townshipName: '梨洲街道',
+        stationCodes: [],
+        groupIds: ['grp-reservoir'],
+        longitude: 121.17435,
+        latitude: 29.97412,
+        isFrontendVisible: true,
+        isFocus: true,
+        managerName: '李建国',
+        remark: '大坝坝顶与迎水坡监视',
+        sceneType: 'dam',
+        status: 'enabled',
+      },
+      {
+        id: 'CAM-LH-02',
+        externalCode: '33028100001320000202',
+        sourcePlatform: SOURCE_PLATFORM,
+        deviceType: 'bullet',
+        capabilities: { ptz: false, playback: true, audio: false },
+        onlineStatus: 'online',
+        selfCheckStatus: 'normal',
+        selfCheckMsg: '码流正常 · 25fps',
+        lastSyncAt: '2026-12-12 14:45:00',
+        videoName: '梁辉水库-泄洪洞出口枪机',
+        orgName: '梁辉水库管理站',
+        objectType: 'reservoir',
+        objectId: '2',
+        objectName: '梁辉水库',
+        category: '溢洪道/泄洪口',
+        riverZoneKey: 'rz-south',
+        riverZoneName: '南部山区',
+        townshipKey: 'town-lz',
+        townshipName: '梨洲街道',
+        stationCodes: [],
+        groupIds: ['grp-spillway'],
+        longitude: 121.17618,
+        latitude: 29.97605,
+        isFrontendVisible: true,
+        isFocus: false,
+        managerName: '李建国',
+        remark: '消力池及下游梁辉溪行洪监视',
+        sceneType: 'spillway',
+        status: 'enabled',
+      },
+      {
+        id: 'CAM-LB-01',
+        externalCode: '33028100001320000301',
+        sourcePlatform: SOURCE_PLATFORM,
+        deviceType: 'bullet',
+        capabilities: { ptz: false, playback: true, audio: false },
+        onlineStatus: 'online',
+        selfCheckStatus: 'normal',
+        selfCheckMsg: '码流正常 · 25fps',
+        lastSyncAt: '2026-12-12 14:45:00',
+        videoName: '陆埠水库-大坝坝顶枪机',
+        orgName: '陆埠镇水利站',
+        objectType: 'reservoir',
+        objectId: '4',
+        objectName: '陆埠水库',
+        category: '大坝主体',
+        riverZoneKey: 'rz-south',
+        riverZoneName: '南部山区',
+        townshipKey: 'town-lb',
+        townshipName: '陆埠镇',
+        stationCodes: [],
+        groupIds: ['grp-reservoir'],
+        longitude: 121.25318,
+        latitude: 29.95642,
+        isFrontendVisible: true,
+        isFocus: true,
+        managerName: '周文涛',
+        remark: '土石坝迎水坡及水位尺视角',
+        sceneType: 'dam',
+        status: 'enabled',
+      },
+      {
+        id: 'CAM-LB-02',
+        externalCode: '33028100001320000302',
+        sourcePlatform: SOURCE_PLATFORM,
+        deviceType: 'dome',
+        capabilities: { ptz: true, playback: true, audio: false },
+        onlineStatus: 'offline',
+        selfCheckStatus: 'warning',
+        selfCheckMsg: '设备离线 · 上游心跳超时 42 分钟',
+        lastSyncAt: '2026-12-12 14:45:00',
+        videoName: '陆埠水库-溢洪道球机',
+        orgName: '陆埠镇水利站',
+        objectType: 'reservoir',
+        objectId: '4',
+        objectName: '陆埠水库',
+        category: '溢洪道/泄洪口',
+        riverZoneKey: 'rz-south',
+        riverZoneName: '南部山区',
+        townshipKey: 'town-lb',
+        townshipName: '陆埠镇',
+        stationCodes: [],
+        groupIds: ['grp-spillway'],
+        longitude: 121.25482,
+        latitude: 29.95711,
+        isFrontendVisible: true,
+        isFocus: false,
+        managerName: '周文涛',
+        remark: '近期光纤检修中',
+        sceneType: 'spillway',
+        status: 'enabled',
+      },
+      {
+        id: 'CAM-SXK-01',
+        externalCode: '33028100001320000401',
+        sourcePlatform: SOURCE_PLATFORM,
+        deviceType: 'panoramic',
+        capabilities: { ptz: true, playback: true, audio: true },
+        onlineStatus: 'online',
+        selfCheckStatus: 'normal',
+        selfCheckMsg: '码流正常 · 4K 全景 · 25fps',
+        lastSyncAt: '2026-12-12 14:45:00',
+        videoName: '双溪口水库-面板坝全景球机',
+        orgName: '双溪口水库管理站',
+        objectType: 'reservoir',
+        objectId: '13',
+        objectName: '双溪口水库',
+        category: '大坝主体',
+        riverZoneKey: 'rz-south',
+        riverZoneName: '南部山区',
+        townshipKey: 'town-dl',
+        townshipName: '大岚镇',
+        stationCodes: [],
+        groupIds: ['grp-reservoir'],
+        longitude: 121.14892,
+        latitude: 29.88234,
+        isFrontendVisible: true,
+        isFocus: true,
+        managerName: '陈海峰',
+        remark: '混凝土面板堆石坝与库区全景',
+        sceneType: 'dam',
+        status: 'enabled',
+      },
+      {
+        id: 'CAM-YY-01',
+        externalCode: '6682b3caa7ca4946b1ff0d943b1e0001',
+        sourcePlatform: SOURCE_PLATFORM,
+        deviceType: 'bullet',
+        capabilities: { ptz: false, playback: true, audio: false },
+        onlineStatus: 'online',
+        selfCheckStatus: 'normal',
+        selfCheckMsg: '码流正常 · 水尺清晰可见',
+        lastSyncAt: '2026-12-12 14:45:00',
+        videoName: '姚江干流-永思桥断面（左岸）',
+        orgName: '余姚市水文站',
+        objectType: 'section',
+        objectId: 'sec-yj-01',
+        objectName: '永思桥断面',
+        category: '河道断面/水尺',
+        riverZoneKey: 'rz-upper',
+        riverZoneName: '上河区',
+        townshipKey: 'town-mz',
+        townshipName: '马渚镇',
+        stationCodes: ['7030BG08'],
+        groupIds: ['grp-mainstream'],
+        longitude: 121.05268,
+        latitude: 30.04912,
+        isFrontendVisible: true,
+        isFocus: false,
+        managerName: '吴志强',
+        remark: '与永思桥水雨情测站双向绑定',
+        sceneType: 'river',
+        status: 'enabled',
+      },
+      {
+        id: 'CAM-YY-03',
+        externalCode: '6682b3caa7ca4946b1ff0d943b1e0003',
+        sourcePlatform: SOURCE_PLATFORM,
+        deviceType: 'bullet',
+        capabilities: { ptz: false, playback: true, audio: false },
+        onlineStatus: 'online',
+        selfCheckStatus: 'normal',
+        selfCheckMsg: '码流正常 · 25fps',
+        lastSyncAt: '2026-12-12 14:45:00',
+        videoName: '姚江干流-开丰桥断面（上游）',
+        orgName: '余姚市水文站',
+        objectType: 'section',
+        objectId: 'sec-yj-03',
+        objectName: '开丰桥断面',
+        category: '河道断面/水尺',
+        riverZoneKey: 'rz-upper',
+        riverZoneName: '上河区',
+        townshipKey: 'town-lj',
+        townshipName: '兰江街道',
+        stationCodes: ['70304100'],
+        groupIds: ['grp-mainstream'],
+        longitude: 121.11682,
+        latitude: 30.03651,
+        isFrontendVisible: true,
+        isFocus: false,
+        managerName: '吴志强',
+        remark: '与开丰桥测站联动，叠加实时水位',
+        sceneType: 'river',
+        status: 'enabled',
+      },
+      {
+        id: 'CAM-SS-01',
+        externalCode: '6682b3caa7ca4946b1ff0d943b1e0007',
+        sourcePlatform: SOURCE_PLATFORM,
+        deviceType: 'dome',
+        capabilities: { ptz: true, playback: true, audio: true },
+        onlineStatus: 'online',
+        selfCheckStatus: 'normal',
+        selfCheckMsg: '码流正常 · 25fps',
+        lastSyncAt: '2026-12-12 14:45:00',
+        videoName: '蜀山大闸-闸上调度球机',
+        orgName: '宁波市河道管理中心',
+        objectType: 'sluice',
+        objectId: '5',
+        objectName: '蜀山大闸',
+        category: '闸门/闸上下游',
+        riverZoneKey: 'rz-mid',
+        riverZoneName: '姚江干流片',
+        townshipKey: 'town-lj',
+        townshipName: '兰江街道',
+        stationCodes: ['70304700', '70304701'],
+        groupIds: ['grp-mainstream'],
+        longitude: 121.15842,
+        latitude: 30.02584,
+        isFrontendVisible: true,
+        isFocus: true,
+        managerName: '王立群',
+        remark: '重点枢纽，联控闸上闸下水位实时叠加',
+        sceneType: 'sluice',
+        status: 'enabled',
+      },
+      {
+        id: 'CAM-ZT-01',
+        externalCode: '6682b3caa7ca4946b1ff0d943b1e0008',
+        sourcePlatform: SOURCE_PLATFORM,
+        deviceType: 'bullet',
+        capabilities: { ptz: false, playback: true, audio: false },
+        onlineStatus: 'online',
+        selfCheckStatus: 'normal',
+        selfCheckMsg: '码流正常 · 25fps',
+        lastSyncAt: '2026-12-12 14:45:00',
+        videoName: '丈亭闸-闸前引河枪机',
+        orgName: '丈亭镇水利站',
+        objectType: 'sluice',
+        objectId: '6',
+        objectName: '丈亭闸',
+        category: '闸门/闸上下游',
+        riverZoneKey: 'rz-east',
+        riverZoneName: '东江区',
+        townshipKey: 'town-zt',
+        townshipName: '丈亭镇',
+        stationCodes: ['70311600'],
+        groupIds: ['grp-mainstream'],
+        longitude: 121.29812,
+        latitude: 29.99124,
+        isFrontendVisible: true,
+        isFocus: false,
+        managerName: '徐国华',
+        remark: '丈亭段水位及过闸流态监测',
+        sceneType: 'sluice',
+        status: 'enabled',
+      },
+      {
+        id: 'CAM-YY-05',
+        externalCode: '6682b3caa7ca4946b1ff0d943b1e0005',
+        sourcePlatform: SOURCE_PLATFORM,
+        deviceType: 'dome',
+        capabilities: { ptz: true, playback: true, audio: false },
+        onlineStatus: 'online',
+        selfCheckStatus: 'normal',
+        selfCheckMsg: '码流正常 · 25fps',
+        lastSyncAt: '2026-12-12 14:45:00',
+        videoName: '姚江大闸-闸上候潮排涝球机',
+        orgName: '姚江大闸管理处',
+        objectType: 'sluice',
+        objectId: '5',
+        objectName: '姚江大闸',
+        category: '闸门/闸上下游',
+        riverZoneKey: 'rz-east',
+        riverZoneName: '东江区',
+        townshipKey: 'town-zt',
+        townshipName: '丈亭镇',
+        stationCodes: ['70305000'],
+        groupIds: ['grp-mainstream'],
+        longitude: 121.48215,
+        latitude: 29.90832,
+        isFrontendVisible: true,
+        isFocus: true,
+        managerName: '林建军',
+        remark: '姚江出海口门候潮排水重点监视',
+        sceneType: 'sluice',
+        status: 'enabled',
+      },
+      {
+        id: 'CAM-YY-06',
+        externalCode: '6682b3caa7ca4946b1ff0d943b1e0006',
+        sourcePlatform: SOURCE_PLATFORM,
+        deviceType: 'bullet',
+        capabilities: { ptz: false, playback: true, audio: false },
+        onlineStatus: 'offline',
+        selfCheckStatus: 'warning',
+        selfCheckMsg: '信号中断 · 上游取流超时',
+        lastSyncAt: '2026-12-12 14:45:00',
+        videoName: '姚江大闸-闸下外江潮位枪机',
+        orgName: '姚江大闸管理处',
+        objectType: 'sluice',
+        objectId: '5',
+        objectName: '姚江大闸',
+        category: '闸门/闸上下游',
+        riverZoneKey: 'rz-east',
+        riverZoneName: '东江区',
+        townshipKey: 'town-zt',
+        townshipName: '丈亭镇',
+        stationCodes: ['70305000'],
+        groupIds: ['grp-mainstream'],
+        longitude: 121.48520,
+        latitude: 29.90618,
+        isFrontendVisible: true,
+        isFocus: false,
+        managerName: '林建军',
+        remark: '外江潮位顶托监测点',
+        sceneType: 'river',
+        status: 'enabled',
+      },
+      {
+        id: 'CAM-LJ-01',
+        externalCode: '6682b3caa7ca4946b1ff0d943b1ede18',
+        sourcePlatform: SOURCE_PLATFORM,
+        deviceType: 'bullet',
+        capabilities: { ptz: false, playback: true, audio: false },
+        onlineStatus: 'online',
+        selfCheckStatus: 'normal',
+        selfCheckMsg: '码流正常 · 25fps',
+        lastSyncAt: '2026-12-12 14:45:00',
+        videoName: '下冯岙山塘-大坝',
+        orgName: '下冯岙山塘',
+        objectType: 'pond',
+        objectId: 'pond-xfa',
+        objectName: '下冯岙山塘',
+        category: '大坝主体',
+        riverZoneKey: 'rz-south',
+        riverZoneName: '南部山区',
+        townshipKey: 'town-lj',
+        townshipName: '兰江街道',
+        stationCodes: [],
+        groupIds: ['grp-pond'],
+        longitude: 121.101435,
+        latitude: 29.986232,
+        isFrontendVisible: true,
+        isFocus: false,
+        managerName: '胡伟明',
+        remark: '重点山塘巡查点位',
+        sceneType: 'dam',
+        status: 'enabled',
+      },
+      {
+        id: 'CAM-LJ-02',
+        externalCode: '6682b3caa7ca4946b1ff0d943b1ede25',
+        sourcePlatform: SOURCE_PLATFORM,
+        deviceType: 'bullet',
+        capabilities: { ptz: false, playback: true, audio: false },
+        onlineStatus: 'offline',
+        selfCheckStatus: 'normal',
+        selfCheckMsg: '自检正常 · 设备当前离线',
+        lastSyncAt: '2026-12-12 14:45:00',
+        videoName: '前溪湖水库-泄洪口',
+        orgName: '前溪湖水库',
+        objectType: 'reservoir',
+        objectId: 'res-qxh',
+        objectName: '前溪湖水库',
+        category: '溢洪道/泄洪口',
+        riverZoneKey: 'rz-upper',
+        riverZoneName: '上河区',
+        townshipKey: 'town-lj',
+        townshipName: '兰江街道',
+        stationCodes: [],
+        groupIds: ['grp-pond', 'grp-spillway'],
+        longitude: null,
+        latitude: null,
+        isFrontendVisible: true,
+        isFocus: false,
+        managerName: '胡伟明',
+        remark: '待在地图模式下补标坐标点位',
+        sceneType: 'spillway',
+        status: 'enabled',
+      },
+      {
+        id: 'CAM-XCE-01',
+        externalCode: '6682b3caa7ca4946b1ff0d943b1edf02',
+        sourcePlatform: SOURCE_PLATFORM,
+        deviceType: 'bullet',
+        capabilities: { ptz: false, playback: true, audio: false },
+        onlineStatus: 'online',
+        selfCheckStatus: 'normal',
+        selfCheckMsg: '码流正常 · 20fps',
+        lastSyncAt: '2026-12-12 14:45:00',
+        videoName: '杨家路泵闸-前池枪机',
+        orgName: '小曹娥镇水利站',
+        objectType: 'pump',
+        objectId: 'pump-yjl',
+        objectName: '杨家路泵闸',
+        category: '闸门/闸上下游',
+        riverZoneKey: 'rz-north',
+        riverZoneName: '姚北平原',
+        townshipKey: 'town-xce',
+        townshipName: '小曹娥镇',
+        stationCodes: [],
+        groupIds: ['grp-pond'],
+        longitude: null,
+        latitude: null,
+        isFrontendVisible: true,
+        isFocus: false,
+        managerName: '沈志华',
+        remark: '姚北外排泵站，待补录经纬度坐标',
+        sceneType: 'sluice',
+        status: 'enabled',
+      },
+      {
+        id: 'CAM-CON-01',
+        externalCode: '0312357b5755449eb95e06aab0f97bda',
+        sourcePlatform: SOURCE_PLATFORM,
+        deviceType: 'dome',
+        capabilities: { ptz: true, playback: true, audio: false },
+        onlineStatus: 'online',
+        selfCheckStatus: 'normal',
+        selfCheckMsg: '码流正常 · 25fps',
+        lastSyncAt: '2026-12-12 14:45:00',
+        videoName: '北排二通道-隧洞进口球机',
+        orgName: '北排二通道建管处',
+        objectType: 'construction',
+        objectId: 'con-bp2',
+        objectName: '余姚北排二通道工程',
+        category: '施工关键部位',
+        riverZoneKey: 'rz-north',
+        riverZoneName: '姚北平原',
+        townshipKey: 'town-dt',
+        townshipName: '低塘街道',
+        stationCodes: [],
+        groupIds: ['grp-construction'],
+        longitude: 121.18642,
+        latitude: 30.12456,
+        isFrontendVisible: true,
+        isFocus: true,
+        managerName: '赵建民',
+        remark: '通用在建工程监控点位示例',
+        sceneType: 'construction',
+        status: 'enabled',
+      },
+      {
+        id: 'CAM-CON-02',
+        externalCode: '386c6f7018f541369b40d7ffea0dc2d3',
+        sourcePlatform: SOURCE_PLATFORM,
+        deviceType: 'bullet',
+        capabilities: { ptz: false, playback: true, audio: false },
+        onlineStatus: 'online',
+        selfCheckStatus: 'normal',
+        selfCheckMsg: '码流正常 · 25fps',
+        lastSyncAt: '2026-12-12 14:45:00',
+        videoName: '北排二通道-拌合区2#枪机',
+        orgName: '北排二通道建管处',
+        objectType: 'construction',
+        objectId: 'con-bp2',
+        objectName: '余姚北排二通道工程',
+        category: '施工关键部位',
+        riverZoneKey: 'rz-north',
+        riverZoneName: '姚北平原',
+        townshipKey: 'town-dt',
+        townshipName: '低塘街道',
+        stationCodes: [],
+        groupIds: ['grp-construction'],
+        longitude: 121.19125,
+        latitude: 30.12810,
+        isFrontendVisible: false,
+        isFocus: false,
+        managerName: '赵建民',
+        remark: '工地内部拌合站监管',
+        sceneType: 'construction',
+        status: 'enabled',
+      },
+    ]
+  }
+
+  function defaultPresets() {
+    return [
+      {
+        id: 'preset-reservoirs',
+        name: '四大水库大坝',
+        scope: 'public',
+        layout: 4,
+        videoIds: ['CAM-SMH-01', 'CAM-LH-01', 'CAM-LB-01', 'CAM-SXK-01'],
+        overlayEnabled: true,
+        creator: '防洪调度科',
+      },
+      {
+        id: 'preset-mainstream',
+        name: '姚江干流与重点闸站',
+        scope: 'public',
+        layout: 4,
+        videoIds: ['CAM-YY-01', 'CAM-YY-03', 'CAM-SS-01', 'CAM-YY-05'],
+        overlayEnabled: true,
+        creator: '防洪调度科',
+      },
+      {
+        id: 'preset-spillway',
+        name: '水库溢洪道巡检',
+        scope: 'public',
+        layout: 4,
+        videoIds: ['CAM-SMH-02', 'CAM-LH-02', 'CAM-LB-02', 'CAM-LJ-02'],
+        overlayEnabled: true,
+        creator: '值班室',
+      },
+    ]
+  }
+
+  const LEGACY_ZONE_KEY_MAP = {
+    'rz-south': '南部山区',
+    'rz-upper': '上姚江',
+    'rz-mid': '上姚江',
+    'rz-east': '下姚江',
+    'rz-north': '姚西北区',
+    '上河区': '上姚江',
+    '姚江干流片': '上姚江',
+    '东江区': '下姚江',
+    '姚北平原': '姚西北区',
+  }
+
+  const LEGACY_TOWN_KEY_MAP = {
+    'town-lz': 'tw-lz',
+    'town-fs': 'tw-fs',
+    'town-lj': 'tw-lj',
+    'town-ym': 'tw-ym',
+    'town-dt': 'tw-dt',
+    'town-lx': 'tw-lx',
+    'town-hjb': 'tw-hjb',
+    'town-xce': 'tw-xce',
+    'town-sm': 'tw-sm',
+    'town-mz': 'tw-mz',
+    'town-zt': 'tw-zt',
+    'town-sqs': 'tw-sqs',
+    'town-hmd': 'tw-hmd',
+    'town-dy': 'tw-dy',
+    'town-lb': 'tw-lb',
+    'town-ln': 'tw-ln',
+    'town-dl': 'tw-dl',
+    'town-sms': 'tw-sms',
+    'town-lt': 'tw-lt',
+  }
+
+  function resolveStationName(code) {
+    const c = String(code || '')
+    if (!c) return ''
+    const opts = stationOptions()
+    const hit = opts.find((s) => String(s.value) === c)
+    return hit ? (hit.name || hit.label) : c
+  }
+
+  function syncCamBindings(cam) {
+    if (!cam || typeof cam !== 'object') return cam
+    const rawList = Array.isArray(cam.bindings) ? cam.bindings : []
+    const uniq = []
+    const seen = new Set()
+    rawList.forEach((b) => {
+      if (!b || (!b.objectId && !b.objectName)) return
+      const ot = b.objectType || 'other'
+      const oid = b.objectId != null ? String(b.objectId) : ''
+      const oname = b.objectName ? String(b.objectName).trim() : (oid ? resolveStationName(oid) : '')
+      if (!oid && !oname) return
+      const sig = `${ot}:${oid || oname}`
+      if (seen.has(sig)) return
+      seen.add(sig)
+      uniq.push({ objectType: ot, objectId: oid, objectName: oname || oid })
+    })
+    cam.bindings = uniq
+    const primary = uniq[0] || null
+    cam.objectType = primary ? primary.objectType : (cam.objectType || 'other')
+    cam.objectId = primary ? primary.objectId : ''
+    cam.objectName = primary ? primary.objectName : ''
+    cam.stationCodes = uniq.filter((b) => b.objectType === 'station' && b.objectId).map((b) => b.objectId)
+    return cam
+  }
+
+  function cameraBindings(cam) {
+    if (!cam || typeof cam !== 'object') return []
+    if (Array.isArray(cam.bindings) && cam.bindings.length) return cam.bindings
+    const list = []
+    if (cam.objectName || cam.objectId) {
+      list.push({
+        objectType: cam.objectType || 'other',
+        objectId: cam.objectId != null ? String(cam.objectId) : '',
+        objectName: cam.objectName || String(cam.objectId),
+      })
+    }
+    if (Array.isArray(cam.stationCodes)) {
+      cam.stationCodes.forEach((code) => {
+        const c = String(code || '')
+        if (!c) return
+        if (!list.some((b) => b.objectType === 'station' && b.objectId === c)) {
+          list.push({ objectType: 'station', objectId: c, objectName: resolveStationName(c) })
+        }
+      })
+    }
+    return list
+  }
+
+  function normalizeCamera(cam) {
+    if (!cam || typeof cam !== 'object') return cam
+    const zones = riverZoneOptions()
+    const towns = townshipOptions()
+
+    const zTargetName = LEGACY_ZONE_KEY_MAP[cam.riverZoneKey] || LEGACY_ZONE_KEY_MAP[cam.riverZoneName] || cam.riverZoneName || ''
+    const zHit = zones.find((z) => z.value === cam.riverZoneKey)
+      || zones.find((z) => z.label === zTargetName || z.label === cam.riverZoneName)
+    if (zHit) {
+      cam.riverZoneKey = zHit.value
+      cam.riverZoneName = zHit.label
+    }
+
+    const tMappedKey = LEGACY_TOWN_KEY_MAP[cam.townshipKey] || cam.townshipKey
+    const tHit = towns.find((t) => t.value === tMappedKey)
+      || towns.find((t) => t.label === cam.townshipName)
+    if (tHit) {
+      cam.townshipKey = tHit.value
+      cam.townshipName = tHit.label
+    }
+    if (!Array.isArray(cam.bindings) || !cam.bindings.length) {
+      cam.bindings = cameraBindings(cam)
+    }
+    syncCamBindings(cam)
+    return cam
+  }
+
+  function buildSeed() {
+    return {
+      version: STORE_VERSION,
+      lastPlatformSyncAt: '2026-12-12 14:45:00',
+      syncedBonus: false,
+      groups: defaultGroups(),
+      cameras: defaultCameras().map(normalizeCamera),
+      presets: defaultPresets(),
+    }
+  }
+
+  function load() {
+    try {
+      const raw = global.localStorage.getItem(STORAGE_KEY)
+      if (raw) {
+        const parsed = JSON.parse(raw)
+        if (parsed && Array.isArray(parsed.cameras) && Array.isArray(parsed.groups)) {
+          if (!Array.isArray(parsed.presets)) parsed.presets = defaultPresets()
+          parsed.cameras.forEach(normalizeCamera)
+          return parsed
+        }
+      }
+    } catch (_) {
+      /* ignore */
+    }
+    const seed = buildSeed()
+    save(seed)
+    return seed
+  }
+
+  function save(store) {
+    try {
+      global.localStorage.setItem(STORAGE_KEY, JSON.stringify(store))
+    } catch (_) {
+      /* ignore */
+    }
+    return store
+  }
+
+  function isLocated(cam) {
+    return (
+      cam &&
+      cam.longitude !== null &&
+      cam.longitude !== '' &&
+      cam.longitude !== undefined &&
+      cam.latitude !== null &&
+      cam.latitude !== '' &&
+      cam.latitude !== undefined &&
+      Number.isFinite(Number(cam.longitude)) &&
+      Number.isFinite(Number(cam.latitude)) &&
+      !(Number(cam.longitude) === 0 && Number(cam.latitude) === 0)
+    )
+  }
+
+  function objectTypeLabel(type) {
+    const hit = OBJECT_TYPES.find((t) => t.value === type)
+    return hit ? hit.label : type || '其他'
+  }
+
+  function objectTypeColor(type) {
+    const hit = OBJECT_TYPES.find((t) => t.value === type)
+    return hit ? hit.color : 'gray'
+  }
+
+  function deviceTypeLabel(type) {
+    const hit = DEVICE_TYPES.find((t) => t.value === type)
+    return hit ? hit.label : type || '枪机'
+  }
+
+  // 从视频聚合平台增量同步：仅更新上游只读字段，不覆盖业务侧维护的绑定与名称
+  function syncFromAggregationPlatform(store) {
+    const stamp = nowText()
+    let updatedCount = 0
+    let addedCount = 0
+    store.cameras.forEach((cam) => {
+      cam.lastSyncAt = stamp
+      updatedCount += 1
+    })
+    if (!store.syncedBonus) {
+      store.syncedBonus = true
+      store.cameras.unshift({
+        id: 'CAM-AGG-HMD-01',
+        externalCode: '33028100001320009901',
+        sourcePlatform: SOURCE_PLATFORM,
+        deviceType: 'panoramic',
+        capabilities: { ptz: true, playback: true, audio: true },
+        onlineStatus: 'online',
+        selfCheckStatus: 'normal',
+        selfCheckMsg: '新接入设备 · 码流正常 · 25fps',
+        lastSyncAt: stamp,
+        videoName: '河姆渡断面-全景球机（新同步）',
+        orgName: '余姚市水文站',
+        objectType: 'section',
+        objectId: 'sec-yj-08',
+        objectName: '河姆渡断面',
+        category: '河道断面/水尺',
+        riverZoneKey: 'zone-xyj',
+        riverZoneName: '下姚江',
+        townshipKey: 'tw-hmd',
+        townshipName: '河姆渡镇',
+        stationCodes: ['7031BG92'],
+        groupIds: ['grp-mainstream'],
+        longitude: 121.35124,
+        latitude: 29.96348,
+        isFrontendVisible: true,
+        isFocus: false,
+        managerName: '待指定',
+        remark: '由视频聚合平台增量同步接入，请核对业务绑定',
+        sceneType: 'river',
+        status: 'enabled',
+      })
+      addedCount = 1
+    }
+    store.lastPlatformSyncAt = stamp
+    save(store)
+    return { stamp, updatedCount, addedCount }
+  }
+
+  // 为视频监控墙提供「实时水雨情要素叠加 (OSD)」模拟数据，按关联测站/工程自动匹配指标
+  const TELEMETRY_TABLE = {
+    '1': { title: '四明湖水库', items: [{ k: '库水位', v: '15.42 m', tone: 'danger', badge: '超汛限 +0.14' }, { k: '入/出库', v: '186 / 92 m³/s' }, { k: '近1h雨量', v: '18.5 mm' }] },
+    '2': { title: '梁辉水库', items: [{ k: '库水位', v: '41.28 m', tone: 'normal', badge: '低于汛限' }, { k: '入/出库', v: '64 / 38 m³/s' }, { k: '近1h雨量', v: '12.0 mm' }] },
+    '4': { title: '陆埠水库', items: [{ k: '库水位', v: '46.32 m', tone: 'warning', badge: '超汛限 +0.13' }, { k: '入/出库', v: '48 / 26 m³/s' }, { k: '近1h雨量', v: '15.2 mm' }] },
+    '13': { title: '双溪口水库', items: [{ k: '库水位', v: '59.86 m', tone: 'normal', badge: '正常' }, { k: '入/出库', v: '82 / 44 m³/s' }, { k: '近1h雨量', v: '14.6 mm' }] },
+    '7030BG08': { title: '永思桥站', items: [{ k: '当前水位', v: '2.74 m', tone: 'warning', badge: '超警戒 +0.04' }, { k: '近1h雨量', v: '11.4 mm' }] },
+    '70304100': { title: '开丰桥站', items: [{ k: '当前水位', v: '2.88 m', tone: 'warning', badge: '超警戒 +0.08' }, { k: '近1h雨量', v: '14.2 mm' }] },
+    '70304700': { title: '蜀山大闸', items: [{ k: '闸上/闸下', v: '2.96 / 2.41 m', tone: 'warning', badge: '超警戒' }, { k: '闸门开度', v: '3孔全开 · 185 m³/s' }] },
+    '70311600': { title: '丈亭站', items: [{ k: '当前水位', v: '2.65 m', tone: 'normal', badge: '警戒以下' }, { k: '近1h雨量', v: '9.8 mm' }] },
+    '70305000': { title: '姚江大闸', items: [{ k: '闸上/外江潮', v: '2.48 / 1.82 m', tone: 'normal', badge: '候潮抢排中' }, { k: '排涝流量', v: '220 m³/s' }] },
+    '7031BG92': { title: '河姆渡站', items: [{ k: '当前水位', v: '2.54 m', tone: 'normal', badge: '正常' }, { k: '近1h雨量', v: '8.4 mm' }] },
+  }
+
+  function telemetryFor(cam) {
+    if (!cam) return null
+    if (Array.isArray(cam.stationCodes) && cam.stationCodes.length) {
+      for (const code of cam.stationCodes) {
+        if (TELEMETRY_TABLE[code]) {
+          return { ...TELEMETRY_TABLE[code], observedAt: '14:45' }
+        }
+      }
+    }
+    if (cam.objectId && TELEMETRY_TABLE[cam.objectId]) {
+      return { ...TELEMETRY_TABLE[cam.objectId], observedAt: '14:45' }
+    }
+    return null
+  }
+
+  function riverZoneOptions() {
+    const fallback = [
+      { value: 'zone-yxb', label: '姚西北区' },
+      { value: 'zone-xyj', label: '下姚江' },
+      { value: 'zone-sms', label: '四明山区' },
+      { value: 'zone-nbs', label: '南部山区' },
+      { value: 'zone-xsh', label: '西上河区' },
+      { value: 'zone-syj', label: '上姚江' },
+    ]
+    if (global.SpatialArchive && global.SpatialArchive.data && Array.isArray(global.SpatialArchive.data.riverZones)) {
+      const list = global.SpatialArchive.data.riverZones
+        .filter((z) => z.status !== 'disabled')
+        .map((z) => ({ value: z.key, label: z.name }))
+      if (list.length) return list
+    }
+    return fallback
+  }
+
+  function townshipOptions() {
+    const fallback = [
+      { value: 'tw-lj', label: '兰江街道' },
+      { value: 'tw-lz', label: '梨洲街道' },
+      { value: 'tw-ym', label: '阳明街道' },
+      { value: 'tw-fs', label: '凤山街道' },
+      { value: 'tw-dt', label: '低塘街道' },
+      { value: 'tw-lx', label: '朗霞街道' },
+      { value: 'tw-ln', label: '梁弄镇' },
+      { value: 'tw-lb', label: '陆埠镇' },
+      { value: 'tw-dl', label: '大岚镇' },
+      { value: 'tw-sms', label: '四明山镇' },
+      { value: 'tw-dy', label: '大隐镇' },
+      { value: 'tw-mz', label: '马渚镇' },
+      { value: 'tw-xce', label: '小曹娥镇' },
+      { value: 'tw-sm', label: '泗门镇' },
+      { value: 'tw-zt', label: '丈亭镇' },
+      { value: 'tw-hmd', label: '河姆渡镇' },
+      { value: 'tw-sqs', label: '三七市镇' },
+      { value: 'tw-hjb', label: '黄家埠镇' },
+      { value: 'tw-lt', label: '鹿亭乡' },
+    ]
+    if (global.SpatialArchive && global.SpatialArchive.data && Array.isArray(global.SpatialArchive.data.townships)) {
+      const list = global.SpatialArchive.data.townships
+        .filter((t) => t.status !== 'disabled')
+        .map((t) => ({ value: t.key, label: t.name }))
+      if (list.length) return list
+    }
+    return fallback
+  }
+
+  function stationOptions() {
+    const fallback = [
+      { value: '7030BG08', label: '永思桥（7030BG08）', name: '永思桥', basin: '西上河区', town: '马渚镇' },
+      { value: '70304100', label: '开丰桥（70304100）', name: '开丰桥', basin: '上姚江', town: '兰江街道' },
+      { value: '70304400', label: '余姚（70304400）', name: '余姚', basin: '上姚江', town: '阳明街道' },
+      { value: '70304700', label: '蜀山大闸上（70304700）', name: '蜀山大闸上', basin: '上姚江', town: '兰江街道' },
+      { value: '70304701', label: '蜀山大闸下（70304701）', name: '蜀山大闸下', basin: '下姚江', town: '丈亭镇' },
+      { value: '70311600', label: '丈亭（70311600）', name: '丈亭', basin: '下姚江', town: '丈亭镇' },
+      { value: '7031BG92', label: '河姆渡（7031BG92）', name: '河姆渡', basin: '下姚江', town: '河姆渡镇' },
+      { value: '70305000', label: '姚江大闸上（70305000）', name: '姚江大闸上', basin: '下姚江', town: '河姆渡镇' },
+    ]
+    if (global.MonitoringPrepStore && typeof global.MonitoringPrepStore.loadStations === 'function') {
+      const loaded = global.MonitoringPrepStore.loadStations([])
+      if (Array.isArray(loaded) && loaded.length) {
+        return loaded
+          .filter((s) => s && s.deleted !== true)
+          .map((s) => ({
+            value: s.code,
+            label: (s.name || s.code) + '（' + s.code + '）',
+            name: s.name || s.code,
+            basin: s.basin || '',
+            town: s.town || '',
+          }))
+      }
+    }
+    return fallback
+  }
+
+  function engineeringOptionsByType(objectType) {
+    if (objectType === 'station') {
+      return stationOptions()
+    }
+    if (global.EngineeringArchive && typeof global.EngineeringArchive.loadActive === 'function') {
+      if (['reservoir', 'sluice', 'pump', 'levee'].includes(objectType)) {
+        const list = global.EngineeringArchive.loadActive().filter((e) => e.type === objectType)
+        if (list.length) {
+          return list.map((e) => ({ value: String(e.id), label: e.name, org: e.manageUnit || '' }))
+        }
+      }
+    }
+    if (objectType === 'section' && global.SpatialArchive && global.SpatialArchive.data && Array.isArray(global.SpatialArchive.data.sections)) {
+      return global.SpatialArchive.data.sections.map((s) => ({ value: s.key, label: s.name, org: '余姚市水文站' }))
+    }
+    const extras = {
+      pond: [
+        { value: 'pond-xfa', label: '下冯岙山塘', org: '下冯岙山塘' },
+        { value: 'pond-ls', label: '雷山山塘', org: '雷山山塘' },
+      ],
+      construction: [
+        { value: 'con-bp2', label: '余姚北排二通道工程', org: '北排二通道建管处' },
+        { value: 'con-yj-bank', label: '姚江干流堤防加固工程', org: '市水利工程建管中心' },
+      ],
+    }
+    return extras[objectType] || []
+  }
+
+  global.VideoStore = {
+    STORAGE_KEY,
+    SOURCE_PLATFORM,
+    OBJECT_TYPES,
+    DEVICE_TYPES,
+    VIDEO_CATEGORIES,
+    clone,
+    nowText,
+    load,
+    save,
+    isLocated,
+    objectTypeLabel,
+    objectTypeColor,
+    deviceTypeLabel,
+    syncFromAggregationPlatform,
+    syncCamBindings,
+    cameraBindings,
+    telemetryFor,
+    riverZoneOptions,
+    townshipOptions,
+    stationOptions,
+    engineeringOptionsByType,
+  }
+})(window)

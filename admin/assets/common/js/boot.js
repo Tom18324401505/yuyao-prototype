@@ -475,6 +475,7 @@ window.mountProPage = function mountProPage(config) {
       ProMenuTree: window.ProMenuTree,
       ProShellLogo: window.ProShellLogo,
       ProShellSystemSwitch: window.ProShellSystemSwitch,
+      ProShellTopMenus: window.ProShellTopMenus,
       ProShellNavbarActions: window.ProShellNavbarActions,
       ProShellSider: window.ProShellSider,
       ProShellBreadcrumb: window.ProShellBreadcrumb,
@@ -487,38 +488,43 @@ window.mountProPage = function mountProPage(config) {
       const themeColorId = ArcoProTheme.getInitialColorId()
       const systemKey = ArcoProRoutes.getSystemOfPageKey(config.pageKey)
       const isBusinessSystem = systemKey === 'business'
-      const configMenuRoutes = isBusinessSystem
-        ? ArcoProRoutes.getSystemRoutes('business', 'config')
-        : []
-      const hasConfigDrawer = isBusinessSystem && configMenuRoutes.length > 0
-      let initialConfigMode = false
-      try {
-        initialConfigMode = hasConfigDrawer && sessionStorage.getItem('arco-pro-sider-config-mode') === '1'
-      } catch (e) {
-        /* ignore */
-      }
+      const topMenus = isBusinessSystem ? ArcoProRoutes.getTopMenus('business') : []
+      const isWorkplacePage = config.pageKey === 'dashboard/workplace'
+      const matchedTopMenu =
+        typeof ArcoProRoutes.getTopMenuOfPageKey === 'function'
+          ? ArcoProRoutes.getTopMenuOfPageKey(config.pageKey)
+          : null
+      // 工作台由右上角图标进入：无一级菜单高亮、不展示侧栏
+      const activeTopMenu = isWorkplacePage
+        ? null
+        : (matchedTopMenu || topMenus[0] || null)
+      const activeTopMenuKey = activeTopMenu ? activeTopMenu.key : ''
+      const moduleRoutes = isWorkplacePage
+        ? []
+        : (isBusinessSystem && activeTopMenuKey
+          ? ArcoProRoutes.getTopMenuRoutes(activeTopMenuKey)
+          : ArcoProRoutes.getSystemSiderRoutes
+            ? ArcoProRoutes.getSystemSiderRoutes(systemKey)
+            : ArcoProRoutes.getSystemRoutes(systemKey))
+      const hideSider = isWorkplacePage || !!(activeTopMenu && activeTopMenu.hideSider)
       return {
         pageKey: config.pageKey,
         collapsed,
         selectedKeys: [config.pageKey],
-        openKeys: collapsed ? [] : ArcoProRoutes.getDefaultOpenKeys(config.pageKey),
-        configOpenKeys: ArcoProRoutes.getDefaultOpenKeys(config.pageKey),
-        configDrawerOpen: initialConfigMode,
-        configMenuRoutes,
-        hasConfigDrawer,
+        openKeys: collapsed || hideSider ? [] : ArcoProRoutes.getDefaultOpenKeys(config.pageKey),
+        topMenus,
+        activeTopMenuKey,
         dark: ArcoProTheme.getInitialDark(),
         themeColorId,
         layoutMode: ArcoProLayout.getInitialMode(),
         navbarScrolled: false,
         isNarrow: typeof window !== 'undefined' ? window.innerWidth <= 768 : false,
         mobileMenuOpen: false,
-        menuRoutes: isBusinessSystem
-          ? ArcoProRoutes.getSystemRoutes('business', 'primary')
-          : ArcoProRoutes.getSystemRoutes(systemKey),
+        menuRoutes: moduleRoutes,
         themeColor: ArcoProTheme.getThemeColor(themeColorId),
         themePresets: ArcoProTheme.presetList,
         showNavbar: ArcoProSettings.navbar,
-        showMenu: ArcoProSettings.menu,
+        menuEnabled: ArcoProSettings.menu,
         showFooter: ArcoProSettings.footer,
         tabBarEnabled: ArcoProSettings.tabBar !== false,
         pageComponent: config.pageComponent || null,
@@ -535,6 +541,18 @@ window.mountProPage = function mountProPage(config) {
       }
     },
     computed: {
+      activeTopMenu() {
+        return (
+          this.topMenus.find((item) => item.key === this.activeTopMenuKey) ||
+          this.topMenus[0] ||
+          null
+        )
+      },
+      showMenu() {
+        if (!this.menuEnabled) return false
+        if (this.activeTopMenu && this.activeTopMenu.hideSider) return false
+        return this.menuRoutes.length > 0
+      },
       breadcrumbItems() {
         if (config.breadcrumb === false) return []
         const path = ArcoProRoutes.getBreadcrumb(this.pageKey)
@@ -563,22 +581,6 @@ window.mountProPage = function mountProPage(config) {
         return this.collapsed
           ? ArcoProSettings.menuCollapsedWidth
           : ArcoProSettings.menuWidth
-      },
-      activeSiderRoutes() {
-        return this.hasConfigDrawer && this.configDrawerOpen
-          ? this.configMenuRoutes
-          : this.menuRoutes
-      },
-      activeSiderOpenKeys: {
-        get() {
-          return this.hasConfigDrawer && this.configDrawerOpen
-            ? this.configOpenKeys
-            : this.openKeys
-        },
-        set(val) {
-          if (this.hasConfigDrawer && this.configDrawerOpen) this.configOpenKeys = val
-          else this.openKeys = val
-        },
       },
     },
     watch: {
@@ -613,43 +615,65 @@ window.mountProPage = function mountProPage(config) {
           this._sideNavbarScroll = null
         }
       },
-      handleMenuClick(key) {
+      navigateByPageKey(key) {
+        if (typeof window.__onForecast2MenuSelect === 'function' && window.__onForecast2MenuSelect(key)) {
+          this.pageKey = key
+          this.selectedKeys = [key]
+          if (this.isNarrow) this.mobileMenuOpen = false
+          return
+        }
         const href = ArcoProPageHref[key]
         if (!href) return
         this.selectedKeys = [key]
         if (this.isNarrow) this.mobileMenuOpen = false
         const current = window.location.pathname.split('/').pop() || 'dashboard.html'
-        if (href !== current) {
-          const target = href + (href.includes('?') ? '&' : '?') + '_v=20261209.6'
+        const currentSearch = window.location.search || ''
+        const currentFull = current + currentSearch
+        if (href !== current && href !== currentFull) {
+          const target = href + (href.includes('?') ? '&' : '?') + '_v=20261217.02'
           if (window.ArcoProPageProgress) ArcoProPageProgress.navigate(target)
           else window.location.href = target
         }
       },
-      openConfigDrawer() {
-        if (!this.hasConfigDrawer) return
-        if (this.collapsed) {
-          this.collapsed = false
-          ArcoProMenuCollapse.persist(false)
-        }
-        const defaults = ArcoProRoutes.getDefaultOpenKeys(this.pageKey)
-        if (defaults.length) {
-          const merged = new Set([...(this.configOpenKeys || []), ...defaults])
-          this.configOpenKeys = Array.from(merged)
-        }
-        this.configDrawerOpen = true
-        try {
-          sessionStorage.setItem('arco-pro-sider-config-mode', '1')
-        } catch (e) {
-          /* ignore */
-        }
+      handleMenuClick(key) {
+        this.navigateByPageKey(key)
       },
-      closeConfigDrawer() {
-        this.configDrawerOpen = false
+      applyTopMenu(menuKey, { navigate } = { navigate: true }) {
+        const menu = this.topMenus.find((item) => item.key === menuKey)
+        if (!menu) return
+        this.activeTopMenuKey = menu.key
+        this.menuRoutes = ArcoProRoutes.getTopMenuRoutes(menu.key)
+        if (menu.hideSider) {
+          this.openKeys = []
+          this.mobileMenuOpen = false
+        } else {
+          const defaults = ArcoProRoutes.getDefaultOpenKeys(this.pageKey)
+          this.openKeys = this.collapsed ? [] : defaults
+          if (this.collapsed) {
+            this.collapsed = false
+            ArcoProMenuCollapse.persist(false)
+          }
+        }
         try {
-          sessionStorage.setItem('arco-pro-sider-config-mode', '0')
+          sessionStorage.setItem('arco-pro-top-menu', menu.key)
         } catch (e) {
           /* ignore */
         }
+        if (!navigate) return
+        // 点击一级菜单一律落到该模块 home（如「调度决策」→ 预报调度方案），避免停在同模块其它页
+        const targetKey = menu.home || ArcoProRoutes.getFirstLeafKey(this.menuRoutes)
+        if (targetKey) this.navigateByPageKey(targetKey)
+      },
+      handleTopMenuSelect(menuKey) {
+        this.applyTopMenu(menuKey, { navigate: true })
+      },
+      goTopMenuHome() {
+        const menu = this.activeTopMenu || this.topMenus[0]
+        if (!menu) {
+          this.navigateByPageKey('dashboard/workplace')
+          return
+        }
+        this.applyTopMenu(menu.key, { navigate: true })
       },
       handleCollapse(collapsed) {
         this.collapsed = collapsed
@@ -764,12 +788,22 @@ window.mountProPage = function mountProPage(config) {
         if (e && e.detail && e.detail.type === 'mode') this.dark = !!e.detail.dark
       }
       window.addEventListener('arco-pro-theme-change', this._onThemeChange)
+      this._onF2ScopeSync = (e) => {
+        const sc = e && e.detail && e.detail.scope
+        if (sc) {
+          const nextKey = `forecast2/quick/${sc}`
+          this.pageKey = nextKey
+          this.selectedKeys = [nextKey]
+        }
+      }
+      window.addEventListener('f2-scope-sync', this._onF2ScopeSync)
       if (typeof config.mounted === 'function') config.mounted.call(this)
     },
     beforeUnmount() {
       this.teardownSideNavbarScroll()
       if (this._onNarrowResize) window.removeEventListener('resize', this._onNarrowResize)
       if (this._onThemeChange) window.removeEventListener('arco-pro-theme-change', this._onThemeChange)
+      if (this._onF2ScopeSync) window.removeEventListener('f2-scope-sync', this._onF2ScopeSync)
     },
     template: window.ProShellTemplate,
   })

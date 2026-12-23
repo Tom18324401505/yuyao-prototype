@@ -94,7 +94,7 @@
       archiveFields() {
         return this.selected ? archiveFields(this.selected) : []
       },
-      // 定开度控制的本库泄洪设施，取自工程档案
+      // 本库泄洪设施，取自工程档案
       facilityOptions() {
         return this.selected && this.selected.type === 'reservoir' ? P.facilityOptions(this.selected.name) : []
       },

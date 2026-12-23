@@ -23,7 +23,7 @@
       subBasin: '子流域',
       river: '河流',
       reach: '河段',
-      section: '控制断面',
+      section: '断面',
       riverZone: '河区',
       spatialZone: '分区',
     }[entity] || '空间对象'
@@ -413,7 +413,7 @@
           basin: '下属子流域',
           subBasin: '关联河流',
           river: '所属河段',
-          reach: '关联控制断面',
+          reach: '关联断面',
           section: '关联河段明细',
           riverZone: '已划区河段',
           township: '覆盖河区',
@@ -734,15 +734,16 @@
           }
           if (entity === 'section') {
             return [
-              { title: '说明', dataIndex: 'name', width: 170 },
-              { title: '左岸堤顶（m）', dataIndex: 'leftCrestText', width: 130 },
-              { title: '右岸堤顶（m）', dataIndex: 'rightCrestText', width: 130 },
-              { title: '河底高程（m）', dataIndex: 'bedText', width: 130 },
-              { title: '警戒水位（m）', dataIndex: 'warnText', width: 130 },
-              { title: '保证水位（m）', dataIndex: 'ensureText', width: 130 },
-              { title: '关联河段', dataIndex: 'reachText', width: 200, ellipsis: true, tooltip: true },
-              { title: '状态', dataIndex: 'status', width: 100, slotName: 'status' },
-              { title: '操作', dataIndex: 'operations', width: 180, slotName: 'operations' },
+              { title: '断面名称', dataIndex: 'name', width: 140 },
+              { title: '左岸堤顶（m）', dataIndex: 'leftCrestText', width: 125 },
+              { title: '右岸堤顶（m）', dataIndex: 'rightCrestText', width: 125 },
+              { title: '河底高程（m）', dataIndex: 'bedText', width: 125 },
+              { title: '警戒水位（m）', dataIndex: 'warnText', width: 120 },
+              { title: '保证水位（m）', dataIndex: 'ensureText', width: 120 },
+              { title: '关联测站', dataIndex: 'stationsText', width: 185, ellipsis: true, tooltip: true },
+              { title: '关联河段', dataIndex: 'reachText', width: 170, ellipsis: true, tooltip: true },
+              { title: '状态', dataIndex: 'status', width: 95, slotName: 'status' },
+              { title: '操作', dataIndex: 'operations', width: 170, slotName: 'operations' },
             ]
           }
           if (entity === 'river') {
@@ -892,6 +893,7 @@
             }
             if (entity === 'section') {
               row.reachText = (item.reachLinks || []).map((link) => store.nameOf('reach', link.reachKey)).filter(Boolean).join('、') || '—'
+              row.stationsText = (item.stations || []).map((s) => (s.name || '—') + (s.code ? '（' + s.code + '）' : '')).join('、') || '—'
               const numText = (value) => (value === null || value === undefined || value === '' || !Number.isFinite(Number(value)) ? '—' : Number(value).toFixed(2))
               row.leftCrestText = numText(item.leftCrest)
               row.rightCrestText = numText(item.rightCrest)

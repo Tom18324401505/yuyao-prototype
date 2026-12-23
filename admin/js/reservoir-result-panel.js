@@ -562,7 +562,7 @@
         })
       },
       planBriefText(stage) {
-        const modeLabels = { level: '水位控制', flow: '流量控制', opening: '定开度控制', directive: '流量指令调度', rule: '规则调度' }
+        const modeLabels = { level: '水位控制', flow: '流量控制', directive: '流量指令调度', rule: '规则调度' }
         const plan = stage && stage.plan
         const member = stage && stage.member
         const modeText = (plan && modeLabels[plan.mode]) || (stage && stage.mode) || (member && member.mode) || ''

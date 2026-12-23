@@ -1,0 +1,514 @@
+/* 现场工作 · 多画面视频监控墙：1/4/9/16分屏 + 自定义视角 + 要素叠加 + 球机云台/回放/抓拍 */
+
+.vw-page {
+  min-width: 0;
+}
+
+.vw-shell {
+  display: flex;
+  align-items: stretch;
+  gap: 14px;
+  min-height: calc(100vh - 168px);
+}
+
+.vw-main {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* ---------- 顶部视角与分屏工具条 ---------- */
+.vw-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 10px 14px;
+  background: var(--color-bg-2);
+  border-radius: 8px;
+  border: 1px solid var(--color-border-2);
+}
+
+.vw-preset-strip {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.vw-preset-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 11px;
+  border-radius: 999px;
+  border: 1px solid var(--color-border-2);
+  background: var(--color-fill-1);
+  color: var(--color-text-2);
+  font-size: 12.5px;
+  line-height: 20px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.vw-preset-pill:hover {
+  border-color: rgba(var(--primary-6), 0.5);
+  color: rgb(var(--primary-6));
+}
+
+.vw-preset-pill.is-active {
+  background: rgba(var(--primary-6), 0.1);
+  border-color: rgb(var(--primary-6));
+  color: rgb(var(--primary-6));
+  font-weight: 600;
+}
+
+.vw-preset-del {
+  font-size: 12px;
+  opacity: 0.6;
+  margin-left: 2px;
+}
+
+.vw-preset-del:hover {
+  opacity: 1;
+  color: #f53f3f;
+}
+
+/* ---------- 画布区 ---------- */
+.vw-stage-card {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  background: var(--color-bg-2);
+  border-radius: 8px;
+  border: 1px solid var(--color-border-2);
+  padding: 12px;
+  min-height: 540px;
+}
+
+.vw-stage-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.vw-stage-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--color-text-1);
+}
+
+.vw-live-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: rgb(var(--primary-6));
+  box-shadow: 0 0 0 3px rgba(var(--primary-6), 0.2);
+}
+
+.vw-grid {
+  flex: 1 1 auto;
+  display: grid;
+  gap: 8px;
+  background: #0a0f1a;
+  padding: 8px;
+  border-radius: 8px;
+  min-height: 490px;
+}
+
+.vw-grid--1 { grid-template-columns: 1fr; grid-template-rows: 1fr; }
+.vw-grid--4 { grid-template-columns: repeat(2, 1fr); grid-template-rows: repeat(2, 1fr); }
+.vw-grid--9 { grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(3, 1fr); }
+.vw-grid--16 { grid-template-columns: repeat(4, 1fr); grid-template-rows: repeat(4, 1fr); }
+
+.vw-cell {
+  position: relative;
+  border-radius: 6px;
+  overflow: hidden;
+  background: #0f172a;
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  min-height: 112px;
+  display: flex;
+  flex-direction: column;
+  transition: border-color 0.15s ease;
+}
+
+.vw-cell:hover {
+  border-color: rgba(56, 189, 248, 0.75);
+}
+
+.vw-cell--empty {
+  background: #111827;
+  border-style: dashed;
+  border-color: rgba(148, 163, 184, 0.24);
+  align-items: center;
+  justify-content: center;
+  color: #64748b;
+  font-size: 12px;
+}
+
+.vw-feed-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.vw-cell-top {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  padding: 6px 8px;
+  background: linear-gradient(rgba(10, 15, 26, 0.85), transparent);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  z-index: 3;
+}
+
+.vw-cell-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #f8fafc;
+  font-size: 12px;
+  font-weight: 600;
+  min-width: 0;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.65);
+}
+
+.vw-cell-name-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vw-status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.vw-status-dot.is-online { background: #00b42a; box-shadow: 0 0 6px #00b42a; }
+.vw-status-dot.is-offline { background: #f53f3f; }
+
+.vw-stream-tag {
+  padding: 0 5px;
+  font-size: 10px;
+  line-height: 16px;
+  border-radius: 3px;
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid rgba(148, 163, 184, 0.3);
+  color: #cbd5e1;
+  flex-shrink: 0;
+}
+
+.vw-cell-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  opacity: 0.25;
+  transition: opacity 0.15s ease;
+}
+
+.vw-cell:hover .vw-cell-actions,
+.vw-cell.is-ptz-open .vw-cell-actions {
+  opacity: 1;
+}
+
+.vw-icon-btn {
+  border: 0;
+  width: 24px;
+  height: 24px;
+  border-radius: 4px;
+  background: rgba(15, 23, 42, 0.72);
+  color: #e2e8f0;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.vw-icon-btn:hover {
+  background: rgb(var(--primary-6));
+  color: #fff;
+}
+
+.vw-icon-btn.is-active {
+  background: rgb(var(--primary-6));
+  color: #fff;
+}
+
+.vw-icon-btn.is-star {
+  color: #f7ba1e;
+}
+
+.vw-cell-clock {
+  position: absolute;
+  right: 8px;
+  bottom: 6px;
+  z-index: 3;
+  font-size: 11px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  color: rgba(226, 232, 240, 0.86);
+  background: rgba(15, 23, 42, 0.62);
+  padding: 2px 6px;
+  border-radius: 4px;
+}
+
+/* ---------- 要素叠加 OSD 浮层 ---------- */
+.vw-osd {
+  position: absolute;
+  left: 8px;
+  bottom: 8px;
+  z-index: 3;
+  padding: 6px 10px;
+  border-radius: 6px;
+  background: rgba(11, 18, 34, 0.78);
+  backdrop-filter: blur(4px);
+  border: 1px solid rgba(56, 189, 248, 0.28);
+  color: #f8fafc;
+  font-size: 11.5px;
+  max-width: 72%;
+  pointer-events: none;
+}
+
+.vw-osd-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: #7dd3fc;
+  font-weight: 600;
+  margin-bottom: 3px;
+}
+
+.vw-osd-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  line-height: 18px;
+  white-space: nowrap;
+}
+
+.vw-osd-k { color: #cbd5e1; }
+.vw-osd-v { font-weight: 600; font-variant-numeric: tabular-nums; }
+.vw-osd-v.is-danger { color: #f87171; }
+.vw-osd-v.is-warning { color: #fbbf24; }
+.vw-osd-v.is-normal { color: #34d399; }
+
+.vw-osd-badge {
+  font-size: 10px;
+  padding: 0 4px;
+  border-radius: 3px;
+  background: rgba(245, 63, 63, 0.24);
+  color: #fca5a5;
+}
+
+/* ---------- 球机云台浮层 ---------- */
+.vw-ptz-pad {
+  position: absolute;
+  right: 10px;
+  top: 38px;
+  z-index: 4;
+  width: 146px;
+  padding: 10px;
+  border-radius: 8px;
+  background: rgba(15, 23, 42, 0.9);
+  border: 1px solid rgba(56, 189, 248, 0.4);
+  color: #f8fafc;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+}
+
+.vw-ptz-title {
+  font-size: 11px;
+  color: #7dd3fc;
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+
+.vw-ptz-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+  margin-bottom: 8px;
+}
+
+.vw-ptz-btn {
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  background: rgba(30, 41, 59, 0.85);
+  color: #e2e8f0;
+  border-radius: 4px;
+  height: 26px;
+  cursor: pointer;
+  font-size: 12px;
+}
+
+.vw-ptz-btn:hover {
+  background: rgb(var(--primary-6));
+  border-color: rgb(var(--primary-6));
+}
+
+.vw-ptz-zoom {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+}
+
+/* ---------- 右侧监控点面板 ---------- */
+.vw-panel {
+  width: 292px;
+  flex-shrink: 0;
+  background: var(--color-bg-2);
+  border-radius: 8px;
+  border: 1px solid var(--color-border-2);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  transition: width 0.2s ease;
+}
+
+.vw-panel.is-collapsed {
+  width: 44px;
+}
+
+.vw-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 12px 10px;
+  border-bottom: 1px solid var(--color-border-2);
+}
+
+.vw-panel-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--color-text-1);
+}
+
+.vw-panel-title::before {
+  content: '';
+  width: 3px;
+  height: 14px;
+  border-radius: 2px;
+  background: rgb(var(--primary-6));
+}
+
+.vw-panel-controls {
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  border-bottom: 1px solid var(--color-border-1);
+}
+
+.vw-panel-list {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  padding: 8px 10px;
+  max-height: calc(100vh - 300px);
+}
+
+.vw-group-box {
+  margin-bottom: 8px;
+  border: 1px solid var(--color-border-1);
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+.vw-group-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 7px 10px;
+  background: var(--color-fill-1);
+  cursor: pointer;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--color-text-1);
+}
+
+.vw-group-items {
+  padding: 4px 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.vw-cam-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 5px 6px;
+  border-radius: 4px;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.vw-cam-row:hover {
+  background: var(--color-fill-2);
+}
+
+.vw-cam-row-left {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex: 1;
+}
+
+.vw-cam-row-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--color-text-1);
+}
+
+.vw-cam-row-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.vw-mini-star {
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  padding: 0 2px;
+  color: var(--color-text-4);
+  font-size: 13px;
+  line-height: 1;
+}
+
+.vw-mini-star.is-focus {
+  color: #f7ba1e;
+}
+
+@media (max-width: 1080px) {
+  .vw-shell {
+    flex-direction: column;
+  }
+  .vw-panel,
+  .vw-panel.is-collapsed {
+    width: 100%;
+  }
+}

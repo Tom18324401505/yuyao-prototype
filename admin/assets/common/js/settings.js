@@ -42,7 +42,7 @@
     colorWeek: false,
     navbar: true,
     menu: true,
-    footer: true,
+    footer: false,
     /** 多标签通栏（仅上下布局 / 窄屏显示）；暂隐藏 */
     tabBar: false,
     /** @deprecated 请用 themeColorPreset；hex 由 arco-theme.js 预设提供 */

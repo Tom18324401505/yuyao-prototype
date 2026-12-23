@@ -10,7 +10,7 @@
   const MODE_LABEL = {
     level: '水位控制',
     flow: '流量控制',
-    opening: '定开度控制',
+    // 定开度控制已全局移除
     directive: '流量指令调度',
     rule: '规则调度',
   }
@@ -847,7 +847,7 @@
         return names.map((name, index) => ({ key: 'LS' + (index + 1), engineering: name, wu0: null, wl0: null, wd0: null, s0: null, fr0: null }))
       },
       buildPlans(reservoirs, dispatch) {
-        const modeMap = { '水位控制': 'level', '流量控制': 'flow', '定开度控制': 'opening', '流量指令调度': 'directive', '规则调度': 'rule' }
+        const modeMap = { '水位控制': 'level', '流量控制': 'flow', '流量指令调度': 'directive', '规则调度': 'rule' }
         const valueOf = (text, pattern) => {
           const match = String(text || '').match(pattern)
           return match ? Number(match[1]) : undefined

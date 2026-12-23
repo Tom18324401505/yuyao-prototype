@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>专家会商 - 洪水调度决策</title>
+  <link rel="shortcut icon" type="image/x-icon" href="assets/images/logo.svg" />
+  <link rel="stylesheet" href="./assets/fonts/index.css" />
+  <link rel="stylesheet" href="./vendor/arco/css/arco.css" />
+  <link rel="stylesheet" href="./vendor/fontawesome/css/all.min.css?v=7.3.0" />
+  <link rel="stylesheet" href="./vendor/fontawesome/css/sharp-light.css?v=7.3.0" />
+  <link rel="stylesheet" href="./assets/common/css/fa-icons.css?v=1.2.18" />
+  <link rel="stylesheet" href="./assets/common/css/arco-theme-pro.css?v=1.0.79" />
+  <link rel="stylesheet" href="./assets/common/css/layout.css?v=20261211.1" />
+  <link rel="stylesheet" href="./assets/common/css/pages-common.css?v=1.0.94" />
+  <link rel="stylesheet" href="./css/expert-consultation.css" />
+</head>
+<body>
+  <div id="app"></div>
+<template id="consult-page">
+  <section class="list-search-table-page consult-page">
+    <a-card class="general-card pro-page-card">
+      <a-tabs v-model:active-key="tab"><a-tab-pane key="records" title="会商记录"></a-tab-pane><a-tab-pane key="experts" title="专家库"></a-tab-pane></a-tabs>
+      <div class="pro-search-panel consult-search">
+        <a-form :model="filters" class="pro-search-form is-collapsed" layout="vertical" @submit-success="search">
+          <a-row :gutter="16">
+            <a-col :xs="24" :sm="12"><a-form-item v-if="isRecords" label="会商类型"><a-select v-model="filters.recordType" :options="meetingTypes" placeholder="全部类型" allow-clear></a-select></a-form-item>
+              <a-form-item v-else label="专家姓名"><a-input v-model="filters.nameQuery" placeholder="请输入专家姓名" allow-clear @press-enter="search"></a-input></a-form-item></a-col>
+            <a-col :xs="24" :sm="12"><a-form-item v-if="isRecords" label="会商日期"><a-date-picker v-model="filters.day" value-format="YYYY-MM-DD" allow-clear></a-date-picker></a-form-item>
+              <a-form-item v-else label="专家类型"><a-select v-model="filters.expertType" :options="expertTypes" placeholder="全部类型" allow-clear></a-select></a-form-item></a-col>
+          </a-row>
+        </a-form>
+        <div class="pro-search-actions is-collapsed"><a-button type="primary" @click="search"><template #icon><icon-search></icon-search></template>查询</a-button>
+          <a-button @click="resetSearch"><template #icon><icon-refresh></icon-refresh></template>重置</a-button></div>
+      </div>
+    </a-card>
+    <a-card class="general-card">
+      <div class="pro-toolbar"><h2 class="pro-menu-title">{{isRecords ? '会商记录' : '专家库'}}</h2>
+        <div class="pro-toolbar-right"><a-button type="primary" @click="isRecords ? openMeeting() : openExpert()"><template #icon><icon-plus></icon-plus></template>{{isRecords ? '开启会商' : '新增专家'}}</a-button>
+          <a-button v-if="!isRecords" :disabled="!visibleExperts.length" @click="exportExperts"><template #icon><icon-download></icon-download></template>导出</a-button></div>
+      </div>
+      <a-table :key="tab" :columns="columns" :data="pageRows" row-key="id" :bordered="false" :pagination="false" :scroll="{x:isRecords ? 1220 : 1080}">
+        <template #plan="{record}"><a-button v-if="record.plan" type="text" size="small" @click="showPlan(record)">查看</a-button><span v-else>—</span></template>
+        <template #operations="{record}"><a-space class="pro-table-ops" :size="4">
+          <a-button type="text" size="small" @click="isRecords ? openMeeting(record) : openExpert(record)">编辑</a-button>
+          <a-button v-if="isRecords" type="text" size="small" @click="exportRecord(record)">导出</a-button>
+          <a-button type="text" size="small" status="danger" @click="remove(tab,record)">删除</a-button>
+        </a-space></template>
+        <template #empty><a-empty :description="emptyText"></a-empty></template>
+      </a-table>
+      <div class="pro-table-footer"><a-pagination :current="currentPage" :page-size="pageSize" :total="rows.length" show-total show-page-size @change="pageNumber=$event" @page-size-change="pageSize=$event;pageNumber=1"></a-pagination></div>
+    </a-card>
+    <a-modal :visible="!!mode" :title="dialogTitle" :width="mode==='meeting' ? 760 : mode==='expert' ? 600 : 460" modal-class="consult-modal" unmount-on-close @cancel="close">
+      <a-form v-if="mode==='expert' || mode==='meeting'" ref="editor" :model="draft" layout="vertical">
+        <div v-if="mode==='expert'" class="consult-grid">
+          <a-form-item v-for="(k,i) in expertKeys.slice(1)" :key="k" :field="k" :label="expertHeaders[i+1]" :rules="['name','type'].includes(k) ? [{required:true,message:'请填写'+expertHeaders[i+1]}] : []">
+            <a-select v-if="k==='type'" v-model="draft.type" :options="expertTypes" placeholder="请选择专家类型"></a-select>
+            <a-input v-else v-model="draft[k]" :placeholder="'请输入'+expertHeaders[i+1]"></a-input>
+          </a-form-item>
+        </div>
+        <template v-else>
+          <div class="consult-grid">
+            <a-form-item field="title" label="会商标题" :rules="required('会商标题')"><a-input v-model="draft.title"></a-input></a-form-item>
+            <a-form-item field="time" label="会商时间" :rules="required('会商时间')"><a-date-picker v-model="draft.time" show-time format="YYYY-MM-DD HH:mm" value-format="YYYY-MM-DD HH:mm"></a-date-picker></a-form-item>
+            <a-form-item label="会商地点"><a-input v-model="draft.place"></a-input></a-form-item>
+            <a-form-item field="type" label="会商类型" :rules="required('会商类型')"><a-select v-model="draft.type" :options="meetingTypes"></a-select></a-form-item>
+            <a-form-item field="year" label="年份" :rules="[{type:'number',min:1900,max:9999,message:'年份应在1900至9999之间'}]"><a-input-number v-model="draft.year" :precision="0" :min="1900" :max="9999"></a-input-number></a-form-item>
+            <a-form-item label="台风"><a-auto-complete v-model="draft.event" :data="events.map(e=>e.name)" allow-clear></a-auto-complete></a-form-item>
+            <a-form-item class="consult-span" label="会商方案"><a-select v-model="draft.plan" :options="planOptions" placeholder="请选择会商方案" allow-clear allow-search></a-select></a-form-item>
+          </div>
+          <h3 class="consult-section">选择专家 <span>已选 {{draft.people.length}} 位</span></h3>
+          <a-input v-model="personQuery" placeholder="按专家姓名筛选" allow-clear></a-input>
+          <div class="consult-choices"><a-checkbox v-for="p in candidates" :key="p.id" :model-value="draft.people.some(x=>x.id===p.id)" @change="togglePerson(p,$event)">{{p.name}} · {{p.type}}</a-checkbox>
+            <a-empty v-if="!candidates.length" :description="personQuery ? '未找到匹配专家' : '请先到专家库新增专家'"></a-empty></div>
+          <a-form-item field="topic" label="内容主题" :rules="required('内容主题')"><a-textarea v-model="draft.topic"></a-textarea></a-form-item>
+          <template v-if="draft.id"><h3 class="consult-section">专家意见</h3><a-form-item v-for="p in draft.people" :key="p.id" :label="p.name+' · '+(p.role || p.type)"><a-textarea v-model="p.opinion"></a-textarea></a-form-item>
+            <a-form-item label="会商一致意见"><a-textarea v-model="draft.consensus"></a-textarea></a-form-item></template>
+        </template>
+      </a-form>
+      <template v-if="mode==='plan'"><h3 class="consult-section">{{draft.plan}}</h3><p>{{draft.planDescription || '暂无方案说明'}}</p></template>
+      <p v-if="mode==='delete'">确认删除「{{draft.title || draft.name}}」？</p>
+      <a-alert v-if="error" type="error">{{error}}</a-alert>
+      <template #footer><a-button @click="close">{{mode==='plan'?'关闭':'取消'}}</a-button>
+        <a-button v-if="mode==='delete'" type="primary" status="danger" @click="confirmDelete">确认删除</a-button>
+        <a-button v-if="mode==='expert' || mode==='meeting'" type="primary" @click="submitEditor">{{mode==='expert'?'保存专家':draft.id?'保存会商记录':'开启专家会商'}}</a-button></template>
+    </a-modal>
+  </section>
+</template>
+  <script src="./vendor/vue/vue.global.prod.js"></script>
+  <script src="./vendor/arco/arco-vue.min.js"></script>
+  <script src="./assets/common/js/fa-icons.js?v=20261216.01"></script>
+  <script src="./assets/common/js/settings.js?v=20261217.02"></script>
+  <script src="./assets/common/js/locale.js?v=20261217.13"></script>
+  <script src="./assets/common/js/auth.js?v=1.2.10"></script>
+  <script src="./assets/common/js/routes.js?v=20261217.15"></script>
+  <script src="./assets/common/js/arco-theme.js?v=1.3.8"></script>
+  <script src="./assets/common/js/shell.js?v=20261216.05"></script>
+  <script src="./assets/common/js/boot.js?v=20261217.02"></script>
+  <script src="./js/field-typhoon-store.js?v=1.0.1"></script>
+  <script src="./js/forecast2-store.js?v=20261217.11"></script>
+  <script src="./js/expert-consultation.js"></script>
+</body>
+</html>

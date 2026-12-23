@@ -324,7 +324,7 @@
         return this.drawerMode === 'create' ? '新增' + this.pageMeta.label : '编辑' + this.pageMeta.label
       },
       typhoonOptions() {
-        return this.typhoons.map((item) => ({ label: item.name + '（' + item.code + '）', value: item.id }))
+        return this.typhoons.map((item) => ({ label: (window.FieldTyphoonStore && FieldTyphoonStore.eventDisplayLabel ? FieldTyphoonStore.eventDisplayLabel(item) : item.name), value: item.id }))
       },
       hasAdvancedFilters() {
         return !!String(this.form.keyword || '').trim() || !!this.form.source || !!this.form.regionId || !!this.form.typhoonId
@@ -521,7 +521,7 @@
       typhoonText(record) {
         if (!record) return '—'
         const hit = this.typhoons.find((item) => item.id === record.typhoonId)
-        return hit ? hit.name + '（' + hit.code + '）' : (record.typhoonName || '—')
+        return hit ? ((window.FieldTyphoonStore && FieldTyphoonStore.eventDisplayLabel) ? FieldTyphoonStore.eventDisplayLabel(hit) : hit.name) : (record.typhoonName || '—')
       },
       typhoonShortName(record) {
         if (!record) return '—'

@@ -78,7 +78,7 @@
       memberScrollX() {
         return this.isNarrow ? 500 : 786
       },
-      // 定开度控制的本库泄洪设施，取自工程档案
+      // 本库泄洪设施，取自工程档案
       memberFacilityOptions() {
         return this.memberForm && this.memberForm.projectType === 'reservoir' ? P.facilityOptions(this.memberForm.projectName) : []
       },

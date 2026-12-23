@@ -126,10 +126,32 @@
     'icon-redo': `${FA_STYLE} fa-rotate-right`,
     'icon-eraser': `${FA_STYLE} fa-eraser`,
     'icon-location': `${FA_STYLE} fa-location-dot`,
+    /* 现场工作子菜单：按业务语义区分，避免共用定位点 */
+    'icon-field-warning': `${FA_STYLE} fa-bullhorn`,
+    'icon-field-typhoon': `${FA_STYLE} fa-hurricane`,
+    'icon-field-briefing': `${FA_STYLE} fa-cloud-showers-heavy`,
+    'icon-field-forecast': `${FA_STYLE} fa-cloud-sun-rain`,
+    'icon-field-response': `${FA_STYLE} fa-siren-on`,
+    'icon-field-dispatch': `${FA_STYLE} fa-sliders`,
+    'icon-field-urban-flood': `${FA_STYLE} fa-house-flood-water`,
+    'icon-field-flash-flood': `${FA_STYLE} fa-mountain-sun`,
+    'icon-field-construction': `${FA_STYLE} fa-helmet-safety`,
+    'icon-field-rescue': `${FA_STYLE} fa-life-ring`,
+    /* 统一门户子菜单 */
+    'icon-portal-home': `${FA_STYLE} fa-house`,
+    'icon-portal-orgs': `${FA_STYLE} fa-sitemap`,
+    'icon-portal-users': `${FA_STYLE} fa-users`,
+    'icon-portal-app-auth': `${FA_STYLE} fa-key`,
+    'icon-portal-roles': `${FA_STYLE} fa-user-shield`,
+    'icon-portal-catalog': `${FA_STYLE} fa-bars-staggered`,
+    'icon-portal-sessions': `${FA_STYLE} fa-shield-halved`,
+    'icon-portal-logs': `${FA_STYLE} fa-clock-rotate-left`,
+    'icon-portal-stats': `${FA_STYLE} fa-chart-mixed`,
     'icon-gauge': `${FA_STYLE} fa-table-columns`,
     'icon-map': `${FA_STYLE} fa-map-location-dot`,
     'icon-rain': `${FA_STYLE} fa-cloud-rain`,
     'icon-water': `${FA_STYLE} fa-water`,
+    'icon-forecast2-quick': `${FA_STYLE} fa-bolt`,
     'icon-flow': `${FA_STYLE} fa-diagram-project`,
     'icon-polygon': `${FA_STYLE} fa-draw-polygon`,
     'icon-bridge': `${FA_STYLE} fa-bridge`,
@@ -177,6 +199,13 @@
         size: { type: [Number, String], default: null },
       },
       computed: {
+        restAttrs() {
+          const rest = {}
+          Object.keys(this.$attrs || {}).forEach((k) => {
+            if (k !== 'class' && k !== 'style') rest[k] = this.$attrs[k]
+          })
+          return rest
+        },
         iconClasses() {
           const extra = this.$attrs.class
           const list = ['pro-fa-icon', ...faClass.trim().split(/\s+/)]
@@ -194,10 +223,13 @@
           if (this.size != null) {
             base.fontSize = typeof this.size === 'number' ? this.size + 'px' : String(this.size)
           }
+          if (typeof attrStyle === 'string' && attrStyle.trim()) {
+            return [attrStyle, base]
+          }
           return base
         },
       },
-      template: '<i :class="iconClasses" :style="iconStyle" aria-hidden="true"></i>',
+      template: '<i v-bind="restAttrs" :class="iconClasses" :style="iconStyle" aria-hidden="true"></i>',
     }
   }
 

@@ -6,7 +6,8 @@
   const PREFIX = 'yy.monitoringPrep.v1.'
   const KEYS = {
     stations: PREFIX + 'stations',
-    inflowSchemes: PREFIX + 'inflowSchemes',
+    inflowSchemes: PREFIX + 'inflowSchemes.v2',
+    outflowSchemes: PREFIX + 'outflowSchemes.v1',
     designStorms: PREFIX + 'designStorms',
     historicalStorms: PREFIX + 'historicalStorms',
     historicalFloods: PREFIX + 'historicalFloods',
@@ -55,6 +56,64 @@
     }
   }
 
+  const TOWN_COORDS = [
+    { name: '阳明街道', lat: 30.048, lng: 121.152 },
+    { name: '梨洲街道', lat: 30.008, lng: 121.162 },
+    { name: '凤山街道', lat: 30.056, lng: 121.182 },
+    { name: '兰江街道', lat: 30.025, lng: 121.132 },
+    { name: '朗霞街道', lat: 30.092, lng: 121.094 },
+    { name: '低塘街道', lat: 30.128, lng: 121.148 },
+    { name: '梁弄镇',   lat: 29.946, lng: 121.052 },
+    { name: '大岚镇',   lat: 29.835, lng: 121.095 },
+    { name: '四明山镇', lat: 29.776, lng: 121.062 },
+    { name: '鹿亭乡',   lat: 29.855, lng: 121.185 },
+    { name: '大隐镇',   lat: 29.930, lng: 121.333 },
+    { name: '陆埠镇',   lat: 29.963, lng: 121.236 },
+    { name: '丈亭镇',   lat: 30.011, lng: 121.284 },
+    { name: '河姆渡镇', lat: 29.979, lng: 121.330 },
+    { name: '三七市镇', lat: 30.042, lng: 121.338 },
+    { name: '马渚镇',   lat: 30.064, lng: 121.045 },
+    { name: '牟山镇',   lat: 30.070, lng: 121.019 },
+    { name: '泗门镇',   lat: 30.175, lng: 121.036 },
+    { name: '小曹娥镇', lat: 30.224, lng: 121.022 },
+    { name: '临山镇',   lat: 30.172, lng: 120.955 },
+    { name: '黄家埠镇', lat: 30.128, lng: 120.916 },
+  ]
+
+  function inferRiverZone(lat, lng) {
+    if (lat < 29.93 && lng < 121.17) return '四明山区'
+    if (lat < 29.99 && lng >= 121.14 && lng < 121.36) return '南部山区'
+    if (lat >= 30.11) return '姚西北区'
+    if (lng < 121.10) return '西上河区'
+    if (lng >= 121.25) return '下姚江'
+    return '上姚江'
+  }
+
+  function inferNearestTown(lat, lng) {
+    let best = TOWN_COORDS[0].name
+    let bestDist = Infinity
+    for (let i = 0; i < TOWN_COORDS.length; i += 1) {
+      const t = TOWN_COORDS[i]
+      const d = (lat - t.lat) * (lat - t.lat) + (lng - t.lng) * (lng - t.lng)
+      if (d < bestDist) {
+        bestDist = d
+        best = t.name
+      }
+    }
+    return best
+  }
+
+  function hydrateStationSpatial(record) {
+    if (!record) return record
+    const lat = Number(record.lat)
+    const lng = Number(record.lng)
+    if (Number.isFinite(lat) && Number.isFinite(lng) && lat >= 29.6 && lat <= 30.4 && lng >= 120.8 && lng <= 121.8) {
+      if (!String(record.basin || '').trim()) record.basin = inferRiverZone(lat, lng)
+      if (!String(record.town || '').trim()) record.town = inferNearestTown(lat, lng)
+    }
+    return record
+  }
+
   /**
    * 测站台账：已有本地数据优先，其次导入数据与内置示例。
    * 未人工编辑过的测站随导入版本更新；人工编辑过的测站保持本地内容。
@@ -67,7 +126,9 @@
       ? clone(saved)
       : (incomingStations.length ? [] : clone(seed || []))
     const records = base
-    if (!incomingStations.length) return records.filter((record) => record.deleted !== true)
+    if (!incomingStations.length) {
+      return records.filter((record) => record.deleted !== true).map(hydrateStationSpatial)
+    }
 
     incomingStations.forEach((item) => {
       const index = records.findIndex((record) => record.code === item.code)
@@ -80,7 +141,7 @@
         records[index] = Object.assign({}, current, clone(item), { sourceImportRevision: incoming.revision })
       }
     })
-    return records.filter((record) => record.deleted !== true)
+    return records.filter((record) => record.deleted !== true).map(hydrateStationSpatial)
   }
 
   function saveStations(records) {

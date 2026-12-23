@@ -1,11 +1,12 @@
 /**
  * 调度预案共享脚本：单工程调度方案、联合调度场景及其参数表单。
- * - 预设在「调度预案」两个页面维护，发起预报调度时复用；预设不设版本。
- * - 带入发起页后为待确认值，最终以发起页确认值为准。
- * - 原型数据为示意值，持久化到本地存储；闸孔、机组清单与平原预报发起页保持一致。
+ * - 与「预报调度 2.0 · 一键模式」共用同一套水库四模式参数口径、物理约束校核与共享表单组件（DispatchParamForm）。
+ * - 预设在「调度预案」维护，一键模式与发起页均可实时读取、带入及反向沉淀。
+ * - 严格剥离手填预警水位/预警流量：统一挂钩工程档案特征水位与下游安全泄量只读基准。
  */
 ;(function () {
-  const STORAGE_KEY = 'yy-dispatch-preset-v1'
+  const STORAGE_KEY = 'yy-dispatch-preset-v3'
+  const LEGACY_STORAGE_KEY = 'yy-dispatch-preset-v2'
   const clone = value => JSON.parse(JSON.stringify(value))
   const isNum = value => value !== null && value !== undefined && value !== '' && Number.isFinite(Number(value))
 
@@ -17,49 +18,119 @@
   const TYPE_LABEL = { reservoir: '水库', sluice: '水闸', pump: '泵站' }
   const TYPE_COLOR = { reservoir: 'arcoblue', sluice: 'green', pump: 'orange' }
 
-  // 水库调度模式与水库预报发起页一致；水闸、泵站为各自的固定模式
+  // 水库四种标准调度模式；水闸、泵站为各自的固定模式
   const RESERVOIR_MODES = [
     { value: 'level', label: '水位控制' },
     { value: 'flow', label: '流量控制' },
-    { value: 'opening', label: '定开度控制' },
     { value: 'directive', label: '流量指令调度' },
     { value: 'rule', label: '规则调度' },
   ]
   const MODE_LABEL = Object.fromEntries(
-    RESERVOIR_MODES.map(mode => [mode.value, mode.label]).concat([['gate-opening', '逐孔开度'], ['pump-flow', '机组排水流量']])
+    RESERVOIR_MODES.map(mode => [mode.value, mode.label]).concat([
+      ['gate-opening', '启闭控泄'],
+      ['pump-flow', '启停抽排'],
+    ])
   )
+  const MODE_SHORT_BADGE = {
+    level: '位',
+    flow: '流',
+    directive: '令',
+    rule: '规',
+  }
+  const REACH_STRATEGY_OPTIONS = [
+    { value: 'fast', label: '尽快达标（按控泄上限）' },
+    { value: 'uniform', label: '时段内均匀控泄达标' },
+  ]
+  const BELOW_RULE_OPTIONS = [
+    { value: 'eco', label: '不泄洪（仅维持生态基流）' },
+    { value: 'inflow', label: '来多少泄多少（维持水位）' },
+  ]
+  const ABOVE_RULE_OPTIONS = [
+    { value: 'open', label: '按当前水位最大泄流能力敞泄保坝' },
+    { value: 'maxSafe', label: '按设计最大泄量控泄' },
+  ]
+  const INTERP_MODE_OPTIONS = [
+    { value: 'step', label: '阶梯保持（按闸门/指令实际时段执行）' },
+    { value: 'linear', label: '线性插值（渐变过渡）' },
+  ]
+
   function modesFor(type) {
-    return type === 'reservoir' ? RESERVOIR_MODES.map(mode => mode.value) : type === 'sluice' ? ['gate-opening'] : type === 'pump' ? ['pump-flow'] : []
+    return type === 'reservoir'
+      ? RESERVOIR_MODES.map(mode => mode.value)
+      : type === 'sluice'
+        ? ['gate-opening']
+        : type === 'pump'
+          ? ['pump-flow']
+          : []
   }
 
-  // 可配置多套方案的工程：水库预报、平原预报发起页的参与工程；其余工程只读查看
+  // 四大骨干水库基准特征值（与 engineering-shared.js v4 保持一致，档案缺失时兜底）
+  const FALLBACK_RESERVOIR_META = {
+    四明湖水库: {
+      deadLevel: 11.5, floodLimit: 15.28, normalPool: 16.28, floodHigh: 17.28, designLevel: 17.88, checkLevel: 18.42,
+      maxDischarge: 520, safeDischarge: 80, rateLimit: 0.3,
+      facilities: [
+        { value: 'DIS-SMH-01', label: '四明湖溢洪道（3孔 · 最大开度4.0m）', name: '四明湖溢洪道', maxHoles: 3, maxOpening: 4.0, maxDischarge: 520 },
+      ],
+    },
+    梁辉水库: {
+      deadLevel: 36.2, floodLimit: 41.5, normalPool: 45.2, floodHigh: 46.68, designLevel: 47.08, checkLevel: 48.05,
+      maxDischarge: 210, safeDischarge: 100, rateLimit: 1.0,
+      facilities: [
+        { value: 'DIS-LH-01', label: '梁辉溢洪道（2孔 · 最大开度3.2m）', name: '梁辉溢洪道', maxHoles: 2, maxOpening: 3.2, maxDischarge: 210 },
+      ],
+    },
+    陆埠水库: {
+      deadLevel: 42.3, floodLimit: 46.19, normalPool: 47.2, floodHigh: 48.19, designLevel: 48.59, checkLevel: 49.1,
+      maxDischarge: 120, safeDischarge: 100, rateLimit: 0.08,
+      facilities: [
+        { value: 'DIS-LB-01', label: '陆埠溢洪道（2孔 · 最大开度2.5m）', name: '陆埠溢洪道', maxHoles: 2, maxOpening: 2.5, maxDischarge: 120 },
+      ],
+    },
+    双溪口水库: {
+      deadLevel: 54.6, floodLimit: 60.1, normalPool: 63.0, floodHigh: 67.2, designLevel: 67.6, checkLevel: 68.35,
+      maxDischarge: 240, safeDischarge: 167, rateLimit: 1.0,
+      facilities: [
+        { value: 'DIS-SXK-01', label: '双溪口溢洪道（3孔 · 最大开度3.5m）', name: '双溪口溢洪道', maxHoles: 3, maxOpening: 3.5, maxDischarge: 240 },
+      ],
+    },
+  }
+
+  // 9 座重点水闸 & 6 座重点泵站基准档案（与一键模式、专家模式、工程档案全链路 1:1 对齐）
+  const ALIGNED_SLUICE_META = {
+    斗门闸:       { fallbackId: 'x-gate-dm',  totalHoles: 3,  designFlow: 150, defaultEnabled: false, defaultOpenLevel: 0.0, defaultHoles: 3,  typhoonEnabled: true,  typhoonOpenLevel: 1.2, typhoonHoles: 3,  specText: '3×6.0m · 内河节制闸' },
+    后海舍节制闸: { fallbackId: 'x-gate-hhs', totalHoles: 7,  designFlow: 260, defaultEnabled: true,  defaultOpenLevel: 1.0, defaultHoles: 7,  typhoonEnabled: true,  typhoonOpenLevel: 0.8, typhoonHoles: 7,  specText: '7×8.0m · 节制闸' },
+    侯青江节制闸: { fallbackId: 'x-gate-hqj', totalHoles: 6,  designFlow: 180, defaultEnabled: true,  defaultOpenLevel: 0.0, defaultHoles: 6,  typhoonEnabled: true,  typhoonOpenLevel: 0.0, typhoonHoles: 6,  specText: '总孔数 6 · 节制闸' },
+    慈江大闸:     { fallbackId: 'x-gate-cj',  totalHoles: 4,  designFlow: 210, defaultEnabled: false, defaultOpenLevel: 0.0, defaultHoles: 4,  typhoonEnabled: true,  typhoonOpenLevel: 1.0, typhoonHoles: 4,  specText: '4×8.25m · 排涝节制闸' },
+    上虞枢纽闸:   { fallbackId: 'x-gate-sy',  totalHoles: 6,  designFlow: 240, defaultEnabled: true,  defaultOpenLevel: 3.6, defaultHoles: 6,  typhoonEnabled: true,  typhoonOpenLevel: 3.2, typhoonHoles: 6,  specText: '总孔数 6 · 枢纽节制闸' },
+    通明闸:       { fallbackId: 'x-gate-tm',  totalHoles: 4,  designFlow: 160, defaultEnabled: false, defaultOpenLevel: 0.0, defaultHoles: 4,  typhoonEnabled: true,  typhoonOpenLevel: 1.2, typhoonHoles: 4,  specText: '总孔数 4 · 通明江口门' },
+    陶家路闸:     { fallbackId: 'x-gate-tjl', totalHoles: 7,  designFlow: 320, defaultEnabled: true,  defaultOpenLevel: 1.5, defaultHoles: 7,  typhoonEnabled: true,  typhoonOpenLevel: 1.2, typhoonHoles: 7,  specText: '总孔数 7 · 杭州湾感潮口门' },
+    临海浦闸:     { fallbackId: 'x-gate-lhp', totalHoles: 6,  designFlow: 280, defaultEnabled: true,  defaultOpenLevel: 1.5, defaultHoles: 6,  typhoonEnabled: true,  typhoonOpenLevel: 1.2, typhoonHoles: 6,  specText: '总孔数 6 · 杭州湾感潮口门' },
+    姚江大闸:     { fallbackId: 'x-gate-yj',  totalHoles: 36, designFlow: 960, defaultEnabled: true,  defaultOpenLevel: 0.0, defaultHoles: 36, typhoonEnabled: true,  typhoonOpenLevel: 0.0, typhoonHoles: 36, specText: '总孔数 36 · 姚江东泄总口门' },
+  }
+  const ALIGNED_PUMP_META = {
+    乐安湖泵站: { fallbackId: 'x-pump-lah', totalUnits: 6, designFlow: 120, defaultEnabled: true,  defaultStartLevel: 2.8, defaultFlow: 120, typhoonEnabled: true, typhoonStartLevel: 2.4, typhoonFlow: 120, specText: '6×20m³/s · 排涝泵站' },
+    泗门泵站:   { fallbackId: 'x-pump-sm',  totalUnits: 5, designFlow: 100, defaultEnabled: true,  defaultStartLevel: 1.5, defaultFlow: 100, typhoonEnabled: true, typhoonStartLevel: 1.2, typhoonFlow: 100, specText: '5×20m³/s · 排涝泵站' },
+    侯青江泵站: { fallbackId: 'x-pump-hqj', totalUnits: 4, designFlow: 80,  defaultEnabled: true,  defaultStartLevel: 1.2, defaultFlow: 80,  typhoonEnabled: true, typhoonStartLevel: 1.0, typhoonFlow: 80,  specText: '4×20m³/s · 排涝泵站' },
+    慈江泵站:   { fallbackId: 'x-pump-cj',  totalUnits: 4, designFlow: 100, defaultEnabled: false, defaultStartLevel: 1.5, defaultFlow: 100, typhoonEnabled: true, typhoonStartLevel: 1.2, typhoonFlow: 100, specText: '4×25m³/s · 排涝泵站' },
+    上虞枢纽泵: { fallbackId: 'x-pump-sy',  totalUnits: 6, designFlow: 165, defaultEnabled: true,  defaultStartLevel: 3.0, defaultFlow: 165, typhoonEnabled: true, typhoonStartLevel: 2.6, typhoonFlow: 165, specText: '6×27.5m³/s · 排涝泵站' },
+    陶家路泵站: { fallbackId: 'x-pump-tjl', totalUnits: 5, designFlow: 200, defaultEnabled: true,  defaultStartLevel: 1.5, defaultFlow: 200, typhoonEnabled: true, typhoonStartLevel: 1.2, typhoonFlow: 200, specText: '5×40m³/s · 排涝泵站' },
+  }
+
+  // 可配置多套方案的工程：4 座水库 + 9 座重点水闸 + 6 座重点泵站（全链路统一）
   const CONFIGURABLE = [
     { type: 'reservoir', name: '四明湖水库' },
     { type: 'reservoir', name: '梁辉水库' },
     { type: 'reservoir', name: '陆埠水库' },
     { type: 'reservoir', name: '双溪口水库' },
-    { type: 'sluice', name: '蜀山大闸' },
-    { type: 'sluice', name: '丈亭闸' },
-    { type: 'pump', name: '梁辉泵站' },
-    { type: 'pump', name: '城区泵站' },
+    ...Object.keys(ALIGNED_SLUICE_META).map(name => ({ type: 'sluice', name })),
+    ...Object.keys(ALIGNED_PUMP_META).map(name => ({ type: 'pump', name })),
   ]
-  // 未建立工程档案的参与工程，在工程目录中单独补充
   const EXTRA_PROJECTS = [
     { id: 'x-sxk-reservoir', type: 'reservoir', name: '双溪口水库' },
-    { id: 'x-city-pump', type: 'pump', name: '城区泵站' },
+    ...Object.entries(ALIGNED_SLUICE_META).map(([name, m]) => ({ id: m.fallbackId, type: 'sluice', name })),
+    ...Object.entries(ALIGNED_PUMP_META).map(([name, m]) => ({ id: m.fallbackId, type: 'pump', name })),
   ]
-  const SLUICE_HOLES = {
-    蜀山大闸: [
-      { id: 'GK-SS-01', no: 1, max: 2 },
-      { id: 'GK-SS-02', no: 2, max: 2 },
-      { id: 'GK-SS-03', no: 3, max: 2 },
-    ],
-    丈亭闸: [
-      { id: 'GK-ZT-01', no: 1, max: 1.6 },
-      { id: 'GK-ZT-02', no: 2, max: 1.6 },
-    ],
-  }
-  const PUMP_UNITS = { 梁辉泵站: ['1# 机组', '2# 机组'], 城区泵站: ['1# 机组'] }
 
   let seq = 0
   function nextId(prefix) {
@@ -78,7 +149,72 @@
       : list.filter(item => item.enabled !== false)
   }
 
-  // 工程目录：工程档案中的水库、水闸、泵站，加上未建档的参与工程。停用工程不进入下拉。
+  function reservoirMeta(projectName) {
+    const fallback = FALLBACK_RESERVOIR_META[projectName] || {
+      deadLevel: 10, floodLimit: 15, normalPool: 16, floodHigh: 17, designLevel: 17.5, checkLevel: 18,
+      maxDischarge: 200, safeDischarge: 80, rateLimit: 0.3,
+      facilities: [{ value: 'DIS-DEFAULT-01', label: '溢洪道（2孔 · 最大开度3.0m）', name: '溢洪道', maxHoles: 2, maxOpening: 3.0, maxDischarge: 200 }],
+    }
+    const arc = selectableArchives().find(item => item.type === 'reservoir' && item.name === projectName)
+    if (!arc) return clone(fallback)
+    const arcFacs = (arc.dischargeStructures || [])
+      .filter(item => item && item.structureId)
+      .map(item => {
+        const holes = Number(item.openingCount) || 2
+        const maxOpen = Number(item.maxOpening) || (fallback.facilities[0] ? fallback.facilities[0].maxOpening : 4.0)
+        return {
+          value: item.structureId,
+          label: `${item.name}（${holes}孔 · 最大开度${maxOpen}m）`,
+          name: item.name,
+          maxHoles: holes,
+          maxOpening: maxOpen,
+          maxDischarge: Number(item.maxDischarge) || Number(arc.maxDischarge) || fallback.maxDischarge,
+        }
+      })
+    return {
+      deadLevel: isNum(arc.deadWaterLevel) ? Number(arc.deadWaterLevel) : fallback.deadLevel,
+      floodLimit: isNum(arc.floodLimitLevel) ? Number(arc.floodLimitLevel) : fallback.floodLimit,
+      normalPool: isNum(arc.normalPoolLevel) ? Number(arc.normalPoolLevel) : fallback.normalPool,
+      floodHigh: isNum(arc.floodControlHighLevel) ? Number(arc.floodControlHighLevel) : fallback.floodHigh,
+      designLevel: isNum(arc.designFloodLevel) ? Number(arc.designFloodLevel) : fallback.designLevel,
+      checkLevel: isNum(arc.checkFloodLevel) ? Number(arc.checkFloodLevel) : fallback.checkLevel,
+      maxDischarge: isNum(arc.maxDischarge) ? Number(arc.maxDischarge) : fallback.maxDischarge,
+      safeDischarge: isNum(arc.downstreamSafeDischarge) ? Number(arc.downstreamSafeDischarge) : fallback.safeDischarge,
+      rateLimit: isNum(arc.levelChangeRateLimit) ? Number(arc.levelChangeRateLimit) : fallback.rateLimit,
+      facilities: arcFacs.length ? arcFacs : clone(fallback.facilities),
+    }
+  }
+
+  function sluiceMeta(projectName) {
+    const fb = ALIGNED_SLUICE_META[projectName] || {
+      totalHoles: 4, designFlow: 150, defaultEnabled: true, defaultOpenLevel: 1.2, defaultHoles: 4, typhoonEnabled: true, typhoonOpenLevel: 1.0, typhoonHoles: 4, specText: '水闸工程',
+    }
+    const arc = selectableArchives().find(item => item.type === 'sluice' && item.name === projectName)
+    if (!arc) return clone(fb)
+    const arcHoles = isNum(arc.gateHoleCount || arc.holeCount) ? Number(arc.gateHoleCount || arc.holeCount) : fb.totalHoles
+    const arcFlow = isNum(arc.designFlow || arc.maxDischarge) ? Number(arc.designFlow || arc.maxDischarge) : fb.designFlow
+    return {
+      ...clone(fb),
+      totalHoles: arcHoles,
+      designFlow: arcFlow,
+    }
+  }
+
+  function pumpMeta(projectName) {
+    const fb = ALIGNED_PUMP_META[projectName] || {
+      totalUnits: 4, designFlow: 100, defaultEnabled: true, defaultStartLevel: 1.5, defaultFlow: 100, typhoonEnabled: true, typhoonStartLevel: 1.2, typhoonFlow: 100, specText: '排涝泵站',
+    }
+    const arc = selectableArchives().find(item => item.type === 'pump' && item.name === projectName)
+    if (!arc) return clone(fb)
+    const arcUnits = isNum(arc.unitCount) ? Number(arc.unitCount) : fb.totalUnits
+    const arcFlow = isNum(arc.designFlow || arc.totalFlow) ? Number(arc.designFlow || arc.totalFlow) : fb.designFlow
+    return {
+      ...clone(fb),
+      totalUnits: arcUnits,
+      designFlow: arcFlow,
+    }
+  }
+
   function projects() {
     const list = selectableArchives()
       .filter(item => TYPE_LABEL[item.type])
@@ -92,30 +228,143 @@
     return list
   }
 
-  // 定开度控制的本库泄洪设施，取自工程档案的泄水建筑物
   function facilityOptions(projectName) {
-    const archive = selectableArchives().find(item => item.type === 'reservoir' && item.name === projectName)
-    return ((archive && archive.dischargeStructures) || [])
-      .filter(item => item.structureId)
-      .map(item => ({ value: item.structureId, label: item.name + ' · ' + item.structureId }))
+    return reservoirMeta(projectName).facilities
   }
 
-  function emptyRule() {
-    return { min: null, max: null, flow: null, limitInflow: true, warning: null }
+  function emptyRule(min, max, flow, limitInflow) {
+    return {
+      id: nextId('rl'),
+      min: min !== undefined ? min : null,
+      max: max !== undefined ? max : null,
+      flow: flow !== undefined ? flow : null,
+      limitInflow: limitInflow !== undefined ? !!limitInflow : true,
+    }
+  }
+
+  function emptyProcessRow(offset, value) {
+    return {
+      id: nextId('pt'),
+      offset: offset !== undefined ? offset : 0,
+      value: value !== undefined ? value : null,
+    }
   }
 
   function emptyParams(type, mode, projectName) {
-    if (mode === 'level') return { controlLevel: null, afterFloodLevel: null, allowedMaxFlow: null, warningFlow: null }
-    if (mode === 'flow') return { controlFlow: null, afterFloodLevel: null }
-    if (mode === 'opening') return { warningLevel: null, facilityId: '', rows: [{ offset: 0, value: null }, { offset: 6, value: null }] }
-    if (mode === 'directive') return { warningLevel: null, rows: [{ offset: 0, value: null }, { offset: 6, value: null }] }
-    if (mode === 'rule') return { warningFlow: null, rows: [emptyRule()] }
-    if (mode === 'gate-opening') return { openings: (SLUICE_HOLES[projectName] || []).map(hole => ({ ...hole, opening: null })) }
-    if (mode === 'pump-flow') return { units: (PUMP_UNITS[projectName] || []).map(name => ({ name, flow: null })) }
+    const meta = type === 'reservoir' ? reservoirMeta(projectName) : null
+    if (mode === 'level') {
+      return {
+        controlLevel: meta ? Number(meta.floodHigh.toFixed(2)) : null,
+        afterFloodLevel: meta ? Number(meta.floodLimit.toFixed(2)) : null,
+        allowedMaxFlow: meta ? meta.safeDischarge : null,
+        reachStrategy: 'fast',
+      }
+    }
+    if (mode === 'flow') {
+      return {
+        controlFlow: meta ? Math.min(meta.safeDischarge, meta.maxDischarge) : null,
+        afterFloodLevel: meta ? Number(meta.floodLimit.toFixed(2)) : null,
+        maxProtectLevel: meta ? Number(meta.floodHigh.toFixed(2)) : null,
+      }
+    }
+    if (mode === 'directive') {
+      return {
+        interpMode: 'step',
+        minProtectLevel: meta ? Number(meta.deadLevel.toFixed(2)) : null,
+        rows: [emptyProcessRow(0, meta ? Math.round(meta.safeDischarge * 0.6) : 50), emptyProcessRow(6, meta ? meta.safeDischarge : 80)],
+      }
+    }
+    if (mode === 'rule') {
+      const fl = meta ? meta.floodLimit : 15.28
+      const fh = meta ? meta.floodHigh : 17.28
+      const mid = Number(((fl + fh) / 2).toFixed(2))
+      const q1 = meta ? Math.round(meta.safeDischarge * 0.8) : 60
+      const q2 = meta ? meta.safeDischarge : 80
+      return {
+        belowAction: 'eco',
+        aboveAction: 'open',
+        recessionTarget: Number(fl.toFixed(2)),
+        rows: [emptyRule(Number(fl.toFixed(2)), mid, q1, true), emptyRule(mid, Number(fh.toFixed(2)), q2, true)],
+      }
+    }
+    if (mode === 'gate-opening') {
+      const sm = sluiceMeta(projectName)
+      return { enabled: sm.defaultEnabled, openLevel: sm.defaultOpenLevel, holes: sm.defaultHoles }
+    }
+    if (mode === 'pump-flow') {
+      const pm = pumpMeta(projectName)
+      return { enabled: pm.defaultEnabled, startLevel: pm.defaultStartLevel, designFlow: pm.defaultFlow }
+    }
     return {}
   }
 
-  // 预设不含起调水位：起调水位属于任务初始条件，由发起页按任务填写
+  function normalizeGateParams(raw, projectName) {
+    const sm = sluiceMeta(projectName)
+    const p = raw && typeof raw === 'object' ? raw : {}
+    const enabled = p.enabled !== undefined ? Boolean(p.enabled) : sm.defaultEnabled
+    const openLevel = isNum(p.openLevel) ? Number(p.openLevel) : (isNum(p.opening) ? Number(p.opening) : sm.defaultOpenLevel)
+    const holes = isNum(p.holes) ? Math.min(sm.totalHoles, Math.max(0, Math.round(Number(p.holes)))) : sm.defaultHoles
+    return { enabled, openLevel, holes }
+  }
+
+  function normalizePumpParams(raw, projectName) {
+    const pm = pumpMeta(projectName)
+    const p = raw && typeof raw === 'object' ? raw : {}
+    const enabled = p.enabled !== undefined ? Boolean(p.enabled) : pm.defaultEnabled
+    const startLevel = isNum(p.startLevel) ? Number(p.startLevel) : pm.defaultStartLevel
+    const designFlow = isNum(p.designFlow) ? Math.min(pm.designFlow, Math.max(0, Number(p.designFlow))) : pm.defaultFlow
+    return { enabled, startLevel, designFlow }
+  }
+
+  // 将任意旧版/精简水库调度参数规范化到 v2 物理闭环口径
+  function normalizeReservoirParams(mode, raw, projectName) {
+    const base = emptyParams('reservoir', mode, projectName)
+    const p = raw && typeof raw === 'object' ? clone(raw) : {}
+    if (mode === 'level') {
+      return {
+        controlLevel: isNum(p.controlLevel) ? Number(p.controlLevel) : base.controlLevel,
+        afterFloodLevel: isNum(p.afterFloodLevel) ? Number(p.afterFloodLevel) : base.afterFloodLevel,
+        allowedMaxFlow: isNum(p.allowedMaxFlow) ? Number(p.allowedMaxFlow) : (p.allowedMaxFlow === null ? null : base.allowedMaxFlow),
+        reachStrategy: p.reachStrategy === 'uniform' ? 'uniform' : 'fast',
+      }
+    }
+    if (mode === 'flow') {
+      return {
+        controlFlow: isNum(p.controlFlow) ? Number(p.controlFlow) : base.controlFlow,
+        afterFloodLevel: isNum(p.afterFloodLevel) ? Number(p.afterFloodLevel) : base.afterFloodLevel,
+        maxProtectLevel: isNum(p.maxProtectLevel) ? Number(p.maxProtectLevel) : base.maxProtectLevel,
+      }
+    }
+    if (mode === 'directive') {
+      const rows = Array.isArray(p.rows) && p.rows.length
+        ? p.rows.map(r => ({ id: r.id || nextId('pt'), offset: isNum(r.offset) ? Number(r.offset) : 0, value: isNum(r.value) ? Number(r.value) : null }))
+        : base.rows
+      return {
+        interpMode: p.interpMode === 'linear' ? 'linear' : 'step',
+        minProtectLevel: isNum(p.minProtectLevel) ? Number(p.minProtectLevel) : base.minProtectLevel,
+        rows,
+      }
+    }
+    if (mode === 'rule') {
+      const rows = Array.isArray(p.rows) && p.rows.length
+        ? p.rows.map(r => ({
+          id: r.id || nextId('rl'),
+          min: isNum(r.min) ? Number(r.min) : null,
+          max: isNum(r.max) ? Number(r.max) : null,
+          flow: isNum(r.flow) ? Number(r.flow) : null,
+          limitInflow: r.limitInflow !== false,
+        }))
+        : base.rows
+      return {
+        belowAction: p.belowAction === 'inflow' ? 'inflow' : 'eco',
+        aboveAction: p.aboveAction === 'maxSafe' ? 'maxSafe' : 'open',
+        recessionTarget: isNum(p.recessionTarget) ? Number(p.recessionTarget) : base.recessionTarget,
+        rows,
+      }
+    }
+    return p
+  }
+
   function emptyScheme(project, mode) {
     const nextMode = mode || modesFor(project.type)[0]
     return {
@@ -131,19 +380,53 @@
     }
   }
 
+  // 严格物理边界与闭环校验（兼顾水库、水闸、泵站）
   function issues(target) {
     const p = target.params || {}
     const errors = []
+    const isRes = target.projectType === 'reservoir' || RESERVOIR_MODES.some(m => m.value === target.mode)
+    const meta = isRes && target.projectName ? reservoirMeta(target.projectName) : null
     const req = (key, label) => { if (!isNum(p[key])) errors.push('请填写' + label) }
     const nonNeg = (key, label) => { if (isNum(p[key]) && Number(p[key]) < 0) errors.push(label + '不能为负数') }
+    const checkWaterLevel = (key, label) => {
+      if (!meta || !isNum(p[key])) return
+      const v = Number(p[key])
+      if (v < meta.deadLevel || v > meta.checkLevel) {
+        errors.push(`${label}须在死水位 ${meta.deadLevel} m 至校核水位 ${meta.checkLevel} m 之间`)
+      }
+    }
+    const checkFlowCap = (val, label) => {
+      if (!meta || !isNum(val)) return
+      if (Number(val) > meta.maxDischarge) {
+        errors.push(`${label}（${val} m³/s）不得超过本库最大泄流能力 ${meta.maxDischarge} m³/s`)
+      }
+    }
+
     if (target.mode === 'level') {
-      req('controlLevel', '控制水位'); req('afterFloodLevel', '洪后水位'); req('warningFlow', '预警流量')
-      nonNeg('allowedMaxFlow', '允许最大流量')
+      req('controlLevel', '控制目标水位')
+      req('afterFloodLevel', '洪后回落水位')
+      nonNeg('allowedMaxFlow', '下游控泄上限')
+      checkWaterLevel('controlLevel', '控制目标水位')
+      checkWaterLevel('afterFloodLevel', '洪后回落水位')
+      if (isNum(p.controlLevel) && isNum(p.afterFloodLevel) && Number(p.afterFloodLevel) > Number(p.controlLevel)) {
+        errors.push('洪后回落水位不宜高于控制目标水位')
+      }
+      checkFlowCap(p.allowedMaxFlow, '下游控泄上限')
     } else if (target.mode === 'flow') {
-      req('controlFlow', '控制流量'); req('afterFloodLevel', '后期控制水位')
-    } else if (target.mode === 'opening' || target.mode === 'directive') {
-      req('warningLevel', '预警水位')
-      if (target.mode === 'opening' && !p.facilityId) errors.push('请选择本库泄洪设施')
+      req('controlFlow', '控制下泄流量')
+      req('afterFloodLevel', '停止泄洪水位')
+      req('maxProtectLevel', '保坝转敞泄水位')
+      nonNeg('controlFlow', '控制下泄流量')
+      checkFlowCap(p.controlFlow, '控制下泄流量')
+      checkWaterLevel('afterFloodLevel', '停止泄洪水位')
+      checkWaterLevel('maxProtectLevel', '保坝转敞泄水位')
+      if (isNum(p.afterFloodLevel) && isNum(p.maxProtectLevel) && Number(p.maxProtectLevel) <= Number(p.afterFloodLevel)) {
+        errors.push('保坝转敞泄水位必须高于停止泄洪水位')
+      }
+    } else if (target.mode === 'directive') {
+      if (isNum(p.minProtectLevel)) {
+        checkWaterLevel('minProtectLevel', '低水位保护线')
+      }
       const rows = p.rows || []
       if (rows.length < 2) errors.push('过程至少需要两个采样点')
       rows.forEach((row, index) => {
@@ -152,24 +435,41 @@
         if (!isNum(row.value) || Number(row.value) < 0) errors.push('第' + (index + 1) + '行缺值或为负数')
       })
     } else if (target.mode === 'rule') {
-      req('warningFlow', '预警流量')
+      if (!p.belowAction) errors.push('请选择低于最低下限时的默认策略')
+      if (!p.aboveAction) errors.push('请选择达到或高于最高上限时的保坝策略')
+      if (isNum(p.recessionTarget)) checkWaterLevel('recessionTarget', '退水回落目标水位')
       const rows = p.rows || []
-      if (!rows.length) errors.push('规则区间为空')
+      if (!rows.length) errors.push('规则区间不能为空')
       rows.forEach((row, index) => {
-        if (!isNum(row.min) || !isNum(row.max) || !isNum(row.flow) || Number(row.flow) < 0 || Number(row.min) >= Number(row.max)) errors.push('第' + (index + 1) + '条规则缺项或下限不小于上限')
+        if (!isNum(row.min) || !isNum(row.max) || !isNum(row.flow) || Number(row.flow) < 0 || Number(row.min) >= Number(row.max)) {
+          errors.push('第' + (index + 1) + '条规则缺项或下限不小于上限')
+        } else {
+          if (meta && (Number(row.min) < meta.deadLevel || Number(row.max) > meta.checkLevel)) {
+            errors.push(`第${index + 1}条规则水位须在死水位 ${meta.deadLevel} m 至校核水位 ${meta.checkLevel} m 之间`)
+          }
+          checkFlowCap(row.flow, `第${index + 1}条规则出库流量`)
+        }
       })
       if (!errors.length) {
-        // 左闭右开：相邻端点相等不算重叠
         const sorted = rows.slice().sort((a, b) => Number(a.min) - Number(b.min))
-        if (sorted.some((row, index) => index && Number(row.min) < Number(sorted[index - 1].max))) errors.push('规则区间重叠')
+        if (sorted.some((row, index) => index && Number(row.min) < Number(sorted[index - 1].max))) {
+          errors.push('规则区间重叠（相邻区间请保持左闭右开衔接）')
+        }
       }
     } else if (target.mode === 'gate-opening') {
-      (p.openings || []).forEach(hole => {
-        if (!isNum(hole.opening)) errors.push('请填写 ' + hole.no + '# 孔开度')
-        else if (Number(hole.opening) > Number(hole.max)) errors.push(hole.no + '# 孔开度不得超过最大开度 ' + hole.max + ' m')
-      })
+      const sm = sluiceMeta(target.projectName)
+      if (p.enabled !== false) {
+        if (!isNum(p.openLevel) || Number(p.openLevel) < 0 || Number(p.openLevel) > 10) errors.push('请填写合理的控制起开水位（0 ~ 10 m）')
+        if (!isNum(p.holes) || Number(p.holes) < 0) errors.push('请填写开启孔数')
+        else if (Number(p.holes) > sm.totalHoles) errors.push(`开启孔数不得超过工程总孔数 ${sm.totalHoles} 孔`)
+      }
     } else if (target.mode === 'pump-flow') {
-      (p.units || []).forEach(unit => { if (!isNum(unit.flow) || Number(unit.flow) < 0) errors.push('请填写 ' + unit.name + ' 排水流量') })
+      const pm = pumpMeta(target.projectName)
+      if (p.enabled !== false) {
+        if (!isNum(p.startLevel) || Number(p.startLevel) < 0 || Number(p.startLevel) > 10) errors.push('请填写合理的开机水位（0 ~ 10 m）')
+        if (!isNum(p.designFlow) || Number(p.designFlow) <= 0) errors.push('请填写大于 0 的抽排流量')
+        else if (Number(p.designFlow) > pm.designFlow) errors.push(`抽排流量不得超过设计流量 ${pm.designFlow} m³/s`)
+      }
     }
     return [...new Set(errors)]
   }
@@ -179,46 +479,70 @@
     const p = target.params || {}
     const filled = rows => (rows || []).filter(row => isNum(row.value)).length
     const total = (list, key) => (list || []).reduce((sum, item) => sum + (Number(item[key]) || 0), 0)
-    if (target.mode === 'level') return '控制水位 ' + text(p.controlLevel) + ' m / 洪后 ' + text(p.afterFloodLevel) + ' m / 允许最大流量 ' + (isNum(p.allowedMaxFlow) ? p.allowedMaxFlow + ' m³/s' : '未设置')
-    if (target.mode === 'flow') return '控制流量 ' + text(p.controlFlow) + ' m³/s / 后期水位 ' + text(p.afterFloodLevel) + ' m'
-    if (target.mode === 'opening') return '预警水位 ' + text(p.warningLevel) + ' m / 开度过程 ' + filled(p.rows) + ' 个时段'
-    if (target.mode === 'directive') return '预警水位 ' + text(p.warningLevel) + ' m / 指令过程 ' + filled(p.rows) + ' 个时段'
-    if (target.mode === 'rule') return '规则 ' + (p.rows || []).length + ' 条 / 预警 ' + text(p.warningFlow) + ' m³/s'
-    if (target.mode === 'gate-opening') return (p.openings || []).length + ' 孔 / 开度合计 ' + total(p.openings, 'opening').toFixed(2) + ' m'
-    if (target.mode === 'pump-flow') return (p.units || []).length + ' 台机组 / 排水合计 ' + total(p.units, 'flow').toFixed(1) + ' m³/s'
+    if (target.mode === 'level') {
+      return `目标 ${text(p.controlLevel)} m / 洪后 ${text(p.afterFloodLevel)} m / 上限 ${isNum(p.allowedMaxFlow) ? p.allowedMaxFlow + ' m³/s' : '按泄流能力'}`
+    }
+    if (target.mode === 'flow') {
+      return `定流 ${text(p.controlFlow)} m³/s / 停泄 ${text(p.afterFloodLevel)} m / 保坝 ${text(p.maxProtectLevel)} m`
+    }
+    if (target.mode === 'directive') {
+      const vals = (p.rows || []).map(r => Number(r.value)).filter(Number.isFinite)
+      const range = vals.length ? `${Math.min(...vals)}~${Math.max(...vals)}m³/s` : `${filled(p.rows)}段`
+      return `指令 ${range} / ${filled(p.rows)} 时段（${p.interpMode === 'linear' ? '插值' : '阶梯'}）`
+    }
+    if (target.mode === 'rule') {
+      const rows = p.rows || []
+      const maxQ = rows.length ? Math.max(...rows.map(r => Number(r.flow) || 0)) : 0
+      const aboveTxt = p.aboveAction === 'maxSafe' ? '超限控泄' : '超限敞泄'
+      return `规则 ${rows.length} 档（最高 ${maxQ} m³/s）· ${aboveTxt}`
+    }
+    if (target.mode === 'gate-opening') {
+      const sm = sluiceMeta(target.projectName)
+      if (p.enabled === false) return '关（全程关闭）'
+      return `开 · ${Number(isNum(p.openLevel) ? p.openLevel : 0).toFixed(1)}m开 · ${isNum(p.holes) ? p.holes : sm.totalHoles}/${sm.totalHoles}孔`
+    }
+    if (target.mode === 'pump-flow') {
+      if (p.enabled === false) return '关（停机不启泵）'
+      return `开 · ${Number(isNum(p.startLevel) ? p.startLevel : 0).toFixed(1)}m开 · ${text(p.designFlow)} m³/s`
+    }
     return '—'
   }
 
-  // 可复用工程参数涉及的单位：水位 m、流量 m³/s、开度 m，与各模式的参数项一致。
-  const PARAM_UNITS = { level: ['m', 'm³/s'], flow: ['m³/s', 'm'], opening: ['m'], directive: ['m³/s'], rule: ['m', 'm³/s'], 'gate-opening': ['m'], 'pump-flow': ['m³/s'] }
+  // 估算该水库当前配置下的代表性出库流量（供地图气泡摘要与模拟引擎使用）
+  function estimateOutflow(mode, params, projectName) {
+    const p = params || {}
+    const meta = reservoirMeta(projectName)
+    if (mode === 'flow') return isNum(p.controlFlow) ? Number(p.controlFlow) : meta.safeDischarge
+    if (mode === 'level') return isNum(p.allowedMaxFlow) ? Number(p.allowedMaxFlow) : meta.safeDischarge
+    if (mode === 'rule') {
+      const rows = (p.rows || []).map(r => Number(r.flow)).filter(Number.isFinite)
+      return rows.length ? Math.max(...rows) : meta.safeDischarge
+    }
+    if (mode === 'directive') {
+      const rows = (p.rows || []).map(r => Number(r.value)).filter(Number.isFinite)
+      return rows.length ? Math.max(...rows) : meta.safeDischarge
+    }
+    return meta.safeDischarge
+  }
 
-  // 设施映射：泄洪设施、闸孔、机组按稳定标识与当前工程档案比对。
+  const PARAM_UNITS = { level: ['m', 'm³/s'], flow: ['m³/s', 'm'], directive: ['m³/s'], rule: ['m', 'm³/s'], 'gate-opening': ['m', '孔'], 'pump-flow': ['m', 'm³/s'] }
+
   function facilityCheck(record, project) {
     const params = record.params || {}
     if (!project) return { ok: true, reason: '' }
-    if (record.mode === 'opening') {
-      const ok = facilityOptions(project.name).some(item => item.value === params.facilityId)
-      return { ok, reason: ok ? '' : '泄洪设施与本库当前档案不一致' }
-    }
     if (record.mode === 'gate-opening') {
-      const current = emptyParams('sluice', 'gate-opening', project.name).openings
-      const bad = (params.openings || []).find(hole => {
-        const hit = current.find(item => item.id === hole.id)
-        return !hit || Number(hole.opening) > Number(hit.max)
-      })
-      return { ok: !bad, reason: bad ? (bad.no || bad.id) + '# 孔与当前工程不一致或超过最大开度' : '' }
+      const sm = sluiceMeta(project.name)
+      const ok = params.enabled === false || !isNum(params.holes) || Number(params.holes) <= sm.totalHoles
+      return { ok, reason: ok ? '' : `开启孔数超过当前工程档案总孔数 ${sm.totalHoles} 孔` }
     }
     if (record.mode === 'pump-flow') {
-      const current = emptyParams('pump', 'pump-flow', project.name).units.map(unit => unit.name)
-      const bad = (params.units || []).find(unit => current.indexOf(unit.name) === -1)
-      return { ok: !bad, reason: bad ? '机组「' + bad.name + '」与当前工程不一致' : '' }
+      const pm = pumpMeta(project.name)
+      const ok = params.enabled === false || !isNum(params.designFlow) || Number(params.designFlow) <= pm.designFlow
+      return { ok, reason: ok ? '' : `抽排流量超过当前工程档案设计流量 ${pm.designFlow} m³/s` }
     }
     return { ok: true, reason: '' }
   }
 
-  // 历史洪水等资料保存的可复用工程参数（{ projectId, mode, params, units, from, to }）逐项核对：
-  // 工程标识、调度模式、设施映射、单位、适用时间、参数完整性。传入 start / end 时另核对与该时段有重叠。
-  // 结果只说明当前能否复用，不修改记录本身，也不把历史操作当作未来执行指令。
   function parameterChecks(record, start, end) {
     const project = projects().find(item => item.id === record.projectId)
     const checks = []
@@ -242,96 +566,231 @@
       timeReason = '适用时间与洪水发生时段无重叠'
     }
     add('time', '适用时间', timeOk, overlapped ? '与洪水时段有重叠' : '完整', timeReason)
-    const problems = project ? issues({ mode: record.mode, params: record.params }) : ['工程不存在']
+    const normParams = project && project.type === 'reservoir'
+      ? normalizeReservoirParams(record.mode, record.params, project.name)
+      : record.params
+    const problems = project ? issues({ projectType: project.type, projectName: project.name, mode: record.mode, params: normParams }) : ['工程不存在']
     add('params', '参数完整性', project && !problems.length, '完整', problems[0])
     return checks
   }
 
-  // 以下为原型示意数据
   function seedScheme(projectId, projectType, projectName, id, name, mode, params, remark, updatedAt) {
     return { id, projectId, projectType, projectName, name, mode, params, remark, updatedAt }
   }
+
+  // 与余姚 4 大骨干水库 + 9 座重点水闸 + 6 座重点泵站全链路 1:1 对齐的标准预案库
+  const GATE_SEED_SCHEMES = []
+  const GATE_TYPHOON_IDS = {}
+  const GATE_DEFAULT_MAP = {}
+  Object.entries(ALIGNED_SLUICE_META).forEach(([name, m], idx) => {
+    const defId = `ps-gate-${idx + 1}-def`
+    const tyId = `ps-gate-${idx + 1}-ty`
+    GATE_DEFAULT_MAP[m.fallbackId] = defId
+    GATE_TYPHOON_IDS[name] = tyId
+    GATE_SEED_SCHEMES.push(
+      seedScheme(m.fallbackId, 'sluice', name, defId, '主汛期常规控泄', 'gate-opening',
+        { enabled: m.defaultEnabled, openLevel: m.defaultOpenLevel, holes: m.defaultHoles },
+        `${m.specText}，按常规水位启闭控泄`, '2026-12-10 10:50'),
+      seedScheme(m.fallbackId, 'sluice', name, tyId, '台风强排全开', 'gate-opening',
+        { enabled: m.typhoonEnabled, openLevel: m.typhoonOpenLevel, holes: m.typhoonHoles },
+        '台风暴雨期间提前低水位开闸抢排', '2026-12-10 10:55')
+    )
+  })
+
+  const PUMP_SEED_SCHEMES = []
+  const PUMP_TYPHOON_IDS = {}
+  const PUMP_DEFAULT_MAP = {}
+  Object.entries(ALIGNED_PUMP_META).forEach(([name, m], idx) => {
+    const defId = `ps-pump-${idx + 1}-def`
+    const tyId = `ps-pump-${idx + 1}-ty`
+    PUMP_DEFAULT_MAP[m.fallbackId] = defId
+    PUMP_TYPHOON_IDS[name] = tyId
+    PUMP_SEED_SCHEMES.push(
+      seedScheme(m.fallbackId, 'pump', name, defId, '主汛期常规排涝', 'pump-flow',
+        { enabled: m.defaultEnabled, startLevel: m.defaultStartLevel, designFlow: m.defaultFlow },
+        `${m.specText}，按常规开机水位抽排`, '2026-12-10 11:02'),
+      seedScheme(m.fallbackId, 'pump', name, tyId, '台风提前强排', 'pump-flow',
+        { enabled: m.typhoonEnabled, startLevel: m.typhoonStartLevel, designFlow: m.typhoonFlow },
+        '台风暴雨前降低开机水位提前预降河网底水', '2026-12-10 11:06')
+    )
+  })
+
   const SEED = {
     defaults: {
-      'arc-1': 'ps-smh-rule', 'arc-2': 'ps-lh-level', 'arc-4': 'ps-lb-flow', 'x-sxk-reservoir': 'ps-sxk-rule',
-      'arc-5': 'ps-ss-default', 'arc-6': 'ps-zt-default', 'arc-9': 'ps-lhb-default', 'x-city-pump': 'ps-cp-default',
+      'arc-1': 'ps-smh-rule',
+      'arc-2': 'ps-lh-level',
+      'arc-4': 'ps-lb-flow',
+      'arc-13': 'ps-sxk-rule',
+      ...GATE_DEFAULT_MAP,
+      ...PUMP_DEFAULT_MAP,
     },
     schemes: [
       seedScheme('arc-1', 'reservoir', '四明湖水库', 'ps-smh-rule', '主汛期规则调度', 'rule',
-        { warningFlow: 120, rows: [{ min: 15.5, max: 16, flow: 100, limitInflow: true, warning: 120 }, { min: 16, max: 16.3, flow: 120, limitInflow: true, warning: 120 }] },
-        '超汛限后加大下泄，并限制不大于同期入库', '2026-11-18 10:20'),
-      seedScheme('arc-1', 'reservoir', '四明湖水库', 'ps-smh-opening', '预泄定开度控制', 'opening',
-        { warningLevel: 16.3, facilityId: 'DIS-SMH-01', rows: [{ offset: 0, value: 0.5 }, { offset: 6, value: 0.8 }, { offset: 12, value: 1.2 }, { offset: 18, value: 0.8 }, { offset: 24, value: 0.5 }] },
-        '台风登陆前按溢洪道闸门开度预泄', '2026-11-18 10:26'),
+        {
+          belowAction: 'eco',
+          aboveAction: 'open',
+          recessionTarget: 15.28,
+          rows: [
+            { id: 'rl-smh-1', min: 15.28, max: 16.28, flow: 65, limitInflow: true },
+            { id: 'rl-smh-2', min: 16.28, max: 17.28, flow: 80, limitInflow: true },
+          ],
+        },
+        '汛限至防洪高分级控泄，低于汛限仅生态基流，超防洪高敞泄保坝', '2026-12-10 10:20'),
+      seedScheme('arc-1', 'reservoir', '四明湖水库', 'ps-smh-flow', '台风前预泄控泄', 'flow',
+        { controlFlow: 80, afterFloodLevel: 14.9, maxProtectLevel: 17.28 },
+        '台风登陆前按安全泄量 80 m³/s 预泄腾库至 14.90 m，超防洪高自动转敞泄', '2026-12-10 10:24'),
       seedScheme('arc-2', 'reservoir', '梁辉水库', 'ps-lh-level', '汛期水位控制', 'level',
-        { controlLevel: 41.9, afterFloodLevel: 41.1, allowedMaxFlow: null, warningFlow: 80 }, '', '2026-11-18 10:32'),
+        { controlLevel: 45.2, afterFloodLevel: 41.5, allowedMaxFlow: 80, reachStrategy: 'fast' },
+        '汛期以正常蓄水位 45.20 m 控蓄，洪后回落至汛限 41.50 m', '2026-12-10 10:32'),
       seedScheme('arc-2', 'reservoir', '梁辉水库', 'ps-lh-rule', '高水位规则调度', 'rule',
-        { warningFlow: 80, rows: [{ min: 41.4, max: 41.7, flow: 50, limitInflow: true, warning: 80 }, { min: 41.7, max: 42, flow: 80, limitInflow: true, warning: 80 }] },
-        '', '2026-11-18 10:35'),
+        {
+          belowAction: 'eco',
+          aboveAction: 'open',
+          recessionTarget: 41.5,
+          rows: [
+            { id: 'rl-lh-1', min: 41.5, max: 45.2, flow: 60, limitInflow: true },
+            { id: 'rl-lh-2', min: 45.2, max: 46.68, flow: 100, limitInflow: true },
+          ],
+        },
+        '超汛限分级下泄，超防洪高 46.68 m 敞泄保坝', '2026-12-10 10:35'),
       seedScheme('arc-4', 'reservoir', '陆埠水库', 'ps-lb-flow', '汛期流量控制', 'flow',
-        { controlFlow: 60, afterFloodLevel: 46 }, '', '2026-11-18 10:40'),
+        { controlFlow: 60, afterFloodLevel: 46.19, maxProtectLevel: 48.19 },
+        '按 60 m³/s 控泄，降至汛限 46.19 m 停止主动泄洪，超 48.19 m 转敞泄', '2026-12-10 10:40'),
       seedScheme('arc-4', 'reservoir', '陆埠水库', 'ps-lb-rule', '高水位规则调度', 'rule',
-        { warningFlow: 60, rows: [{ min: 46.3, max: 46.6, flow: 30, limitInflow: true, warning: 60 }, { min: 46.6, max: 46.9, flow: 60, limitInflow: true, warning: 60 }] },
-        '', '2026-11-18 10:42'),
-      seedScheme('x-sxk-reservoir', 'reservoir', '双溪口水库', 'ps-sxk-rule', '汛期规则调度', 'rule',
-        { warningFlow: 140, rows: [{ min: 60.2, max: 61, flow: 140, limitInflow: true, warning: 140 }] }, '', '2026-11-18 10:46'),
-      seedScheme('arc-5', 'sluice', '蜀山大闸', 'ps-ss-default', '常规控制运用', 'gate-opening',
-        { openings: [{ id: 'GK-SS-01', no: 1, max: 2, opening: 1.2 }, { id: 'GK-SS-02', no: 2, max: 2, opening: 1.2 }, { id: 'GK-SS-03', no: 3, max: 2, opening: 1 }] },
-        '', '2026-11-18 10:50'),
-      seedScheme('arc-5', 'sluice', '蜀山大闸', 'ps-ss-open', '泄洪全开', 'gate-opening',
-        { openings: [{ id: 'GK-SS-01', no: 1, max: 2, opening: 2 }, { id: 'GK-SS-02', no: 2, max: 2, opening: 2 }, { id: 'GK-SS-03', no: 3, max: 2, opening: 2 }] },
-        '上游来洪加大时全开泄洪', '2026-11-18 10:53'),
-      seedScheme('arc-6', 'sluice', '丈亭闸', 'ps-zt-default', '常规挡潮运用', 'gate-opening',
-        { openings: [{ id: 'GK-ZT-01', no: 1, max: 1.6, opening: 0.8 }, { id: 'GK-ZT-02', no: 2, max: 1.6, opening: 0.8 }] }, '', '2026-11-18 10:56'),
-      seedScheme('arc-9', 'pump', '梁辉泵站', 'ps-lhb-default', '排涝运行', 'pump-flow',
-        { units: [{ name: '1# 机组', flow: 15 }, { name: '2# 机组', flow: 15 }] }, '', '2026-11-18 11:02'),
-      seedScheme('arc-9', 'pump', '梁辉泵站', 'ps-lhb-single', '单机组运行', 'pump-flow',
-        { units: [{ name: '1# 机组', flow: 15 }, { name: '2# 机组', flow: 0 }] }, '', '2026-11-18 11:05'),
-      seedScheme('x-city-pump', 'pump', '城区泵站', 'ps-cp-default', '排涝运行', 'pump-flow',
-        { units: [{ name: '1# 机组', flow: 8.5 }] }, '', '2026-11-18 11:08'),
+        {
+          belowAction: 'eco',
+          aboveAction: 'open',
+          recessionTarget: 46.19,
+          rows: [
+            { id: 'rl-lb-1', min: 46.19, max: 47.2, flow: 50, limitInflow: true },
+            { id: 'rl-lb-2', min: 47.2, max: 48.19, flow: 90, limitInflow: true },
+          ],
+        },
+        '按汛限至防洪高分段控泄', '2026-12-10 10:42'),
+      seedScheme('arc-13', 'reservoir', '双溪口水库', 'ps-sxk-rule', '汛期规则调度', 'rule',
+        {
+          belowAction: 'eco',
+          aboveAction: 'open',
+          recessionTarget: 60.1,
+          rows: [
+            { id: 'rl-sxk-1', min: 60.1, max: 63.0, flow: 80, limitInflow: true },
+            { id: 'rl-sxk-2', min: 63.0, max: 67.2, flow: 140, limitInflow: true },
+          ],
+        },
+        '超汛限分级拦蓄错峰，超防洪高 67.20 m 敞泄保坝', '2026-12-10 10:46'),
+      seedScheme('arc-13', 'reservoir', '双溪口水库', 'ps-sxk-dir', '指令流量错峰', 'directive',
+        {
+          interpMode: 'step',
+          minProtectLevel: 54.6,
+          rows: [
+            { id: 'pt-sxk-1', offset: 0, value: 40 },
+            { id: 'pt-sxk-2', offset: 12, value: 90 },
+            { id: 'pt-sxk-3', offset: 24, value: 50 },
+          ],
+        },
+        '按市防指分时段错峰指令下泄', '2026-12-10 10:48'),
+      ...GATE_SEED_SCHEMES,
+      ...PUMP_SEED_SCHEMES,
     ],
     scenarios: [],
   }
   SEED.scenarios = [
     {
-      id: 'sc-main', name: '主汛期联合调度', remark: '主汛期常规调度，各工程沿用单工程默认方案参数。', updatedAt: '2026-11-19 09:20',
+      id: 'sc-main', name: '主汛期联合调度', remark: '主汛期常规调度，4 座骨干水库、9 座重点水闸及 6 座重点泵站均采用单工程默认方案。', updatedAt: '2026-12-10 09:20',
       members: SEED.schemes.filter(scheme => SEED.defaults[scheme.projectId] === scheme.id).map(memberFromScheme),
     },
     {
-      id: 'sc-typhoon', name: '台风暴雨联合调度', remark: '台风强降雨场景，水库提前预泄、闸站加大排涝。', updatedAt: '2026-11-19 09:40',
+      id: 'sc-typhoon', name: '台风暴雨联合调度', remark: '台风强降雨场景，四明湖提前预泄腾库、其余水库分级错峰、9 闸全孔抢排、6 泵降低开机水位提前强排。', updatedAt: '2026-12-10 09:40',
       members: [
-        memberFromScheme(SEED.schemes.find(scheme => scheme.id === 'ps-smh-opening')),
-        { projectId: 'arc-2', projectType: 'reservoir', projectName: '梁辉水库', mode: 'rule', sourceSchemeId: 'ps-lh-rule', sourceSchemeName: '高水位规则调度',
-          params: { warningFlow: 120, rows: [{ min: 41.4, max: 41.7, flow: 80, limitInflow: true, warning: 120 }, { min: 41.7, max: 42, flow: 120, limitInflow: true, warning: 120 }] } },
-        { projectId: 'arc-4', projectType: 'reservoir', projectName: '陆埠水库', mode: 'flow', sourceSchemeId: 'ps-lb-flow', sourceSchemeName: '汛期流量控制',
-          params: { controlFlow: 90, afterFloodLevel: 45.8 } },
+        memberFromScheme(SEED.schemes.find(scheme => scheme.id === 'ps-smh-flow')),
+        memberFromScheme(SEED.schemes.find(scheme => scheme.id === 'ps-lh-rule')),
+        {
+          projectId: 'arc-4', projectType: 'reservoir', projectName: '陆埠水库', mode: 'flow',
+          sourceSchemeId: 'ps-lb-flow', sourceSchemeName: '汛期流量控制',
+          params: { controlFlow: 90, afterFloodLevel: 45.8, maxProtectLevel: 48.19 },
+        },
         memberFromScheme(SEED.schemes.find(scheme => scheme.id === 'ps-sxk-rule')),
-        memberFromScheme(SEED.schemes.find(scheme => scheme.id === 'ps-ss-open')),
-        { projectId: 'arc-6', projectType: 'sluice', projectName: '丈亭闸', mode: 'gate-opening', sourceSchemeId: 'ps-zt-default', sourceSchemeName: '常规挡潮运用',
-          params: { openings: [{ id: 'GK-ZT-01', no: 1, max: 1.6, opening: 1.6 }, { id: 'GK-ZT-02', no: 2, max: 1.6, opening: 1.6 }] } },
-        memberFromScheme(SEED.schemes.find(scheme => scheme.id === 'ps-lhb-default')),
-        memberFromScheme(SEED.schemes.find(scheme => scheme.id === 'ps-cp-default')),
+        ...Object.values(GATE_TYPHOON_IDS).map(id => memberFromScheme(SEED.schemes.find(scheme => scheme.id === id))),
+        ...Object.values(PUMP_TYPHOON_IDS).map(id => memberFromScheme(SEED.schemes.find(scheme => scheme.id === id))),
       ],
     },
   ]
+
+  function normalizeStore(data) {
+    if (!data || !Array.isArray(data.schemes) || !Array.isArray(data.scenarios) || !data.defaults) return clone(SEED)
+    const liveProjects = projects()
+    const resolvePid = (type, name, fallback) => {
+      const hit = liveProjects.find(item => item.type === type && item.name === name)
+      return hit ? hit.id : fallback
+    }
+    const nextDefaults = { ...data.defaults }
+    const removedSchemeIds = new Set()
+    data.schemes = data.schemes.filter(sc => {
+      if (!sc) return false
+      if (sc.projectType === 'reservoir' && sc.mode === 'opening') {
+        removedSchemeIds.add(sc.id)
+        return false
+      }
+      return true
+    })
+    data.schemes.forEach(sc => {
+      const livePid = resolvePid(sc.projectType, sc.projectName, sc.projectId)
+      if (livePid && livePid !== sc.projectId) {
+        if (nextDefaults[sc.projectId] === sc.id) {
+          nextDefaults[livePid] = sc.id
+          delete nextDefaults[sc.projectId]
+        }
+        sc.projectId = livePid
+      }
+      if (sc.projectType === 'reservoir') sc.params = normalizeReservoirParams(sc.mode, sc.params, sc.projectName)
+      else if (sc.projectType === 'sluice') sc.params = normalizeGateParams(sc.params, sc.projectName)
+      else if (sc.projectType === 'pump') sc.params = normalizePumpParams(sc.params, sc.projectName)
+    })
+    Object.keys(nextDefaults).forEach(pid => {
+      if (removedSchemeIds.has(nextDefaults[pid])) {
+        const fallbackSc = data.schemes.find(sc => sc.projectId === pid)
+        if (fallbackSc) nextDefaults[pid] = fallbackSc.id
+        else delete nextDefaults[pid]
+      }
+    })
+    data.defaults = nextDefaults
+    data.scenarios.forEach(sc => {
+      ;(sc.members || []).forEach(m => {
+        if (!m) return
+        const livePid = resolvePid(m.projectType, m.projectName, m.projectId)
+        if (livePid) m.projectId = livePid
+        if (m.projectType === 'reservoir' && m.mode === 'opening') {
+          m.mode = 'flow'
+          if (removedSchemeIds.has(m.sourceSchemeId)) {
+            m.sourceSchemeId = ''
+            m.sourceSchemeName = ''
+          }
+          m.params = normalizeReservoirParams('flow', {}, m.projectName)
+        } else if (m.projectType === 'reservoir') m.params = normalizeReservoirParams(m.mode, m.params, m.projectName)
+        else if (m.projectType === 'sluice') m.params = normalizeGateParams(m.params, m.projectName)
+        else if (m.projectType === 'pump') m.params = normalizePumpParams(m.params, m.projectName)
+      })
+    })
+    return data
+  }
 
   function load() {
     try {
       const raw = localStorage.getItem(STORAGE_KEY)
       if (raw) {
-        const data = JSON.parse(raw)
-        if (data && Array.isArray(data.schemes) && Array.isArray(data.scenarios) && data.defaults) return data
+        const parsed = JSON.parse(raw)
+        if (parsed && Array.isArray(parsed.schemes) && Array.isArray(parsed.scenarios) && parsed.defaults) {
+          return normalizeStore(parsed)
+        }
       }
-    } catch (error) {
-      // 存储不可用或内容异常时退回示意数据，不覆盖原记录
-    }
-    return clone(SEED)
-  }
-  function save(data) {
-    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(data)) } catch (error) { /* 禁用本地存储时仅保留当前页面内的修改 */ }
+    } catch (_) { /* ignore */ }
+    return normalizeStore(clone(SEED))
   }
 
-  // 指定工程的单工程方案，默认方案排在首位
+  function save(data) {
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(data)) } catch (_) { /* ignore */ }
+  }
+
   function schemesFor(type, name, data) {
     const store = data || load()
     return store.schemes
@@ -340,29 +799,77 @@
       .sort((a, b) => Number(b.isDefault) - Number(a.isDefault))
   }
 
-  // 复用某个单工程方案，作为场景成员的初始参数；保存后与原方案互不影响
   function memberFromScheme(scheme) {
-    return { projectId: scheme.projectId, projectType: scheme.projectType, projectName: scheme.projectName, mode: scheme.mode, params: clone(scheme.params), sourceSchemeId: scheme.id, sourceSchemeName: scheme.name }
+    return {
+      projectId: scheme.projectId,
+      projectType: scheme.projectType,
+      projectName: scheme.projectName,
+      mode: scheme.mode,
+      params: clone(scheme.params),
+      sourceSchemeId: scheme.id,
+      sourceSchemeName: scheme.name,
+    }
   }
 
-  // 新建场景时的全量参与工程，各自复用单工程默认方案参数
   function buildMembers(data) {
     const store = data || load()
     return projects().filter(project => project.configurable).map(project => {
       const scheme = store.schemes.find(item => item.id === store.defaults[project.id])
-      return scheme ? memberFromScheme(scheme) : { projectId: project.id, projectType: project.type, projectName: project.name, mode: modesFor(project.type)[0], params: emptyParams(project.type, undefined, project.name), sourceSchemeId: '', sourceSchemeName: '' }
+      return scheme
+        ? memberFromScheme(scheme)
+        : {
+          projectId: project.id,
+          projectType: project.type,
+          projectName: project.name,
+          mode: modesFor(project.type)[0],
+          params: emptyParams(project.type, undefined, project.name),
+          sourceSchemeId: '',
+          sourceSchemeName: '',
+        }
     })
   }
 
   window.DispatchPreset = {
-    STORAGE_KEY, TYPES, TYPE_LABEL, TYPE_COLOR, RESERVOIR_MODES, MODE_LABEL, PARAM_UNITS,
-    modesFor, projects, facilityOptions, emptyParams, emptyScheme, issues, summary, parameterChecks,
-    load, save, schemesFor, buildMembers, memberFromScheme, clone, nextId,
+    STORAGE_KEY,
+    LEGACY_STORAGE_KEY,
+    TYPES,
+    TYPE_LABEL,
+    TYPE_COLOR,
+    RESERVOIR_MODES,
+    MODE_LABEL,
+    MODE_SHORT_BADGE,
+    REACH_STRATEGY_OPTIONS,
+    BELOW_RULE_OPTIONS,
+    ABOVE_RULE_OPTIONS,
+    INTERP_MODE_OPTIONS,
+    PARAM_UNITS,
+    modesFor,
+    projects,
+    reservoirMeta,
+    sluiceMeta,
+    pumpMeta,
+    facilityOptions,
+    emptyParams,
+    emptyScheme,
+    normalizeReservoirParams,
+    normalizeGateParams,
+    normalizePumpParams,
+    issues,
+    summary,
+    estimateOutflow,
+    parameterChecks,
+    load,
+    save,
+    schemesFor,
+    buildMembers,
+    memberFromScheme,
+    clone,
+    nextId,
   }
 
   /**
-   * 调度参数表单：按工程类型与调度模式录入或展示参数。
-   * scheme 为 { projectType, mode, params }，即单工程方案或场景成员；readonly 时只读展示。
+   * 调度参数表单：按工程类型与调度模式录入或展示参数（调度预案 + 一键模式共用同一组件）。
+   * scheme 为 { projectType, projectName, mode, params }；readonly 时只读展示。
    */
   window.DispatchParamForm = {
     name: 'DispatchParamForm',
@@ -372,48 +879,115 @@
       readonly: { type: Boolean, default: false },
     },
     data() {
-      return { isNarrow: typeof window !== 'undefined' ? window.innerWidth <= 768 : false }
+      return {
+        isNarrow: typeof window !== 'undefined' ? window.innerWidth <= 768 : false,
+        reachOptions: REACH_STRATEGY_OPTIONS,
+        belowOptions: BELOW_RULE_OPTIONS,
+        aboveOptions: ABOVE_RULE_OPTIONS,
+        interpOptions: INTERP_MODE_OPTIONS,
+      }
     },
     computed: {
+      isReservoir() {
+        return this.scheme.projectType === 'reservoir' || RESERVOIR_MODES.some(m => m.value === this.scheme.mode)
+      },
+      isSluice() {
+        return this.scheme.projectType === 'sluice' || this.scheme.mode === 'gate-opening'
+      },
+      isPump() {
+        return this.scheme.projectType === 'pump' || this.scheme.mode === 'pump-flow'
+      },
+      resMeta() {
+        return this.isReservoir && this.scheme.projectName ? reservoirMeta(this.scheme.projectName) : null
+      },
+      gateMeta() {
+        return this.isSluice && this.scheme.projectName ? sluiceMeta(this.scheme.projectName) : null
+      },
+      pumpMetaObj() {
+        return this.isPump && this.scheme.projectName ? pumpMeta(this.scheme.projectName) : null
+      },
+      resolvedFacilities() {
+        if (this.facilityOptions && this.facilityOptions.length) return this.facilityOptions
+        return this.resMeta ? this.resMeta.facilities : []
+      },
+      selectedFacility() {
+        const id = this.scheme.params && this.scheme.params.facilityId
+        return this.resolvedFacilities.find(item => item.value === id) || null
+      },
       scalarFields() {
         const defs = {
-          level: [['controlLevel', '控制水位（m）', 2, true], ['afterFloodLevel', '洪后水位（m）', 2, true], ['allowedMaxFlow', '允许最大流量（m³/s）', 3, false], ['warningFlow', '预警流量（m³/s）', 0, true]],
-          flow: [['controlFlow', '控制流量（m³/s）', 0, true], ['afterFloodLevel', '后期控制水位（m）', 2, true]],
-          opening: [['warningLevel', '预警水位（m）', 2, true]],
-          directive: [['warningLevel', '预警水位（m）', 2, true]],
-          rule: [['warningFlow', '预警流量（m³/s）', 0, true]],
+          level: [
+            ['controlLevel', '控制目标水位（m）', 2, true],
+            ['afterFloodLevel', '洪后回落水位（m）', 2, true],
+            ['allowedMaxFlow', '下游控泄上限（m³/s）', 1, false],
+          ],
+          flow: [
+            ['controlFlow', '控制下泄流量（m³/s）', 1, true],
+            ['afterFloodLevel', '停止泄洪水位（m）', 2, true],
+            ['maxProtectLevel', '保坝转敞泄水位（m）', 2, true],
+          ],
+          opening: [],
+          directive: [
+            ['minProtectLevel', '低水位保护线（m）', 2, false],
+          ],
+          rule: [
+            ['recessionTarget', '退水回落目标水位（m）', 2, false],
+          ],
         }
         return (defs[this.scheme.mode] || []).map(([key, label, precision, required]) => ({ key, label, precision, required }))
       },
       readonlyFields() {
-        const facility = this.scheme.mode === 'opening'
-          ? [{ label: '本库泄洪设施', value: (this.facilityOptions.find(item => item.value === this.scheme.params.facilityId) || {}).label || '—' }]
-          : []
-        return this.scalarFields.map(field => ({ label: field.label, value: this.text(this.scheme.params[field.key]) })).concat(facility)
+        const extra = []
+        if (this.scheme.mode === 'level') {
+          const hit = REACH_STRATEGY_OPTIONS.find(o => o.value === this.scheme.params.reachStrategy)
+          extra.push({ label: '达标方式', value: hit ? hit.label : '尽快达标' })
+        }
+        if (this.scheme.mode === 'directive') {
+          extra.push({ label: '执行口径', value: this.scheme.params.interpMode === 'linear' ? '线性插值' : '阶梯保持' })
+        }
+        if (this.scheme.mode === 'rule') {
+          const b = BELOW_RULE_OPTIONS.find(o => o.value === this.scheme.params.belowAction)
+          const a = ABOVE_RULE_OPTIONS.find(o => o.value === this.scheme.params.aboveAction)
+          extra.push({ label: '低于最低下限策略', value: b ? b.label : '不泄洪（生态基流）' })
+          extra.push({ label: '超最高上限保坝策略', value: a ? a.label : '按最大泄流能力敞泄' })
+        }
+        if (this.scheme.mode === 'gate-opening') {
+          const p = this.scheme.params || {}
+          extra.push({ label: '启闭开关', value: p.enabled === false ? '关（全程关闭）' : '开' })
+          if (p.enabled !== false) {
+            extra.push({ label: '控制起开水位', value: `${this.text(p.openLevel)} m` })
+            extra.push({ label: '开启孔数', value: `${this.text(p.holes)} / ${this.gateMeta ? this.gateMeta.totalHoles : '—'} 孔` })
+          }
+        }
+        if (this.scheme.mode === 'pump-flow') {
+          const p = this.scheme.params || {}
+          extra.push({ label: '启停开关', value: p.enabled === false ? '关（停机）' : '开' })
+          if (p.enabled !== false) {
+            extra.push({ label: '开机水位', value: `${this.text(p.startLevel)} m` })
+            extra.push({ label: '抽排流量', value: `${this.text(p.designFlow)} m³/s` })
+          }
+        }
+        return this.scalarFields.map(field => ({ label: field.label, value: this.text(this.scheme.params[field.key]) })).concat(extra)
       },
       fieldSpan() {
         return this.isNarrow ? 24 : 12
       },
-      isOpening() {
-        return this.scheme.mode === 'opening'
-      },
       opsColumn() {
-        return this.readonly ? [] : [{ title: '操作', dataIndex: 'ops', width: 80, slotName: 'ops' }]
+        return this.readonly ? [] : [{ title: '操作', dataIndex: 'ops', width: 68, slotName: 'ops' }]
       },
       processColumns() {
         return [
-          { title: '相对时刻（h）', dataIndex: 'offset', slotName: 'offset' },
-          { title: this.isOpening ? '开度（m）' : '指令流量（m³/s）', dataIndex: 'value', slotName: 'value' },
+          { title: '相对时刻（h）', dataIndex: 'offset', width: 120, slotName: 'offset' },
+          { title: '指令流量（m³/s）', dataIndex: 'value', slotName: 'value' },
           ...this.opsColumn,
         ]
       },
       ruleColumns() {
         return [
-          { title: '下限（m）', dataIndex: 'min', slotName: 'min' },
-          { title: '上限（m）', dataIndex: 'max', slotName: 'max' },
-          { title: '出库（m³/s）', dataIndex: 'flow', slotName: 'flow' },
-          { title: '不大于入库', dataIndex: 'limitInflow', width: 110, align: 'center', slotName: 'limitInflow' },
-          { title: '预警（m³/s）', dataIndex: 'warning', slotName: 'warning' },
+          { title: '下限（m）', dataIndex: 'min', width: 108, slotName: 'min' },
+          { title: '上限（m）', dataIndex: 'max', width: 108, slotName: 'max' },
+          { title: '出库（m³/s）', dataIndex: 'flow', width: 118, slotName: 'flow' },
+          { title: '不大于入库', dataIndex: 'limitInflow', width: 96, align: 'center', slotName: 'limitInflow' },
           ...this.opsColumn,
         ]
       },
@@ -446,23 +1020,34 @@
       indexOf(listName, row) {
         return (this.scheme.params[listName] || []).indexOf(row)
       },
+      onFacilityChange(val) {
+        const hit = this.resolvedFacilities.find(item => item.value === val)
+        if (hit) this.scheme.params.openHoles = hit.maxHoles
+      },
       addRow() {
         const rows = this.scheme.params.rows
         const last = rows[rows.length - 1]
-        rows.push({ offset: last && this.text(last.offset) !== '—' ? Number(last.offset) + 6 : 0, value: null })
+        rows.push(emptyProcessRow(last && this.text(last.offset) !== '—' ? Number(last.offset) + 6 : 0, null))
       },
       addRule() {
-        this.scheme.params.rows.push({ min: null, max: null, flow: null, limitInflow: true, warning: null })
+        const rows = this.scheme.params.rows
+        const last = rows[rows.length - 1]
+        const nextMin = last && isNum(last.max) ? Number(last.max) : null
+        rows.push(emptyRule(nextMin, null, null, true))
       },
     },
     template: `
       <div class="dpf">
-        <template v-if="scheme.mode === 'opening' && !readonly">
-          <a-form-item label="本库泄洪设施" required asterisk-position="end">
-            <a-select v-model="scheme.params.facilityId" :options="facilityOptions" placeholder="选择本库设施" allow-clear />
-          </a-form-item>
-          <a-alert v-if="!facilityOptions.length" type="warning" :closable="false">本库尚无泄洪设施档案，需补齐控制对象后配置开度过程。</a-alert>
-        </template>
+        <!-- 同步自「工程档案 / 水库」的特征水位与泄流能力只读基准 -->
+        <div v-if="resMeta" class="dpf-ref-bar">
+          <span class="dpf-ref-title">工程档案 / 水库</span>
+          <span class="dpf-ref-item"><em>死水位</em><strong>{{ resMeta.deadLevel }} m</strong></span>
+          <span class="dpf-ref-item"><em>汛限</em><strong>{{ resMeta.floodLimit }} m</strong></span>
+          <span class="dpf-ref-item"><em>防洪高</em><strong>{{ resMeta.floodHigh }} m</strong></span>
+          <span class="dpf-ref-item"><em>校核</em><strong>{{ resMeta.checkLevel }} m</strong></span>
+          <span class="dpf-ref-item"><em>最大泄流</em><strong>{{ resMeta.maxDischarge }} m³/s</strong></span>
+          <span class="dpf-ref-item"><em>下游安全泄量</em><strong>{{ resMeta.safeDischarge }} m³/s</strong></span>
+        </div>
 
         <div v-if="readonly" class="pro-detail">
           <div class="pro-detail-grid">
@@ -472,42 +1057,80 @@
             </div>
           </div>
         </div>
-        <a-row v-else-if="scalarFields.length" :gutter="16">
-          <a-col v-for="field in scalarFields" :key="field.key" :span="fieldSpan">
-            <a-form-item :label="field.label" :required="field.required" asterisk-position="end">
-              <a-input-number v-model="scheme.params[field.key]" :precision="field.precision" :min="0" style="width: 100%" />
-              <div v-if="field.key === 'allowedMaxFlow'" class="dpf-tip">不填写时，发起预报按档案最大泄流能力带入。</div>
-            </a-form-item>
-          </a-col>
-        </a-row>
+        <template v-else>
+          <a-row v-if="scalarFields.length" :gutter="14">
+            <a-col v-for="field in scalarFields" :key="field.key" :span="fieldSpan">
+              <a-form-item :label="field.label" :required="field.required" asterisk-position="end">
+                <a-input-number v-model="scheme.params[field.key]" :precision="field.precision" :min="0" style="width: 100%" />
+                <div v-if="field.key === 'allowedMaxFlow'" class="dpf-tip">优先满足下游控泄上限；不填则按档案最大泄流能力约束。</div>
+                <div v-else-if="field.key === 'maxProtectLevel'" class="dpf-tip">库水位超此值时自动突破恒定流量，转入敞泄保坝。</div>
+                <div v-else-if="field.key === 'afterFloodLevel' && scheme.mode === 'flow'" class="dpf-tip">降至该水位以下停止主动泄洪，转入蓄水或生态基流。</div>
+                <div v-else-if="field.key === 'minProtectLevel'" class="dpf-tip">低于此水位停止按指令强泄，防止拉空死库容。</div>
+              </a-form-item>
+            </a-col>
+            <a-col v-if="scheme.mode === 'level'" :span="fieldSpan">
+              <a-form-item label="达标控泄方式">
+                <a-select v-model="scheme.params.reachStrategy" :options="reachOptions" />
+              </a-form-item>
+            </a-col>
+            <a-col v-if="scheme.mode === 'directive'" :span="fieldSpan">
+              <a-form-item label="过程执行口径">
+                <a-select v-model="scheme.params.interpMode" :options="interpOptions" />
+              </a-form-item>
+            </a-col>
+          </a-row>
+          <div v-if="scheme.mode === 'level'" class="dpf-tip" style="margin:-4px 0 10px;">受工程实际泄流能力硬约束；下游控泄上限优先满足，超防洪高水位时自动转保坝泄洪并告警。</div>
+        </template>
 
-        <div v-if="scheme.mode === 'opening' || scheme.mode === 'directive'" class="dpf-block">
+        <div v-if="scheme.mode === 'directive'" class="dpf-block">
           <div class="dpf-block-head">
-            <span class="dpf-block-title">{{ isOpening ? '泄洪闸门开度过程（m）' : '指令流量过程（m³/s）' }}</span>
+            <span class="dpf-block-title">指令流量过程（m³/s）</span>
             <a-button v-if="!readonly" size="mini" @click="addRow">添加时段</a-button>
           </div>
-          <a-table size="small" :columns="processColumns" :data="scheme.params.rows" :pagination="false" :bordered="false" :row-key="row => indexOf('rows', row)">
+          <a-table size="small" :columns="processColumns" :data="scheme.params.rows" :pagination="false" :bordered="false" row-key="id">
             <template #offset="{ record }">
               <a-input-number v-if="!readonly" v-model="record.offset" :precision="1" :min="0" size="small" hide-button style="width: 100%" />
               <span v-else>{{ record.offset }}</span>
             </template>
             <template #value="{ record }">
-              <a-input-number v-if="!readonly" v-model="record.value" :precision="3" :min="0" size="small" hide-button style="width: 100%" />
+              <a-input-number
+                v-if="!readonly"
+                v-model="record.value"
+                :precision="1"
+                :min="0"
+                size="small"
+                hide-button
+                style="width: 100%"
+              />
               <span v-else>{{ record.value }}</span>
             </template>
             <template #ops="{ record }">
               <a-link v-if="!readonly" status="danger" @click="scheme.params.rows.splice(indexOf('rows', record), 1)">移除</a-link>
             </template>
           </a-table>
-          <div v-if="!readonly" class="dpf-tip">相对时刻为本阶段开始后的小时数，带入发起页时按阶段开始时间换算。</div>
+          <div v-if="!readonly" class="dpf-tip">
+            相对时刻为起报后的小时数；默认按阶梯保持执行。
+          </div>
         </div>
 
         <div v-if="scheme.mode === 'rule'" class="dpf-block">
+          <a-row v-if="!readonly" :gutter="12" style="margin-bottom:6px;">
+            <a-col :span="fieldSpan">
+              <a-form-item label="低于最低下限时策略" required asterisk-position="end" style="margin-bottom:8px;">
+                <a-select v-model="scheme.params.belowAction" :options="belowOptions" size="small" />
+              </a-form-item>
+            </a-col>
+            <a-col :span="fieldSpan">
+              <a-form-item label="达到或超最高上限保坝策略" required asterisk-position="end" style="margin-bottom:8px;">
+                <a-select v-model="scheme.params.aboveAction" :options="aboveOptions" size="small" />
+              </a-form-item>
+            </a-col>
+          </a-row>
           <div class="dpf-block-head">
-            <span class="dpf-block-title">水位区间规则（左闭右开）</span>
+            <span class="dpf-block-title">分级控泄区间规则（左闭右开 [下限, 上限)）</span>
             <a-button v-if="!readonly" size="mini" @click="addRule">添加规则</a-button>
           </div>
-          <a-table size="small" :columns="ruleColumns" :data="scheme.params.rows" :pagination="false" :bordered="false" :scroll="{ x: 660 }" :row-key="row => indexOf('rows', row)">
+          <a-table size="small" :columns="ruleColumns" :data="scheme.params.rows" :pagination="false" :bordered="false" row-key="id">
             <template #min="{ record }">
               <a-input-number v-if="!readonly" v-model="record.min" :precision="2" :min="0" size="small" hide-button style="width: 100%" />
               <span v-else>{{ record.min }}</span>
@@ -517,42 +1140,80 @@
               <span v-else>{{ record.max }}</span>
             </template>
             <template #flow="{ record }">
-              <a-input-number v-if="!readonly" v-model="record.flow" :precision="0" :min="0" size="small" hide-button style="width: 100%" />
+              <a-input-number v-if="!readonly" v-model="record.flow" :precision="0" :min="0" :max="resMeta ? resMeta.maxDischarge : undefined" size="small" hide-button style="width: 100%" />
               <span v-else>{{ record.flow }}</span>
             </template>
             <template #limitInflow="{ record }">
               <a-switch v-if="!readonly" v-model="record.limitInflow" size="small" />
               <span v-else>{{ record.limitInflow ? '是' : '否' }}</span>
             </template>
-            <template #warning="{ record }">
-              <a-input-number v-if="!readonly" v-model="record.warning" :precision="0" :min="0" size="small" hide-button style="width: 100%" />
-              <span v-else>{{ record.warning }}</span>
-            </template>
             <template #ops="{ record }">
               <a-link v-if="!readonly" status="danger" @click="scheme.params.rows.splice(indexOf('rows', record), 1)">移除</a-link>
             </template>
           </a-table>
+          <div v-if="!readonly" class="dpf-tip">全水位域闭环求解：未落入分级区间时自动执行上方「低于下限 / 超上限保坝」策略；勾选「不大于入库」避免涨水期人为造峰（预泄期建议关闭）。</div>
         </div>
 
-        <div v-if="scheme.mode === 'gate-opening'" class="dpf-block">
-          <div class="dpf-block-head"><span class="dpf-block-title">闸孔开度（m）</span></div>
-          <a-table size="small" :columns="gateColumns" :data="scheme.params.openings" :pagination="false" :bordered="false" row-key="id">
-            <template #no="{ record }">{{ record.no }}# 孔</template>
-            <template #opening="{ record }">
-              <a-input-number v-if="!readonly" v-model="record.opening" :precision="2" :min="0" :max="record.max" size="small" style="width: 100%" />
-              <span v-else>{{ record.opening }}</span>
-            </template>
-          </a-table>
+        <!-- 同步自「工程档案 / 水闸」或「工程档案 / 泵站」只读基准 -->
+        <div v-if="gateMeta" class="dpf-ref-bar">
+          <span class="dpf-ref-title">工程档案 / 水闸</span>
+          <span class="dpf-ref-item"><em>总孔数</em><strong>{{ gateMeta.totalHoles }} 孔</strong></span>
+          <span class="dpf-ref-item"><em>设计流量</em><strong>{{ gateMeta.designFlow }} m³/s</strong></span>
+          <span class="dpf-ref-item"><em>工程概况</em><strong>{{ gateMeta.specText }}</strong></span>
+        </div>
+        <div v-if="pumpMetaObj" class="dpf-ref-bar">
+          <span class="dpf-ref-title">工程档案 / 泵站</span>
+          <span class="dpf-ref-item"><em>机组数</em><strong>{{ pumpMetaObj.totalUnits }} 台</strong></span>
+          <span class="dpf-ref-item"><em>设计流量</em><strong>{{ pumpMetaObj.designFlow }} m³/s</strong></span>
+          <span class="dpf-ref-item"><em>工程概况</em><strong>{{ pumpMetaObj.specText }}</strong></span>
         </div>
 
-        <div v-if="scheme.mode === 'pump-flow'" class="dpf-block">
-          <div class="dpf-block-head"><span class="dpf-block-title">机组排水流量（m³/s）</span></div>
-          <a-table size="small" :columns="pumpColumns" :data="scheme.params.units" :pagination="false" :bordered="false" row-key="name">
-            <template #flow="{ record }">
-              <a-input-number v-if="!readonly" v-model="record.flow" :precision="1" :min="0" size="small" style="width: 100%" />
-              <span v-else>{{ record.flow }}</span>
-            </template>
-          </a-table>
+        <div v-if="scheme.mode === 'gate-opening' && !readonly" class="dpf-block">
+          <a-form-item label="启闭控制状态" required asterisk-position="end" style="margin-bottom:12px;">
+            <a-radio-group v-model="scheme.params.enabled" type="button">
+              <a-radio :value="true">开（参与控泄）</a-radio>
+              <a-radio :value="false">关（全程关闭）</a-radio>
+            </a-radio-group>
+          </a-form-item>
+          <a-row v-if="scheme.params.enabled !== false" :gutter="14">
+            <a-col :span="fieldSpan">
+              <a-form-item label="控制起开水位（m）" required asterisk-position="end">
+                <a-input-number v-model="scheme.params.openLevel" :precision="1" :step="0.1" :min="0" :max="10" style="width:100%" />
+                <div class="dpf-tip">内河水位达到或超过该水位且具备外排条件时开闸排泄（与一键/专家模式一致）。</div>
+              </a-form-item>
+            </a-col>
+            <a-col :span="fieldSpan">
+              <a-form-item label="开启孔数（孔）" required asterisk-position="end">
+                <a-input-number v-model="scheme.params.holes" :precision="0" :step="1" :min="0" :max="gateMeta ? gateMeta.totalHoles : 36" style="width:100%" />
+                <div class="dpf-tip">上限对齐工程档案总孔数（{{ gateMeta ? gateMeta.totalHoles : '—' }} 孔）。</div>
+              </a-form-item>
+            </a-col>
+          </a-row>
+          <div v-else class="dpf-tip" style="margin-top:0;">当前设为「关」，预报调度期间本闸保持关闭状态（过闸流量为 0）。</div>
+        </div>
+
+        <div v-if="scheme.mode === 'pump-flow' && !readonly" class="dpf-block">
+          <a-form-item label="启停控制状态" required asterisk-position="end" style="margin-bottom:12px;">
+            <a-radio-group v-model="scheme.params.enabled" type="button">
+              <a-radio :value="true">开（参与强排）</a-radio>
+              <a-radio :value="false">关（停机不启泵）</a-radio>
+            </a-radio-group>
+          </a-form-item>
+          <a-row v-if="scheme.params.enabled !== false" :gutter="14">
+            <a-col :span="fieldSpan">
+              <a-form-item label="开机水位（m）" required asterisk-position="end">
+                <a-input-number v-model="scheme.params.startLevel" :precision="1" :step="0.1" :min="0" :max="10" style="width:100%" />
+                <div class="dpf-tip">站前水位达到或超过该阈值时启动泵组抽排（与一键/专家模式一致）。</div>
+              </a-form-item>
+            </a-col>
+            <a-col :span="fieldSpan">
+              <a-form-item label="抽排流量（m³/s）" required asterisk-position="end">
+                <a-input-number v-model="scheme.params.designFlow" :precision="0" :step="5" :min="0" :max="pumpMetaObj ? pumpMetaObj.designFlow : 300" style="width:100%" />
+                <div class="dpf-tip">上限对齐工程档案设计流量（{{ pumpMetaObj ? pumpMetaObj.designFlow : '—' }} m³/s）。</div>
+              </a-form-item>
+            </a-col>
+          </a-row>
+          <div v-else class="dpf-tip" style="margin-top:0;">当前设为「关」，预报调度期间本泵站保持停机状态（抽排流量为 0）。</div>
         </div>
       </div>
     `,

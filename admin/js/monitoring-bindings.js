@@ -77,25 +77,66 @@
     { id: 'CAM-YY-06', name: '姚江大闸（闸下）', position: '闸下', online: true },
   ]
 
-  // 关联断面与视频的原型示意关联，正式数据由测站档案维护
+  // 控制断面与水雨情测站台账关联（对齐 13 处控制断面特征参数表，14 个对应水雨情测站）
+  const SECTION_BINDING_VERSION_KEY = 'yy.monitoringPrep.v1.sectionBindingVer'
+  const SECTION_BINDING_VERSION = 2
   const DEMO_STATION_LINKS = {
-    '7011BG04': { sectionKey: 'sec-yj-01', videos: ['CAM-YY-01', 'CAM-YY-02'] },
-    '70304100': { sectionKey: 'sec-yj-03', videos: ['CAM-YY-03', 'CAM-YY-04'] },
-    '70305000': { sectionKey: 'sec-yj-10', videos: ['CAM-YY-05', 'CAM-YY-06'] },
+    '7030BG08': { sectionKey: 'sec-yj-01', videos: ['CAM-YY-01', 'CAM-YY-02'] }, // 永思桥
+    '7031BG76': { sectionKey: 'sec-yj-02', videos: [] },                         // 菁江渡
+    '70304100': { sectionKey: 'sec-yj-03', videos: ['CAM-YY-03', 'CAM-YY-04'] }, // 开丰桥
+    '70304400': { sectionKey: 'sec-yj-04', videos: [] },                         // 余姚
+    '70304700': { sectionKey: 'sec-yj-05', videos: [] },                         // 蜀山大闸上
+    '70304701': { sectionKey: 'sec-yj-06', videos: [] },                         // 蜀山大闸下（水位）
+    '7030BG30': { sectionKey: 'sec-yj-06', videos: [] },                         // 蜀山大闸下（水位、流量）
+    '70311600': { sectionKey: 'sec-yj-07', videos: [] },                         // 丈亭
+    '7031BG92': { sectionKey: 'sec-yj-08', videos: [] },                         // 河姆渡（姚江）
+    '73300115': { sectionKey: 'sec-yj-09', videos: [] },                         // 东山河闸下
+    '70305000': { sectionKey: 'sec-yj-10', videos: ['CAM-YY-05', 'CAM-YY-06'] }, // 姚江大闸上
+    '70301200': { sectionKey: 'sec-yj-11', videos: [] },                         // 宁波（宁波三江口）
+    '70300800': { sectionKey: 'sec-yj-12', videos: [] },                         // 北渡
+    '70301000': { sectionKey: 'sec-yj-13', videos: [] },                         // 澄浪堰
+  }
+
+  function readBindingVersion() {
+    try { return Number(window.localStorage.getItem(SECTION_BINDING_VERSION_KEY) || 1) } catch (_) { return 1 }
+  }
+
+  function writeBindingVersion(ver) {
+    try { window.localStorage.setItem(SECTION_BINDING_VERSION_KEY, String(ver)) } catch (_) { /* ignore */ }
   }
 
   function applyDemoLinks(records) {
+    const prevVer = readBindingVersion()
+    const needsMigration = prevVer < SECTION_BINDING_VERSION
+    let changed = false
     records.forEach((record) => {
       const link = DEMO_STATION_LINKS[record.code]
       const hasProp = 'sectionKey' in record
-      // 旧断面键（如 sec-yj-up）已不存在：有示范关联的改到新断面，其余清空，避免悬空引用
+      // 清理旧版误绑的示范站点（横泾 7011BG04 -> sec-yj-01）
+      if (needsMigration && record.code === '7011BG04' && record.sectionKey === 'sec-yj-01') {
+        record.sectionKey = ''
+        changed = true
+      }
+      // 旧断面键已不存在：有预设关联的改到新断面，其余清空，避免悬空引用
       if (hasProp && record.sectionKey && !sectionByKey(record.sectionKey)) {
         record.sectionKey = link ? link.sectionKey : ''
+        changed = true
       }
-      if (!hasProp && link) record.sectionKey = link.sectionKey
-      if ('videos' in record) return
-      if (link) record.videos = link.videos.slice()
+      if (link && (!hasProp || (needsMigration && !record.sectionKey))) {
+        record.sectionKey = link.sectionKey
+        changed = true
+      }
+      if (!('videos' in record) && link && link.videos.length) {
+        record.videos = link.videos.slice()
+        changed = true
+      }
     })
+    if (needsMigration) {
+      if (changed && window.MonitoringPrepStore && window.localStorage.getItem(window.MonitoringPrepStore.KEYS.stations)) {
+        window.MonitoringPrepStore.saveStations(records)
+      }
+      writeBindingVersion(SECTION_BINDING_VERSION)
+    }
     return records
   }
 
@@ -171,12 +212,54 @@
   function pointTypesOfRecord(record) {
     if (!record || !record.devices) return []
     const adopted = record.devices.filter((d) => d.adopted !== 'no')
-    const source = adopted.length ? adopted : record.devices
+    const source = record.localEdited || adopted.length || !record.devices.length ? adopted : record.devices
     const types = []
     source.forEach((d) => {
       if (POINT_META[d.type] && types.indexOf(d.type) === -1) types.push(d.type)
     })
     return POINT_ORDER.filter((key) => types.indexOf(key) !== -1)
+  }
+
+  function normalizeCategoryList(list) {
+    const raw = Array.isArray(list) ? list : (list ? [list] : [])
+    const result = []
+    raw.forEach((item) => {
+      const key = item === 'mountain-rain' ? 'rain' : item
+      if (key && key !== 'unknown' && CATEGORY_META[key] && result.indexOf(key) === -1) result.push(key)
+    })
+    return result
+  }
+
+  // 根据已启用的监测指标自动同步站点类别；sync 模式下关闭全部同类测项时同步取消自动派生类别。
+  function syncCategoriesByPoints(list, points, mode) {
+    const next = normalizeCategoryList(list)
+    const active = Array.isArray(points) ? points : []
+    const add = (key) => {
+      if (next.indexOf(key) === -1) next.push(key)
+    }
+    const remove = (key) => {
+      const idx = next.indexOf(key)
+      if (idx !== -1) next.splice(idx, 1)
+    }
+    if (active.indexOf('rain') !== -1) add('rain')
+    else if (mode === 'sync') remove('rain')
+
+    if (active.indexOf('flow') !== -1) add('flow-station')
+    else if (mode === 'sync') remove('flow-station')
+
+    if (active.indexOf('level') !== -1) {
+      if (
+        next.indexOf('river-level') === -1
+        && next.indexOf('reservoir') === -1
+        && next.indexOf('tide') === -1
+        && next.indexOf('gate-pump') === -1
+      ) {
+        add('river-level')
+      }
+    } else if (mode === 'sync' && next.indexOf('gate-pump') === -1) {
+      remove('river-level')
+    }
+    return next
   }
 
   // 历史与实时数据统一取自统一数据模块；按区间跨度自适应粒度，避免长区间点数过多。
@@ -331,10 +414,12 @@
       code: '',
       name: '',
       category: 'river-level',
+      categories: ['river-level', 'rain'],
       basin: '',
       town: '梁弄镇',
       sectionKey: '',
       videos: [],
+      relatedStations: [],
       zoom: '二级',
       boundary: 'no',
       visible: 'show',
@@ -353,6 +438,9 @@
         pointMeta: POINT_META,
         categoryMeta: CATEGORY_META,
         categoryOptions: Object.keys(CATEGORY_META).map((key) => ({ label: CATEGORY_META[key].label, value: key })),
+        categoryEditOptions: Object.keys(CATEGORY_META)
+          .filter((key) => key !== 'unknown')
+          .map((key) => ({ label: CATEGORY_META[key].label, value: key })),
         pointOptions: POINT_ORDER.map((key) => ({ label: POINT_META[key].label, value: key })),
         basinOptions: riverZoneOptions(),
         sectionOptions: sectionOptions(),
@@ -389,22 +477,22 @@
           { title: '站点名称', dataIndex: 'name', minWidth: 190, ellipsis: true, tooltip: true },
           { title: '站点类别', dataIndex: 'category', width: 200, slotName: 'category' },
           { title: '监测指标', dataIndex: 'points', minWidth: 190, slotName: 'points' },
+          { title: '关联断面', dataIndex: 'sectionKey', width: 145, slotName: 'section' },
           { title: '所在乡镇', dataIndex: 'town', width: 120, slotName: 'town' },
           { title: '所在河区', dataIndex: 'basin', width: 120, slotName: 'basin' },
           { title: '是否显示', dataIndex: 'visible', width: 100, slotName: 'visible' },
           { title: '是否APP展示', dataIndex: 'appVisible', width: 120, slotName: 'appVisible' },
-          { title: '操作', dataIndex: 'operations', width: 200, fixed: 'right', slotName: 'operations' },
+          { title: '操作', dataIndex: 'operations', width: 140, fixed: 'right', slotName: 'operations' },
         ],
         expandedRowKeys: [],
         deviceColumns: [
           { title: '测项／通道名称', dataIndex: 'name', width: 160, slotName: 'devName' },
           { title: 'SID编码', dataIndex: 'sid', width: 158, slotName: 'devSid' },
           { title: '第二通道', dataIndex: 'isSecondChannel', width: 110, slotName: 'devSecondChannel' },
-          { title: '是否采用', dataIndex: 'adopted', width: 100, slotName: 'devAdopted' },
+          { title: '启用状态', dataIndex: 'adopted', width: 112, slotName: 'devAdopted' },
           { title: '主备关系', dataIndex: 'role', width: 96, slotName: 'devRole' },
           { title: '监测项目', dataIndex: 'type', width: 116, slotName: 'devType' },
           { title: '索引值', dataIndex: 'index', width: 126, slotName: 'devIndex' },
-          { title: '操作', dataIndex: 'ops', width: 70, slotName: 'devOps' },
         ],
         siteDrawerVisible: false,
         siteDrawerMode: 'edit',
@@ -433,7 +521,13 @@
         return this.isMobile ? '100%' : 980
       },
       siteDrawerTitle() {
-        return this.siteDrawerMode === 'create' ? '新增测站' : '编辑测站'
+        return '编辑测站'
+      },
+      relatedStationOptions() {
+        const selfCode = this.siteEditor && this.siteEditor.code
+        return this.mockList
+          .filter((r) => !r.deleted && r.code && r.code !== selfCode)
+          .map((r) => ({ label: (r.name || r.code) + '（' + r.code + '）', value: r.code }))
       },
       editorPointTypes() {
         return this.pointTypesOf(this.siteEditor)
@@ -550,6 +644,9 @@
         const warning = sectionMeta && sectionMeta.warn !== null && sectionMeta.warn !== undefined ? sectionMeta.warn : Number(station.warning)
         const guarantee = sectionMeta && sectionMeta.ensure !== null && sectionMeta.ensure !== undefined ? sectionMeta.ensure : Number(station.guarantee)
         const status = { normal: '正常', offline: '离线', unknown: '未知' }[station.status] || '未知'
+        const engRefs = (window.EngineeringArchive && window.EngineeringArchive.engineeringsForStation)
+          ? window.EngineeringArchive.engineeringsForStation(station.code).map((e) => `${e.name}（${e.roles.join(' / ')}）`).join('、')
+          : ''
         return [
           { label: '站点编码', value: station.code || '—' },
           { label: '站点名称', value: station.name || '—' },
@@ -558,12 +655,25 @@
           { label: '所在流域', value: station.basin || '—' },
           { label: '所在乡镇', value: station.town || '—' },
           { label: '经纬度', value: lng && lat ? lng.toFixed(4) + '°E, ' + lat.toFixed(4) + '°N' : '—' },
+          { label: '关联断面', value: sectionMeta ? sectionMeta.name + '（' + sectionMeta.code + '）' : '未关联' },
+          { label: '关联水利工程', value: engRefs || '未关联' },
           { label: '警戒水位', value: warning > 0 ? Number(warning).toFixed(2) + ' m' : '—' },
           { label: '保证水位', value: guarantee > 0 ? Number(guarantee).toFixed(2) + ' m' : '—' },
           { label: '设备数量', value: (station.devices || []).length + ' 台' },
           { label: '设备状态', value: status },
           { label: '展示设置', value: (station.visible === 'hide' ? '隐藏' : '显示') + ' / ' + (station.appVisible === false ? 'APP 不展示' : 'APP 展示') },
           { label: '关联视频', value: (station.videos || []).length ? station.videos.length + ' 路' : '未关联' },
+          {
+            label: '关联水雨情站点',
+            value: (station.relatedStations || []).length
+              ? station.relatedStations
+                  .map((code) => {
+                    const hit = this.mockList.find((r) => r.code === code)
+                    return hit ? hit.name + '（' + hit.code + '）' : code
+                  })
+                  .join('、')
+              : '未关联',
+          },
         ]
       },
       // 断面示意：左右堤顶、河底与各水位线按断面档案数值绘制
@@ -846,7 +956,22 @@
         this.syncMonitorViewWidth()
       }
       window.addEventListener('resize', this._onResize)
-      this.fetchData(1, this.pagination.pageSize)
+      let presetCode = ''
+      try {
+        presetCode = (new URLSearchParams(window.location.search).get('code') || '').trim()
+      } catch (_) {
+        presetCode = ''
+      }
+      if (presetCode) {
+        this.form.keyword = presetCode
+        this.fetchData(1, this.pagination.pageSize)
+        const hit = this.mockList.find((r) => !r.deleted && String(r.code) === presetCode)
+        if (hit) {
+          this.$nextTick(() => this.openDetail(hit))
+        }
+      } else {
+        this.fetchData(1, this.pagination.pageSize)
+      }
     },
     beforeUnmount() {
       if (this._onResize) window.removeEventListener('resize', this._onResize)
@@ -1008,7 +1133,13 @@
       pointTypesOf(record) {
         return pointTypesOfRecord(record)
       },
+      sectionNameOf(record) {
+        const sec = sectionByKey(record && record.sectionKey)
+        return sec ? sec.name : ''
+      },
       displayCategories(record) {
+        if (!record) return []
+        if (Array.isArray(record.categories)) return normalizeCategoryList(record.categories)
         const dataset = window.HydrologyDataset
         if (dataset && dataset.sites && dataset.sites.typesOf) return dataset.sites.typesOf(record)
         return record.category && record.category !== 'unknown' ? [record.category] : []
@@ -1040,7 +1171,8 @@
           const picked = Array.isArray(f.category) ? f.category : (f.category ? [f.category] : [])
           if (picked.length) {
             const categories = this.displayCategories(r)
-            if (!picked.some((type) => categories.indexOf(type) !== -1)) return false
+            const matched = picked.some((type) => (type === 'unknown' ? !categories.length : categories.indexOf(type) !== -1))
+            if (!matched) return false
           }
           if (f.pointType && this.pointTypesOf(r).indexOf(f.pointType) === -1) return false
           const kw = String(f.keyword || '').trim()
@@ -1113,10 +1245,25 @@
         const editor = JSON.parse(JSON.stringify(record))
         editor._id = record.id
         editor.mapMode = 'onemap'
-        if (editor.category === 'mountain-rain') editor.category = 'rain'
+        editor.localEdited = true
         editor.devices = (editor.devices || []).map((d) => ({ ...d }))
+        const activePoints = pointTypesOfRecord(editor)
+        const baseCategories = Array.isArray(record.categories) ? record.categories : this.displayCategories(record)
+        editor.categories = syncCategoriesByPoints(baseCategories, activePoints, 'add-only')
+        editor.category = editor.categories[0] || 'unknown'
+        editor.relatedStations = Array.isArray(record.relatedStations) ? record.relatedStations.slice() : []
         this.siteEditor = editor
         this.siteDrawerVisible = true
+      },
+      onToggleDeviceAdopted(record, enabled) {
+        record.adopted = enabled ? 'yes' : 'no'
+        this.siteEditor.localEdited = true
+        this.siteEditor.categories = syncCategoriesByPoints(
+          this.siteEditor.categories,
+          this.pointTypesOf(this.siteEditor),
+          'sync'
+        )
+        this.siteEditor.category = this.siteEditor.categories[0] || 'unknown'
       },
       closeSiteDrawer() {
         this.siteDrawerVisible = false
@@ -1158,49 +1305,31 @@
         this.saving = true
         setTimeout(() => {
           const devices = e.devices.map((d) => ({ ...d }))
-          if (this.siteDrawerMode === 'create') {
-            this.mockList.unshift({
-              id: String(Date.now()),
-              code: e.code,
-              name: e.name,
-              category: e.category,
-              basin: e.basin,
-              town: e.town,
-              sectionKey: e.sectionKey || '',
-              videos: (e.videos || []).slice(),
-              zoom: e.zoom,
-              boundary: e.boundary,
-              visible: e.visible,
-              appVisible: e.appVisible !== false,
-              lng: e.lng,
-              lat: e.lat,
-              status: 'normal',
-              guarantee: 4.2,
-              warning: 3.8,
-              devices: devices,
-              localEdited: true,
-            })
-            ArcoVue.Message.success('测站已新增')
-          } else {
-            const target = this.mockList.find((r) => r.id === e._id)
-            if (target) {
-              target.code = e.code
-              target.name = e.name
-              target.category = e.category
-              target.basin = e.basin
-              target.town = e.town
-              target.sectionKey = e.sectionKey || ''
-              target.videos = (e.videos || []).slice()
-              target.zoom = e.zoom
-              target.boundary = e.boundary
-              target.visible = e.visible
-              target.appVisible = e.appVisible !== false
-              target.lng = e.lng
-              target.lat = e.lat
-              target.devices = devices
-              target.localEdited = true
-            }
-            ArcoVue.Message.success('测站已保存')
+          const categories = normalizeCategoryList(e.categories)
+          const relatedStations = Array.isArray(e.relatedStations)
+            ? e.relatedStations.filter((code) => code && code !== e.code)
+            : []
+          const target = this.mockList.find((r) => r.id === e._id)
+          if (target) {
+            target.categories = categories
+            target.category = categories[0] || 'unknown'
+            target.basin = e.basin
+            target.sectionKey = e.sectionKey || ''
+            target.videos = (e.videos || []).slice()
+            target.relatedStations = relatedStations
+            target.zoom = e.zoom
+            target.boundary = e.boundary
+            target.visible = e.visible
+            target.appVisible = e.appVisible !== false
+            target.lng = e.lng
+            target.lat = e.lat
+            target.devices = devices
+            target.localEdited = true
+          }
+          ArcoVue.Message.success('测站已保存')
+          if (window.SpatialArchive && typeof window.SpatialArchive.syncStationSectionBinding === 'function') {
+            const pointText = this.pointTypesOf({ devices }).map((t) => (POINT_META[t] ? POINT_META[t].label : t)).join('、') || '水位'
+            window.SpatialArchive.syncStationSectionBinding({ code: e.code, name: e.name, pointText }, e.sectionKey || '')
           }
           if (window.MonitoringPrepStore) window.MonitoringPrepStore.saveStations(this.mockList)
           this.saving = false
@@ -1340,12 +1469,9 @@
         <a-card class="general-card">
           <div class="pro-toolbar">
             <div class="pro-toolbar-main">
-              <h2 class="pro-menu-title">水雨情测站管理</h2>
+              <h2 class="pro-menu-title">水雨情测站</h2>
             </div>
             <div class="pro-toolbar-right">
-              <a-button type="primary" @click="openCreateSite">
-                <template #icon><icon-plus /></template>新增测站
-              </a-button>
               <a-tooltip content="刷新">
                 <a-button class="pro-toolbar-icon-btn" @click="onRefreshTable">
                   <template #icon><icon-refresh /></template>
@@ -1360,7 +1486,7 @@
             :loading="loading"
             :bordered="false"
             :pagination="false"
-            :scroll="{ x: 1480 }"
+            :scroll="{ x: 1620 }"
             :expandable="{ width: 48 }"
             :expanded-keys="expandedRowKeys"
             row-key="id"
@@ -1388,6 +1514,10 @@
               </span>
               <span v-else class="mon-point-empty">未关联</span>
             </template>
+            <template #section="{ record }">
+              <a-tag v-if="sectionNameOf(record)" color="arcoblue" size="small">{{ sectionNameOf(record) }}</a-tag>
+              <span v-else class="mon-point-empty">—</span>
+            </template>
             <template #town="{ record }">{{ record.town || '—' }}</template>
             <template #basin="{ record }">{{ record.basin || '—' }}</template>
             <template #visible="{ record }">
@@ -1408,7 +1538,6 @@
               <a-space class="pro-table-ops" :size="4">
                 <a-button type="text" size="small" @click.stop="openEditSite(record)"><template #icon><icon-edit /></template>编辑</a-button>
                 <a-button type="text" size="small" @click.stop="openDetail(record)"><template #icon><icon-eye /></template>详情</a-button>
-                <a-button type="text" size="small" status="danger" @click.stop="deleteSite(record)"><template #icon><icon-delete /></template>删除</a-button>
               </a-space>
             </template>
             <template #expand-row="{ record }">
@@ -1498,18 +1627,18 @@
             <section class="mon-editor-section">
               <div class="mon-editor-head">
                 <h4 class="mon-editor-title">详细信息</h4>
-                <span class="mon-editor-sub">带 * 为必填</span>
+                <span class="mon-editor-sub">带 * 为必填 · 站点名称、编码、乡镇由数据整编平台同步</span>
               </div>
               <a-form :model="siteEditor" layout="vertical">
                 <a-row :gutter="16">
                   <a-col :xs="24" :sm="12">
                     <a-form-item label="站点名称" required asterisk-position="end">
-                      <a-input v-model="siteEditor.name" placeholder="请输入站点名称" allow-clear />
+                      <a-input v-model="siteEditor.name" placeholder="由数据整编平台同步" disabled title="数据从整编平台同步，此处不可修改" />
                     </a-form-item>
                   </a-col>
                   <a-col :xs="24" :sm="12">
                     <a-form-item label="站点编码" required asterisk-position="end">
-                      <a-input v-model="siteEditor.code" placeholder="如 ST-YY-006" allow-clear />
+                      <a-input v-model="siteEditor.code" placeholder="由数据整编平台同步" disabled title="数据从整编平台同步，此处不可修改" />
                     </a-form-item>
                   </a-col>
                   <a-col :xs="24" :sm="12">
@@ -1519,12 +1648,20 @@
                   </a-col>
                   <a-col :xs="24" :sm="12">
                     <a-form-item label="所在乡镇">
-                      <administrative-select v-model="siteEditor.town" value-mode="name" township-only placeholder="请选择所在乡镇" />
+                      <administrative-select v-model="siteEditor.town" value-mode="name" township-only disabled :allow-clear="false" placeholder="由数据整编平台同步" title="数据从整编平台同步，此处不可修改" />
                     </a-form-item>
                   </a-col>
                   <a-col :xs="24" :sm="12">
                     <a-form-item label="站点类别">
-                      <a-select v-model="siteEditor.category" :options="categoryOptions" />
+                      <a-select
+                        v-model="siteEditor.categories"
+                        :options="categoryEditOptions"
+                        multiple
+                        allow-search
+                        allow-clear
+                        :max-tag-count="3"
+                        placeholder="请选择站点类别（随监测指标同步）"
+                      />
                     </a-form-item>
                   </a-col>
                   <a-col :xs="24" :sm="12">
@@ -1557,6 +1694,19 @@
                         allow-clear
                         :max-tag-count="3"
                         placeholder="可选择多个视频监控"
+                      />
+                    </a-form-item>
+                  </a-col>
+                  <a-col :span="24">
+                    <a-form-item label="关联水雨情站点">
+                      <a-select
+                        v-model="siteEditor.relatedStations"
+                        :options="relatedStationOptions"
+                        multiple
+                        allow-search
+                        allow-clear
+                        :max-tag-count="3"
+                        placeholder="可选择多个关联水雨情站点"
                       />
                     </a-form-item>
                   </a-col>
@@ -1616,9 +1766,7 @@
             <section class="mon-editor-section">
               <div class="mon-editor-head">
                 <h4 class="mon-editor-title">测项与通道信息</h4>
-                <a-button type="primary" size="small" @click="addDevice">
-                  <template #icon><icon-plus /></template>添加
-                </a-button>
+                <span class="mon-editor-sub">由数据整编平台配置，仅支持启用或关闭测项</span>
               </div>
               <a-table
                 :columns="deviceColumns"
@@ -1626,37 +1774,38 @@
                 :pagination="false"
                 :bordered="false"
                 size="small"
-                :scroll="{ x: 880 }"
+                :scroll="{ x: 800 }"
                 row-key="uid"
               >
                 <template #devName="{ record }">
-                  <a-input v-model="record.name" size="small" placeholder="设备名称" allow-clear />
+                  <span>{{ record.name || '—' }}</span>
                 </template>
                 <template #devSid="{ record }">
-                  <a-input v-model="record.sid" size="small" placeholder="SID 编码" allow-clear />
+                  <span>{{ record.sid || '—' }}</span>
                 </template>
                 <template #devSecondChannel="{ record }">
                   {{ typeof record.isSecondChannel === 'boolean' ? (record.isSecondChannel ? '是' : '否') : '—' }}
                 </template>
                 <template #devAdopted="{ record }">
-                  <a-select v-model="record.adopted" :options="adoptedOptions" size="small" />
+                  <div style="display: inline-flex; align-items: center; gap: 6px;">
+                    <a-switch
+                      :model-value="record.adopted !== 'no'"
+                      size="small"
+                      @change="(val) => onToggleDeviceAdopted(record, val)"
+                    />
+                    <span style="font-size: 12px; color: var(--color-text-2);">{{ record.adopted === 'no' ? '关闭' : '启用' }}</span>
+                  </div>
                 </template>
                 <template #devRole="{ record }">
-                  <a-select v-model="record.role" :options="roleOptions" size="small" />
+                  <a-select v-model="record.role" :options="roleOptions" size="small" :disabled="record.adopted === 'no'" />
                 </template>
                 <template #devType="{ record }">
-                  <a-select
-                    v-model="record.type"
-                    :options="pointOptions"
-                    size="small"
-                    @change="(val) => onDeviceTypeChange(record, val)"
-                  />
+                  <a-tag :color="pointMeta[record.type] ? pointMeta[record.type].color : 'gray'" size="small">
+                    {{ pointMeta[record.type] ? pointMeta[record.type].label : record.type }}
+                  </a-tag>
                 </template>
                 <template #devIndex="{ record }">
-                  <a-select v-model="record.index" :options="indexOptions(record)" size="small" />
-                </template>
-                <template #devOps="{ record, rowIndex }">
-                  <a-button type="text" status="danger" size="small" @click="removeDevice(rowIndex)"><template #icon><icon-delete /></template>删除</a-button>
+                  <a-select v-model="record.index" :options="indexOptions(record)" size="small" :disabled="record.adopted === 'no'" />
                 </template>
               </a-table>
               <p class="mon-editor-note">索引值随监测项目联动：雨量可选 5分钟 / 1小时 / 时段，水位与流量可选 5分钟 / 1小时，流速为 5分钟。</p>
@@ -1961,7 +2110,7 @@
 
   mountProPage({
     pageKey: 'monitoring/bindings',
-    title: '水雨情测站管理',
+    title: '水雨情测站',
     breadcrumb: true,
     pageComponent: MonitoringBindingsPage,
   })

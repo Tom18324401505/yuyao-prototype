@@ -349,10 +349,9 @@
   const COEF = { title: '面雨量系数', dataIndex: 'areaCoef', width: 130, slotName: 'areaCoef' }
   const INTENSITY = { title: '雨强调整系数', dataIndex: 'intensityCoef', width: 140, slotName: 'intensityCoef' }
   const TOTAL = { title: '累计面雨量 (mm)', dataIndex: 'baseTotal', width: 160, slotName: 'baseTotal' }
-  const PARTITION = { title: '计算分区', dataIndex: 'partitionId', width: 230, slotName: 'partition' }
   const OPS = { title: '操作', dataIndex: 'ops', width: 80, slotName: 'ops' }
-  const DESIGN_COLUMNS = [REGION_NAME, COEF, INTENSITY, TOTAL, PARTITION, OPS]
-  const STATION_COLUMNS = [REGION_NAME, { title: '代表站', dataIndex: 'stations', width: 200, slotName: 'stations' }, COEF, INTENSITY, TOTAL, PARTITION, OPS]
+  const DESIGN_COLUMNS = [REGION_NAME, COEF, INTENSITY, TOTAL, OPS]
+  const STATION_COLUMNS = [REGION_NAME, { title: '代表站', dataIndex: 'stations', width: 200, slotName: 'stations' }, COEF, INTENSITY, TOTAL, OPS]
 
   // 添加区域：行政区划沿用项目行政区划树，河区、库区平铺；已加入的区域不再出现。
   const REGION_ADD = `
@@ -374,7 +373,6 @@
                     <span v-if="totalLocked" class="ds-region-fixed">{{ num(regionTarget(record), 3) }}</span>
                     <a-input-number v-else v-model="record.baseTotal" :min="0" :precision="3" size="small" class="ds-cell-input" placeholder="填写累计面雨量" :aria-label="record.name + '累计面雨量'" />
                   </template>
-                  <template #partition="{ record }"><a-select v-model="record.partitionId" :options="partitionOptions" allow-clear size="small" placeholder="不参与" class="ds-cell-select" :aria-label="record.name + '计算分区'" /></template>
                   <template #ops="{ rowIndex }"><a-button type="text" status="danger" size="small" @click="removeEditorRegion(rowIndex)">移除</a-button></template>
                 </a-table>`
 
@@ -464,12 +462,21 @@
       times() { return (this.dataset && this.dataset.times) || [] },
       durations() { return (this.dataset && this.dataset.durations) || [] },
       partitionRows() { return (this.dataset && this.dataset.partitionSet && this.dataset.partitionSet.rows) || [] },
-      // 场次汇总只列映射到计算分区的区域；未映射的区域仅作查看对象。
+      // 场次汇总按余姚市（全市）或参与汇总的区域展示
       summaryRows() {
-        return this.regions.filter((region) => region.partitionId && this.partitionRows.some((row) => row.id === region.partitionId)).map((region) => {
-          const partition = this.partitionRows.find((row) => row.id === region.partitionId)
-          return { id: region.id, partition: partition.name, code: partition.code, area: partition.area, region: region.name, total: region.total }
-        })
+        const usedIds = (this.summary && Array.isArray(this.summary.usedIds) && this.summary.usedIds.length)
+          ? this.summary.usedIds
+          : null
+        const list = usedIds
+          ? this.regions.filter((r) => usedIds.indexOf(r.id) > -1)
+          : this.regions
+        return list.map((region) => ({
+          id: region.id,
+          region: region.name,
+          type: region.type || '—',
+          area: Number(region.area) > 0 ? Number(region.area) : (region.id === 'admin:330281' || region.name === '余姚市' ? 1501 : null),
+          total: region.total,
+        }))
       },
       // 数据集缺少汇总（未校核或旧数据）时按「不可用」展示，不让模板解引用空值。
       summary() { return (this.dataset && this.dataset.summary) || { available: false, reason: '数据集尚未完成校核' } },
@@ -515,10 +522,10 @@
       <a-alert v-if="!summary.available" type="warning" :closable="false">场次汇总不可用：{{ summary.reason }}</a-alert>
       <div v-else class="ds-process-scroll">
         <table class="ds-input-table">
-          <thead><tr><th>计算分区</th><th>分区编码</th><th>面积（km²）</th><th>映射区域</th><th>区域累计面雨量 (mm)</th></tr></thead>
+          <thead><tr><th>汇总区域</th><th>类型</th><th>控制面积（km²）</th><th>区域累计面雨量 (mm)</th></tr></thead>
           <tbody>
-            <tr v-for="row in summaryRows" :key="row.id"><td>{{ row.partition }}</td><td>{{ row.code }}</td><td>{{ row.area }}</td><td>{{ row.region }}</td><td>{{ num(row.total, 3) }}</td></tr>
-            <tr class="ds-total-row"><td colspan="2">场次平均累计面雨量</td><td>{{ num(summary.totalArea, 2) }}</td><td>不重叠分区面积加权</td><td>{{ summary.eventMeanTotal }}</td></tr>
+            <tr v-for="row in summaryRows" :key="row.id"><td>{{ row.region }}</td><td>{{ row.type }}</td><td>{{ num(row.area, 2) }}</td><td>{{ num(row.total, 3) }}</td></tr>
+            <tr class="ds-total-row"><td colspan="2">场次平均累计面雨量</td><td>{{ num(summary.totalArea, 2) }}</td><td>{{ summary.eventMeanTotal }}</td></tr>
           </tbody>
         </table>
       </div>
@@ -526,8 +533,8 @@
       <div class="ds-sub-head"><span class="ds-sub-title">采用规则</span></div>
       <div class="ds-process-scroll">
         <table class="ds-input-table ds-rule-table">
-          <thead><tr><th>区域</th><th>类型</th><th>代表站及权重</th><th>面雨量系数</th><th>雨强调整系数</th><th>计算分区</th></tr></thead>
-          <tbody><tr v-for="region in regions" :key="region.id"><td>{{ region.name }}</td><td>{{ region.type }}</td><td class="ds-rule-stations">{{ stationText(region) }}</td><td>{{ num(region.areaCoef, 4) }}</td><td>{{ num(region.intensityCoef, 2) }}</td><td>{{ partitionName(region.partitionId) }}</td></tr></tbody>
+          <thead><tr><th>区域</th><th>类型</th><th>代表站及权重</th><th>面雨量系数</th><th>雨强调整系数</th></tr></thead>
+          <tbody><tr v-for="region in regions" :key="region.id"><td>{{ region.name }}</td><td>{{ region.type }}</td><td class="ds-rule-stations">{{ stationText(region) }}</td><td>{{ num(region.areaCoef, 4) }}</td><td>{{ num(region.intensityCoef, 2) }}</td></tr></tbody>
         </table>
       </div>
     </div>`,

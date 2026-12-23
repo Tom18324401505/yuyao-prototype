@@ -1,0 +1,18 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>正在前往工作台 · 防洪值守</title>
+  <script>
+    ;(function () {
+      var qs = new URLSearchParams(window.location.search)
+      qs.set('mode', 'flood')
+      window.location.replace('./dashboard.html?' + qs.toString())
+    })()
+  </script>
+</head>
+<body>
+  <p style="padding:24px;font-family:sans-serif;color:#4e5969;">滚动预报值守台已合并至「工作台 · 防洪值守」，正在为您跳转… <a href="./dashboard.html?mode=flood">立即前往</a></p>
+</body>
+</html>

@@ -498,7 +498,7 @@
   function sitePoints(site) {
     const devices = (site && site.devices) || []
     const adopted = devices.filter(function (device) { return device.adopted !== 'no' })
-    const source = adopted.length ? adopted : devices
+    const source = site && site.localEdited ? adopted : (adopted.length ? adopted : devices)
     return ['rain', 'level', 'flow', 'velocity'].filter(function (type) {
       return source.some(function (device) { return device.type === type })
     })
@@ -510,6 +510,7 @@
         code: site.code,
         name: site.name,
         category: site.category || 'unknown',
+        categories: Array.isArray(site.categories) ? site.categories.slice() : null,
         basin: site.basin || '',
         town: site.town || '',
         status: site.status || 'unknown',
@@ -677,12 +678,40 @@
     return 'unknown'
   }
 
-  // 一个站点可归属多个类型：闸泵站同时按河道水位站统计，其余为单类型。
+  // 一个站点可归属多个类别：优先使用已维护多选类别，否则按台账分类、站名与启用测项自动推导（含雨量站同步）。
   function siteTypes(site) {
-    const base = siteType(site)
-    if (base === 'unknown') return []
-    if (base === 'gate-pump') return ['gate-pump', 'river-level']
-    return [base]
+    if (!site) return []
+    if (Array.isArray(site.categories)) {
+      const explicit = []
+      site.categories.forEach(function (item) {
+        const key = item === 'mountain-rain' ? 'rain' : item
+        if (key && key !== 'unknown' && SITE_TYPE_META[key] && explicit.indexOf(key) === -1) explicit.push(key)
+      })
+      return explicit
+    }
+    const list = []
+    function pushType(key) {
+      if (key && key !== 'unknown' && SITE_TYPE_META[key] && list.indexOf(key) === -1) list.push(key)
+    }
+    const rawCat = site.category || 'unknown'
+    if (rawCat === 'mountain-rain') pushType('rain')
+    else if (rawCat !== 'unknown' && SITE_TYPE_META[rawCat]) pushType(rawCat)
+    if (TIDE_CODES.indexOf(String(site.code || '')) !== -1) pushType('tide')
+    const name = String(site.name || '')
+    if (name.indexOf('水库') !== -1) pushType('reservoir')
+    if (/闸|泵|堰/.test(name)) {
+      pushType('gate-pump')
+      pushType('river-level')
+    }
+    if (name.indexOf('潮') !== -1) pushType('tide')
+    const points = site.points && site.points.length ? site.points : sitePoints(site)
+    if (points.indexOf('rain') !== -1) pushType('rain')
+    if (points.indexOf('flow') !== -1) pushType('flow-station')
+    if (points.indexOf('level') !== -1 && list.indexOf('reservoir') === -1 && list.indexOf('tide') === -1 && list.indexOf('gate-pump') === -1) {
+      pushType('river-level')
+    }
+    if (list.indexOf('gate-pump') !== -1) pushType('river-level')
+    return list
   }
 
   function timeAt(date, hour) {

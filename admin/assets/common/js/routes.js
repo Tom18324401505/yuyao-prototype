@@ -17,13 +17,15 @@ window.ArcoProPageHref = {
   'engineering/curves': 'engineering-curves.html',
   'engineering/regulations': 'regulation-library.html',
   'monitoring/bindings': 'monitoring-bindings.html',
+  'monitoring/videos': 'video-management.html',
   'monitoring/realtime': 'realtime-monitoring.html',
   'monitoring/rainfall': 'rainfall-list.html',
   'preparation/rules': 'data-preparation-rules.html',
-  'preparation/inflow': 'inflow-schemes.html',
+  'preparation/inflow': 'data-preparation-rules.html?tab=inflow',
   'preparation/design-storms': 'design-storms.html',
-  'preparation/storm-events': 'historical-storms.html',
-  'preparation/flood-events': 'historical-floods.html',
+  'preparation/typical-floods': 'typical-floods.html',
+  'preparation/storm-events': 'typical-floods.html',
+  'preparation/flood-events': 'typical-floods.html',
   'emergency/objects': 'emergency-objects.html',
   'schemes/single': 'dispatch-parameter-schemes.html?tab=single',
   'schemes/joint': 'dispatch-parameter-schemes.html',
@@ -33,10 +35,6 @@ window.ArcoProPageHref = {
   'forecast/create': 'forecast-create.html',
   'forecast/plain-create': 'plain-forecast-create.html',
   'forecast/results': 'forecast-results.html',
-  'simulation/tasks': 'simulation-tasks.html',
-  'simulation/comparison': 'simulation-comparison.html',
-  'simulation/execution-plans': 'execution-plans.html',
-  'simulation/execution-plan-editor': 'execution-plan-editor.html',
   'field/warning-release': 'field-warning-release.html',
   'field/typhoon': 'field-typhoon.html',
   'field/briefing': 'field-rainfall-briefing.html',
@@ -47,6 +45,7 @@ window.ArcoProPageHref = {
   'field/flash-flood': 'field-flash-flood.html',
   'field/construction': 'field-construction.html',
   'field/rescue': 'field-rescue.html',
+  'field/video-wall': 'video-wall.html',
   'system/orgs': 'system-orgs.html',
   'system/positions': 'system-positions.html',
   'system/users': 'system-users.html',
@@ -78,11 +77,30 @@ window.ArcoProPageHref = {
   'kb/ontology': 'kb-ontology.html',
   'kb/topology': 'kb-topology.html',
   'kb/service-settings': 'kb-service-settings.html',
+  'dispatchDecision/consultation': 'expert-consultation.html',
+  'forecast2/watch': 'forecast2-watch.html',
+  'forecast2/quick': 'forecast2-quick.html',
+  'forecast2/quick/coupled': 'forecast2-quick.html?scope=coupled',
+  'forecast2/quick/reservoir': 'forecast2-quick.html?scope=reservoir',
+  'forecast2/quick/plain': 'forecast2-quick.html?scope=plain',
+  'forecast2/quick/watershed': 'forecast2-quick.html?scope=watershed',
+  'forecast2/tasks': 'forecast2-tasks.html',
+  'forecast2/expert': 'forecast2-quick.html?mode=expert',
+  'forecast2/situation': 'forecast2-situation.html',
+  'forecast2/diagnosis': 'forecast2-diagnosis.html',
+  'forecast2/decision': 'forecast2-decision.html',
+  'forecast2/matrix': 'forecast2-matrix.html',
+  'forecast2/orders': 'forecast2-orders.html',
+  'forecast2/records': 'forecast2-records.html',
+  'forecast2/replay': 'forecast2-replay.html',
 }
 
 /** 不在左侧菜单、但有独立面包屑的页面 */
 window.ArcoProStandalonePages = {
+  'forecast2/situation': ['menu.situation'],
+  'forecast2/diagnosis': ['menu.integrated'],
   'forecast/plain-task-detail': ['menu.forecast', 'menu.forecast.plainTasks', 'menu.forecast.plainTaskDetail'],
+  'forecast2/task-detail': ['menu.forecast2', 'menu.forecast2.tasks', 'menu.forecast2.taskDetail'],
   'user/setting': ['menu.dashboard', 'menu.userSetting'],
 }
 
@@ -126,6 +144,20 @@ window.ArcoProSystems = [
 
 window.ArcoProRoutes = [
   {
+    name: 'menu.situation',
+    key: 'situation',
+    system: 'business',
+    layer: 'primary',
+    children: [{ name: 'menu.forecast2.situation', key: 'forecast2/situation' }],
+  },
+  {
+    name: 'menu.integrated',
+    key: 'integrated',
+    system: 'business',
+    layer: 'primary',
+    children: [{ name: 'menu.forecast2.diagnosis', key: 'forecast2/diagnosis' }],
+  },
+  {
     name: 'menu.dashboard',
     key: 'dashboard',
     system: 'business',
@@ -148,6 +180,7 @@ window.ArcoProRoutes = [
       { name: 'menu.field.flashFlood', key: 'field/flash-flood' },
       { name: 'menu.field.construction', key: 'field/construction' },
       { name: 'menu.field.rescue', key: 'field/rescue' },
+      { name: 'menu.field.videoWall', key: 'field/video-wall' },
     ],
   },
   {
@@ -157,8 +190,7 @@ window.ArcoProRoutes = [
     layer: 'config',
     children: [
       { name: 'menu.monitoring.bindings', key: 'monitoring/bindings' },
-      { name: 'menu.monitoring.realtime', key: 'monitoring/realtime' },
-      { name: 'menu.preparation.inflow', key: 'preparation/inflow' },
+      { name: 'menu.monitoring.videos', key: 'monitoring/videos' },
       { name: 'menu.preparation.rules', key: 'preparation/rules' },
       { name: 'menu.emergency', key: 'emergency/objects' },
     ],
@@ -167,25 +199,12 @@ window.ArcoProRoutes = [
     name: 'menu.forecast',
     key: 'forecast',
     system: 'business',
-    layer: 'primary',
+    layer: 'config',
     children: [
+      { name: 'menu.forecast2.matrix', key: 'forecast2/matrix' },
       { name: 'menu.forecast.tasks', key: 'forecast/tasks' },
-      { name: 'menu.forecast.plainTasks', key: 'forecast/plain-tasks' },
       { name: 'menu.forecast.create', key: 'forecast/create' },
       { name: 'menu.forecast.plainCreate', key: 'forecast/plain-create' },
-      { name: 'menu.forecast.results', key: 'forecast/results' },
-    ],
-  },
-  {
-    name: 'menu.simulation',
-    key: 'simulation',
-    system: 'business',
-    layer: 'primary',
-    children: [
-      { name: 'menu.simulation.tasks', key: 'simulation/tasks' },
-      { name: 'menu.simulation.comparison', key: 'simulation/comparison' },
-      { name: 'menu.simulation.executionPlans', key: 'simulation/execution-plans' },
-      { name: 'menu.simulation.executionPlanEditor', key: 'simulation/execution-plan-editor' },
     ],
   },
   {
@@ -207,10 +226,13 @@ window.ArcoProRoutes = [
     system: 'business',
     layer: 'config',
     children: [
+      { name: 'menu.waterMap', key: 'water/map' },
       { name: 'menu.engineering.reservoir', key: 'engineering/reservoir' },
       { name: 'menu.engineering.sluice', key: 'engineering/sluice' },
       { name: 'menu.engineering.pump', key: 'engineering/pump' },
       { name: 'menu.engineering.levee', key: 'engineering/levee' },
+      { name: 'menu.engineering.curves', key: 'engineering/curves' },
+      { name: 'menu.engineering.regulations', key: 'engineering/regulations' },
     ],
   },
   {
@@ -219,14 +241,43 @@ window.ArcoProRoutes = [
     system: 'business',
     layer: 'primary',
     children: [
-      { name: 'menu.waterMap', key: 'water/map' },
+      { name: 'menu.forecast2.replay', key: 'forecast2/replay' },
       { name: 'menu.preparation.designStorms', key: 'preparation/design-storms' },
-      { name: 'menu.preparation.stormEvents', key: 'preparation/storm-events' },
-      { name: 'menu.preparation.floodEvents', key: 'preparation/flood-events' },
-      { name: 'menu.engineering.curves', key: 'engineering/curves' },
-      { name: 'menu.engineering.regulations', key: 'engineering/regulations' },
+      { name: 'menu.preparation.typicalFloods', key: 'preparation/typical-floods' },
       { name: 'menu.schemes', key: 'schemes/joint' },
       { name: 'menu.monitoring.rainfall', key: 'monitoring/rainfall' },
+    ],
+  },
+  {
+    name: 'menu.dispatchDecision',
+    key: 'dispatchDecision',
+    alwaysShowGroup: true,
+    system: 'business',
+    layer: 'primary',
+    children: [
+      { name: 'menu.forecast2.decision', key: 'forecast2/decision' },
+      { name: 'menu.expertConsultation', key: 'dispatchDecision/consultation' },
+      { name: 'menu.forecast2.orders', key: 'forecast2/orders' },
+    ],
+  },
+  {
+    name: 'menu.forecast2',
+    key: 'forecast2',
+    system: 'business',
+    layer: 'primary',
+    children: [
+      {
+        name: 'menu.forecast2.quick',
+        key: 'forecast2/quick',
+        alwaysShowGroup: true,
+        children: [
+          { name: 'menu.forecast2.quick.coupled', key: 'forecast2/quick/coupled' },
+          { name: 'menu.forecast2.quick.reservoir', key: 'forecast2/quick/reservoir' },
+          { name: 'menu.forecast2.quick.plain', key: 'forecast2/quick/plain' },
+          { name: 'menu.forecast2.quick.watershed', key: 'forecast2/quick/watershed' },
+        ],
+      },
+      { name: 'menu.forecast2.tasks', key: 'forecast2/tasks' },
     ],
   },
   {
@@ -349,24 +400,156 @@ window.ArcoProRoutes.getSystemRoutes = function getSystemRoutes(systemKey, layer
   })
 }
 
+/**
+ * 侧栏用菜单：统一门户仅一棵分组时，平铺其子项，避免再套一层「统一门户」标题。
+ */
+window.ArcoProRoutes.getSystemSiderRoutes = function getSystemSiderRoutes(systemKey, layer) {
+  const routes = window.ArcoProRoutes.getSystemRoutes(systemKey, layer)
+  if (systemKey === 'portal' && routes.length === 1 && Array.isArray(routes[0].children)) {
+    return routes[0].children.slice()
+  }
+  return routes
+}
+
+/**
+ * 业务平台顶栏一级菜单：点击后左侧展示其下级；hideSider 表示仅一页、不显示左侧。
+ * routeKeys 对应 ArcoProRoutes 顶层分组 key。
+ */
+window.ArcoProTopMenus = [
+  {
+    key: 'situation',
+    name: '一图总览',
+    icon: 'icon-layer-group',
+    routeKeys: ['situation'],
+    hideSider: true,
+    home: 'forecast2/situation',
+  },
+  {
+    key: 'dispatch',
+    name: '预报调度',
+    icon: 'icon-flow',
+    routeKeys: ['forecast2', 'dispatchDecision'],
+    flatten: true,
+    home: 'forecast2/quick/coupled',
+  },
+  {
+    key: 'integrated',
+    name: '四预研判',
+    icon: 'icon-activity',
+    routeKeys: ['integrated'],
+    hideSider: true,
+    home: 'forecast2/diagnosis',
+  },
+  {
+    key: 'results',
+    name: '成果管理',
+    icon: 'icon-clipboard',
+    routeKeys: ['preparation'],
+    flatten: true,
+    home: 'forecast2/replay',
+  },
+  {
+    key: 'sysadmin',
+    name: '系统管理',
+    icon: 'icon-settings',
+    // 工作台改由右上角图标进入，不再出现在系统管理侧栏
+    routeKeys: ['monitoring', 'spatial', 'engineering', 'system', 'forecast', 'field'],
+    home: 'monitoring/bindings',
+  },
+]
+
+window.ArcoProRoutes.getTopMenus = function getTopMenus(systemKey) {
+  if (systemKey && systemKey !== 'business') return []
+  return window.ArcoProTopMenus || []
+}
+
+window.ArcoProRoutes.getTopMenuByKey = function getTopMenuByKey(menuKey) {
+  return (window.ArcoProTopMenus || []).find((item) => item.key === menuKey) || null
+}
+
+window.ArcoProRoutes.getTopMenuOfPageKey = function getTopMenuOfPageKey(pageKey) {
+  const menus = window.ArcoProTopMenus || []
+  for (const menu of menus) {
+    const routes = window.ArcoProRoutes.getTopMenuRoutes(menu.key)
+    if (window.ArcoProRoutes.containsPageKey(routes, pageKey)) return menu
+  }
+  // 工作台等非一级菜单页：不强行套到第一个顶栏菜单
+  if (pageKey === 'dashboard/workplace') return null
+  return menus[0] || null
+}
+
+window.ArcoProRoutes.containsPageKey = function containsPageKey(routes, pageKey) {
+  for (const route of routes || []) {
+    if (route.key === pageKey) return true
+    if (route.children && window.ArcoProRoutes.containsPageKey(route.children, pageKey)) return true
+  }
+  return false
+}
+
+window.ArcoProRoutes.getTopMenuRoutes = function getTopMenuRoutes(menuKey) {
+  const menu = window.ArcoProRoutes.getTopMenuByKey(menuKey)
+  if (!menu) return []
+  const groups = (window.ArcoProRoutes || [])
+    .filter((route) => (route.system || 'business') === 'business' && menu.routeKeys.indexOf(route.key) > -1)
+    .sort((a, b) => menu.routeKeys.indexOf(a.key) - menu.routeKeys.indexOf(b.key))
+  // 现场工作等：顶栏已表达一级名称，左侧直接平铺叶子，避免重复分组标题。
+  if (menu.flatten) {
+    return groups.reduce((list, route) => list.concat(route.children || [route]), [])
+  }
+  return groups
+}
+
+window.ArcoProRoutes.getFirstLeafKey = function getFirstLeafKey(routes) {
+  for (const route of routes || []) {
+    if (!route.children || !route.children.length) return route.key
+    const child = window.ArcoProRoutes.getFirstLeafKey(route.children)
+    if (child) return child
+  }
+  return ''
+}
+
 /** 菜单图标组件名（Font Awesome，见 assets/common/js/fa-icons.js） */
 window.ArcoProRoutes.getIconComponent = function getIconComponent(key) {
   const root = key.split('/')[0]
   const map = {
+    integrated: 'icon-activity',
+    'forecast2/diagnosis': 'icon-activity',
     dashboard: 'icon-gauge',
     list: 'icon-list',
     spatial: 'icon-polygon',
     water: 'icon-map',
     monitoring: 'icon-rain',
+    'monitoring/videos': 'icon-video-camera',
     forecast: 'icon-water',
-    simulation: 'icon-flow',
+    forecast2: 'icon-water',
+    'forecast2/quick': 'icon-forecast2-quick',
     field: 'icon-location',
+    'field/warning-release': 'icon-field-warning',
+    'field/typhoon': 'icon-field-typhoon',
+    'field/briefing': 'icon-field-briefing',
+    'field/forecast': 'icon-field-forecast',
+    'field/response': 'icon-field-response',
+    'field/dispatch': 'icon-field-dispatch',
+    'field/urban-flood': 'icon-field-urban-flood',
+    'field/flash-flood': 'icon-field-flash-flood',
+    'field/construction': 'icon-field-construction',
+    'field/rescue': 'icon-field-rescue',
+    'field/video-wall': 'icon-video-camera',
     preparation: 'icon-clipboard',
     schemes: 'icon-sliders',
     engineering: 'icon-bridge',
     'engineering/curves': 'icon-chart-area',
     curves: 'icon-chart-area',
     portal: 'icon-apps',
+    'portal/home': 'icon-portal-home',
+    'portal/organizations': 'icon-portal-orgs',
+    'portal/users': 'icon-portal-users',
+    'portal/app-auth': 'icon-portal-app-auth',
+    'portal/role-groups': 'icon-portal-roles',
+    'portal/catalog': 'icon-portal-catalog',
+    'portal/sessions': 'icon-portal-sessions',
+    'portal/operation-logs': 'icon-portal-logs',
+    'portal/statistics': 'icon-portal-stats',
     system: 'icon-settings',
     business: 'icon-settings',
     form: 'icon-settings',
@@ -417,7 +600,13 @@ window.ArcoProRoutes.getDefaultOpenKeys = function getDefaultOpenKeys(pageKey) {
     }
     return null
   }
-  return walk(window.ArcoProRoutes, []) || []
+  const keys = walk(window.ArcoProRoutes, []) || []
+  // 预报调度侧栏：方案制作分组默认展开
+  const topMenu = window.ArcoProRoutes.getTopMenuOfPageKey(pageKey)
+  if (topMenu && topMenu.key === 'dispatch' && keys.indexOf('forecast2/quick') < 0) {
+    keys.push('forecast2/quick')
+  }
+  return keys
 }
 
 /** VibePM Pro 统一契约导出（跨 Theme / Vibe Pack 扫描；Arco 运行时仍用 ArcoPro*） */

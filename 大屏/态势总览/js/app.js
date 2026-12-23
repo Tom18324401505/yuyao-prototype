@@ -1737,35 +1737,99 @@
   }
 
 
+  const BIGSCREEN_BRIDGE_KEY = 'yy.forecast2.bigscreen.v1';
+  let backendBridge = null;
+  let schemeTab = 'rolling'; // 'pushed' | 'rolling'
+
+  function readBackendBridge() {
+    try {
+      const raw = localStorage.getItem(BIGSCREEN_BRIDGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === 'object') return parsed;
+      }
+    } catch (_) { /* ignore */ }
+    return null;
+  }
+
+  function syncBackendSchemes(opts = {}) {
+    backendBridge = readBackendBridge();
+    const baseFallback = (D.scenarios || []).find(s => s.id === 'base') || null;
+    const baseForecast = (D.forecast && D.forecast.base) || null;
+    const baseRiskIds = (D.scenarioRiskIds && D.scenarioRiskIds.base) || ['zhangting', 'shushan', 'siminghu'];
+
+    // 移除旧动态条目，保留静态演示条目作兜底
+    D.scenarios = (D.scenarios || []).filter(s => s.id !== 'pushed-plan' && s.id !== 'rolling-latest');
+
+    const rollingEntry = backendBridge && backendBridge.rolling
+      ? { ...backendBridge.rolling, id: 'rolling-latest', kind: 'rolling', badge: '滚动预报', status: '滚动预报' }
+      : (baseFallback ? { ...baseFallback, id: 'rolling-latest', kind: 'rolling', badge: '滚动预报', status: '滚动预报' } : null);
+
+    const pushedEntry = backendBridge && backendBridge.pushed
+      ? { ...backendBridge.pushed, id: 'pushed-plan', kind: 'pushed', badge: '推送方案', status: '已推送' }
+      : null;
+
+    if (rollingEntry) {
+      D.scenarios.unshift(rollingEntry);
+      D.forecast['rolling-latest'] = rollingEntry.forecast || baseForecast;
+      if (D.scenarioRiskIds) D.scenarioRiskIds['rolling-latest'] = baseRiskIds;
+    }
+    if (pushedEntry) {
+      D.scenarios.unshift(pushedEntry);
+      D.forecast['pushed-plan'] = pushedEntry.forecast || baseForecast;
+      if (D.scenarioRiskIds) D.scenarioRiskIds['pushed-plan'] = baseRiskIds;
+    }
+
+    if (pushedEntry) {
+      if (opts.autoSelect || !opts.preserveTab) schemeTab = 'pushed';
+    } else {
+      schemeTab = 'rolling';
+    }
+
+    syncSchemeDock();
+    if (opts.autoSelect && pushedEntry) {
+      selectScenario('pushed-plan', { silent: !opts.notify });
+      if (opts.notify) toast(`已同步后台推送方案：${pushedEntry.runName || pushedEntry.name}`);
+    } else if (activeScenario && D.scenarios.some(s => s.id === activeScenario)) {
+      selectScenario(activeScenario, { silent: true });
+    }
+  }
+
   function approvedSchemes() {
-    if (sceneMode === 'daily') return [];
-    return (D.scenarios || []).filter(s => s.status === '已审核');
+    const pushed = (D.scenarios || []).find(s => s.id === 'pushed-plan') || null;
+    const rolling = (D.scenarios || []).find(s => s.id === 'rolling-latest')
+      || (D.scenarios || []).find(s => s.id === 'base')
+      || null;
+    if (sceneMode === 'daily') return pushed ? [pushed] : [];
+    return [pushed, rolling].filter(Boolean);
   }
 
   function syncSchemeDock() {
     const btn = $('#scnDock');
     const pop = $('#popSchemes');
     if (!btn) return;
-    const approved = approvedSchemes();
-    const show = approved.length > 0;
+    const list = approvedSchemes();
+    const show = list.length > 0;
     btn.hidden = !show;
     if (!show && pop) {
       pop.hidden = true;
       btn.classList.remove('is-on');
       btn.setAttribute('aria-expanded', 'false');
     }
+    const hasPushed = list.some(s => s.kind === 'pushed');
+    btn.title = hasPushed ? '包含后台最新推送方案与滚动预报方案' : '查看滚动预报方案与后台推送方案';
     const meta = $('#scnPopMeta');
-    if (meta) meta.textContent = show ? '已审' : '';
+    if (meta) meta.textContent = hasPushed ? '已推送 · 滚动同步' : (show ? '滚动预报' : '');
     renderSchemePop();
   }
 
   function ensureApprovedSchemeSelected(opts = {}) {
-    const approved = approvedSchemes();
-    if (!approved.length) return null;
-    const id = approved[0].id;
-    if (activeScenario !== id) selectScenario(id, opts);
+    const list = approvedSchemes();
+    if (!list.length) return null;
+    const preferred = list.find(s => s.kind === schemeTab) || list[0];
+    if (preferred && activeScenario !== preferred.id) selectScenario(preferred.id, opts);
     else renderSchemePop();
-    return id;
+    return preferred ? preferred.id : null;
   }
 
   function openSchemePop() {
@@ -1780,23 +1844,33 @@
   function schemeReportHtml(s) {
     const r = s.report;
     if (!r) return '';
+    const isPushed = s.kind === 'pushed';
+    const badgeText = isPushed ? '推送方案' : '滚动预报';
+    const badgeCls = isPushed ? 'is-pushed' : 'is-rolling';
+    const metaDesc = r.subtitle || (isPushed
+      ? `调度方案：${s.runName || s.name}${s.pushedBy ? ' ｜ 推送人：' + s.pushedBy : ''}`
+      : `自动滚动基线 ｜ ${s.runName || s.name}`);
     const peaks = (r.reservoir.peaks || []).map(p =>
-      `<li><span class="nm">${p.name}</span>最高水位: <b>${p.level.toFixed(2)}m</b>, 峰现时间: <b>${p.at}</b></li>`
+      `<li><span class="nm">${p.name}</span>最高水位: <b>${Number(p.level).toFixed(2)}m</b>, 峰现时间: <b>${p.at}</b></li>`
     ).join('');
     return `
       <article class="scheme-report${activeScenario === s.id ? ' is-active' : ''}" data-scn="${s.id}"
-        role="button" tabindex="0" aria-label="已审预报方案 ${r.title}">
+        role="button" tabindex="0" aria-label="${badgeText} ${r.title}">
         <header class="sr-head">
           <span class="sr-ico" aria-hidden="true">i</span>
-          <span class="sr-title">${r.title}</span>
-          <span class="sr-time">${r.issued}</span>
+          <span class="sr-title" title="${escapeHtml(r.title)}">${escapeHtml(r.title)}</span>
+          <span class="sr-time">${escapeHtml(r.issued || '')}</span>
         </header>
+        <div class="sr-meta-bar" title="${escapeHtml(metaDesc)}${isPushed && s.pushedAt ? ' · 推送时间：' + escapeHtml(s.pushedAt) : ''}">
+          <span class="sr-badge ${badgeCls}">${badgeText}</span>
+          <span class="sr-meta-txt">${escapeHtml(metaDesc)}</span>
+        </div>
         <div class="sr-body">
-          <p>预报开始时间：<b>${r.startAt}</b>, 预报未来<b>${r.horizon}</b>, 预报面雨量<b>${r.areaRain.toFixed(2)}mm</b>。</p>
+          <p>预报开始时间：<b>${r.startAt}</b>, 预报未来<b>${r.horizon}</b>, 预报面雨量<b>${Number(r.areaRain).toFixed(2)}mm</b>。</p>
           <div class="sr-sec">
             <div class="sr-sec-title">河道水情预报：</div>
             <p>超警戒: <b>${r.river.warn}</b>个, 超保证: <b>${r.river.guar}</b>个。</p>
-            <p>预报最高水位${r.river.peakStation}: <b>${r.river.peakLevel.toFixed(2)}m</b>, 峰现时间: <b>${r.river.peakAt}</b>。</p>
+            <p>预报最高水位${r.river.peakStation}: <b>${Number(r.river.peakLevel).toFixed(2)}m</b>, 峰现时间: <b>${r.river.peakAt}</b>。</p>
           </div>
           <div class="sr-sec">
             <div class="sr-sec-title">水库水情预报：</div>
@@ -1827,11 +1901,39 @@
 
   function renderSchemePop() {
     const body = $('#scnPopBody');
-    if (!body || sceneMode === 'daily') return;
-    const approved = approvedSchemes();
-    body.innerHTML = approved.length
-      ? `<div class="scenario-list">${approved.map(schemeReportHtml).join('')}</div>`
-      : '<div class="scheme-empty">当前没有已审核的预报方案</div>';
+    if (!body) return;
+    const list = approvedSchemes();
+    const pushed = list.find(s => s.kind === 'pushed') || null;
+    const rolling = list.find(s => s.kind === 'rolling') || null;
+    if (!pushed && !rolling) {
+      body.innerHTML = '<div class="scheme-empty">当前暂无滚动预报或后台推送方案</div>';
+      return;
+    }
+    if (schemeTab === 'pushed' && !pushed && rolling) schemeTab = 'rolling';
+    if (schemeTab === 'rolling' && !rolling && pushed) schemeTab = 'pushed';
+    const current = schemeTab === 'pushed' ? pushed : rolling;
+    const tabHtml = `
+      <div class="sr-tabs" role="tablist" aria-label="预报方案来源切换">
+        <button type="button" class="sr-tab${schemeTab === 'pushed' ? ' is-active' : ''}" data-sr-tab="pushed" role="tab" aria-selected="${schemeTab === 'pushed'}">
+          <i class="sr-dot${pushed ? ' is-pushed' : ''}"></i>推送方案${pushed ? '<span class="sr-count">最新</span>' : ''}
+        </button>
+        <button type="button" class="sr-tab${schemeTab === 'rolling' ? ' is-active' : ''}" data-sr-tab="rolling" role="tab" aria-selected="${schemeTab === 'rolling'}">
+          <i class="sr-dot${rolling ? ' is-rolling' : ''}"></i>滚动预报
+        </button>
+      </div>`;
+    const contentHtml = current
+      ? `<div class="scenario-list">${schemeReportHtml(current)}</div>`
+      : '<div class="scheme-empty">暂未从业务后台推送调度方案，可在「预报调度任务」点击推送后同步至此</div>';
+    body.innerHTML = tabHtml + contentHtml;
+
+    $$('[data-sr-tab]', body).forEach(tabBtn => tabBtn.addEventListener('click', e => {
+      e.stopPropagation();
+      const nextTab = tabBtn.dataset.srTab;
+      schemeTab = nextTab;
+      const target = nextTab === 'pushed' ? pushed : rolling;
+      if (target) selectScenario(target.id);
+      else renderSchemePop();
+    }));
     $$('[data-scn]', body).forEach(el => {
       el.addEventListener('click', e => {
         if (e.target.closest('[data-sr-act]')) return;
@@ -1846,6 +1948,7 @@
       e.stopPropagation();
       const id = b.dataset.scn;
       const act = b.dataset.srAct;
+      const scn = D.scenarios.find(x => x.id === id);
       if (act === 'play') {
         selectScenario(id);
         location.href = `../四预推演/index.html?scn=${encodeURIComponent(id)}`;
@@ -1853,10 +1956,21 @@
       }
       if (act === 'export') {
         selectScenario(id);
-        toast('已导出已审预报方案成果（示意）');
+        toast(`已导出「${scn && scn.report ? scn.report.title : '当前预报方案'}」成果简报`);
         return;
       }
       selectScenario(id);
+      if (scn && scn.taskId && scn.runId) {
+        try {
+          localStorage.setItem('arco-pro-user-status', 'login');
+          sessionStorage.setItem('arco-pro-user-status', 'login');
+        } catch (_) { /* ignore */ }
+        const url = `../../admin/forecast2-diagnosis.html?task=${encodeURIComponent(scn.taskId)}&run=${encodeURIComponent(scn.runId)}`;
+        const win = window.open(url, '_blank');
+        if (win) win.opener = null;
+        else window.location.href = url;
+        return;
+      }
       toast('已打开方案明细（示意）');
     }));
   }
@@ -1914,7 +2028,9 @@
     if (!stateLine) return;
     const scn = D.scenarios.find(s => s.id === activeScenario);
     if (scn) {
-      stateLine.innerHTML = `<i class="dot" style="color:#f8c247"></i>预报回放 · ${scn.name} · +${playHour}h · 成果未审核`;
+      const tag = scn.badge || scn.status || '预报方案';
+      const who = scn.kind === 'pushed' && scn.pushedBy ? ` · 推送人 ${scn.pushedBy}` : '';
+      stateLine.innerHTML = `<i class="dot" style="color:#f8c247"></i>${escapeHtml(tag)} · ${escapeHtml(scn.name)} · +${playHour}h${escapeHtml(who)}`;
       return;
     }
     if (window.MapView && window.MapView.view === 'north') {
@@ -4202,8 +4318,11 @@
       el.hidden = !willOpen;
       btn.classList.toggle('is-on', willOpen);
       btn.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
-      // 点开预报方案即选中已审方案，调度总览仍保持实况
-      if (willOpen && id === 'popSchemes') ensureApprovedSchemeSelected({ silent: true });
+      // 点开预报方案即同步最新后台推送与滚动方案并默认选中，调度总览仍保持实况
+      if (willOpen && id === 'popSchemes') {
+        syncBackendSchemes({ autoSelect: false, notify: false });
+        ensureApprovedSchemeSelected({ silent: true });
+      }
     }));
 
     document.addEventListener('click', e => {
@@ -4373,12 +4492,19 @@
     renderWeather();
     initDispatch();
     renderAgent();
+    syncBackendSchemes({ autoSelect: false, notify: false });
     initSceneUI();
     initHealth();
     initPlaybar();
     bindDialogs();
     bindRiskSwitch();
     initMapUI();
+
+    window.addEventListener('storage', e => {
+      if (e.key === BIGSCREEN_BRIDGE_KEY) {
+        syncBackendSchemes({ autoSelect: true, notify: true });
+      }
+    });
 
     window.addEventListener('keydown', e => {
       if (e.key === 'Escape') {

@@ -85,7 +85,7 @@
     template: `
       <template v-for="item in routes" :key="item.key">
         <a-menu-item
-          v-if="Array.isArray(item.children) && item.children.length === 1"
+          v-if="Array.isArray(item.children) && item.children.length === 1 && !item.alwaysShowGroup"
           :key="item.children[0].key"
         >
           <template v-if="level === 0" #icon><component :is="iconFor(item.key)" class="pro-menu-item-icon" :size="collapsed ? 16 : 14" /></template>
@@ -483,6 +483,9 @@
       openGuidePage() {
         window.location.href = 'portal-guide.html'
       },
+      openWorkplace() {
+        window.location.href = 'dashboard.html'
+      },
       openAgentPanel() {
         this.agentVisible = true
       },
@@ -603,15 +606,11 @@
           </a-tooltip>
         </li>
         <li class="pro-navbar-item">
-          <button type="button" class="pro-page-search-trigger pro-page-search-trigger--full" @click="openPageSearch">
-            <icon-search class="pro-nav-icon" />
-            <span class="pro-page-search-trigger-text">{{ navbarLocale.searchPh }}</span>
-            <kbd class="pro-page-search-kbd">{{ pageSearchShortcutLabel }}</kbd>
-          </button>
           <a-button
             type="text"
-            class="pro-nav-icon-btn pro-page-search-trigger--icon"
+            class="pro-nav-icon-btn"
             :aria-label="navbarLocale.searchPh"
+            :title="navbarLocale.searchPh + ' ' + pageSearchShortcutLabel"
             @click="openPageSearch"
           >
             <template #icon><icon-search class="pro-nav-icon" /></template>
@@ -690,6 +689,13 @@
               </div>
             </div>
           </Teleport>
+        </li>
+        <li class="pro-navbar-item">
+          <a-tooltip content="工作台" position="bottom">
+            <a-button type="text" class="pro-nav-icon-btn" aria-label="工作台" @click="openWorkplace">
+              <template #icon><i class="pro-fa-icon fa-light fa-table-columns" aria-hidden="true"></i></template>
+            </a-button>
+          </a-tooltip>
         </li>
         <li class="pro-navbar-item">
           <a-tooltip content="应用引导页" position="bottom">
@@ -849,6 +855,144 @@
     `,
   }
 
+  window.ProShellTopMenus = {
+    name: 'ProShellTopMenus',
+    props: {
+      menus: { type: Array, default: () => [] },
+      activeKey: { type: String, default: '' },
+    },
+    emits: ['select'],
+    data() {
+      return {
+        visibleCount: 0,
+        itemWidths: [],
+      }
+    },
+    computed: {
+      visibleMenus() {
+        if (!this.menus.length) return []
+        const count = Math.max(1, Math.min(this.visibleCount || this.menus.length, this.menus.length))
+        return this.menus.slice(0, count)
+      },
+      overflowMenus() {
+        if (!this.menus.length) return []
+        const count = Math.max(1, Math.min(this.visibleCount || this.menus.length, this.menus.length))
+        return this.menus.slice(count)
+      },
+      overflowActive() {
+        return this.overflowMenus.some((item) => item.key === this.activeKey)
+      },
+    },
+    watch: {
+      menus: {
+        immediate: true,
+        handler() {
+          this.$nextTick(() => this.measure())
+        },
+      },
+    },
+    mounted() {
+      this._onResize = () => this.measure()
+      window.addEventListener('resize', this._onResize)
+      this.$nextTick(() => {
+        this.measure()
+        if (typeof ResizeObserver !== 'undefined' && this.$refs.host) {
+          this._ro = new ResizeObserver(() => this.measure())
+          this._ro.observe(this.$refs.host)
+        }
+      })
+    },
+    beforeUnmount() {
+      if (this._onResize) window.removeEventListener('resize', this._onResize)
+      if (this._ro) this._ro.disconnect()
+    },
+    methods: {
+      measure() {
+        const host = this.$refs.host
+        const measure = this.$refs.measure
+        if (!host || !measure) return
+        const nodes = measure.querySelectorAll('.pro-top-menu-item')
+        const widths = Array.from(nodes).map((node) => Math.ceil(node.getBoundingClientRect().width))
+        this.itemWidths = widths
+        const moreWidth = 88
+        const gap = 4
+        const available = Math.floor(host.getBoundingClientRect().width)
+        if (!widths.length || available <= 0) {
+          this.visibleCount = this.menus.length
+          return
+        }
+        let used = 0
+        let count = widths.length
+        for (let i = 0; i < widths.length; i += 1) {
+          const next = used + widths[i] + (i > 0 ? gap : 0)
+          const remain = widths.length - i - 1
+          const needMore = remain > 0 ? moreWidth + gap : 0
+          if (next + needMore > available) {
+            count = Math.max(1, i)
+            break
+          }
+          used = next
+          count = i + 1
+        }
+        this.visibleCount = count
+      },
+      onSelect(key) {
+        // 允许再次点击当前一级菜单，以便回到该模块 home
+        if (!key) return
+        this.$emit('select', key)
+      },
+    },
+    template: `
+      <nav v-if="menus.length" ref="host" class="pro-top-menus" aria-label="一级菜单">
+        <div ref="measure" class="pro-top-menus-measure" aria-hidden="true">
+          <button
+            v-for="item in menus"
+            :key="'m-' + item.key"
+            type="button"
+            class="pro-top-menu-item"
+          >
+            <component :is="item.icon" class="pro-top-menu-icon" />
+            <span class="pro-top-menu-label">{{ item.name }}</span>
+          </button>
+        </div>
+        <div class="pro-top-menus-row">
+          <button
+            v-for="item in visibleMenus"
+            :key="item.key"
+            type="button"
+            class="pro-top-menu-item"
+            :class="{ 'is-active': item.key === activeKey }"
+            @click="onSelect(item.key)"
+          >
+            <component :is="item.icon" class="pro-top-menu-icon" />
+            <span class="pro-top-menu-label">{{ item.name }}</span>
+          </button>
+          <a-dropdown v-if="overflowMenus.length" trigger="click" position="bl">
+            <button
+              type="button"
+              class="pro-top-menu-item pro-top-menu-more"
+              :class="{ 'is-active': overflowActive }"
+            >
+              <icon-ellipsis class="pro-top-menu-icon" />
+              <span class="pro-top-menu-label">更多</span>
+            </button>
+            <template #content>
+              <a-doption
+                v-for="item in overflowMenus"
+                :key="'o-' + item.key"
+                :class="{ 'pro-top-menu-option-active': item.key === activeKey }"
+                @click="onSelect(item.key)"
+              >
+                <component :is="item.icon" class="pro-dropdown-icon" />
+                <span style="margin-left:6px">{{ item.name }}</span>
+              </a-doption>
+            </template>
+          </a-dropdown>
+        </div>
+      </nav>
+    `,
+  }
+
   window.ProShellSider = {
     name: 'ProShellSider',
     components: {
@@ -863,13 +1007,10 @@
       selectedKeys: { type: Array, required: true },
       openKeys: { type: Array, required: true },
       menuRoutes: { type: Array, required: true },
-      configMenuRoutes: { type: Array, default: () => [] },
       drawerMode: { type: Boolean, default: false },
       logoClickable: { type: Boolean, default: false },
-      configMode: { type: Boolean, default: false },
-      configOpenKeys: { type: Array, default: () => [] },
     },
-    emits: ['menuClick', 'collapse', 'closeDrawer', 'logoClick', 'exitConfig', 'update:selectedKeys', 'update:openKeys', 'update:configOpenKeys', 'update:collapsed'],
+    emits: ['menuClick', 'collapse', 'closeDrawer', 'logoClick', 'update:selectedKeys', 'update:openKeys', 'update:collapsed'],
     computed: {
       menuCollapsedWidth() {
         return ArcoProSettings.menuCollapsedWidth
@@ -898,64 +1039,36 @@
         <div v-if="showBrand" class="pro-sider-brand">
           <pro-shell-logo :collapsed="collapsed" :clickable="logoClickable" @logo-click="$emit('logoClick')" />
         </div>
-        <div class="pro-sider-inner" :class="{ 'is-config-mode': configMode }">
-          <transition name="pro-sider-primary">
-            <div v-show="!configMode" class="pro-sider-layer pro-sider-layer--primary">
-              <div class="pro-menu-wrapper">
-                <a-menu
-                  class="pro-sider-menu"
-                  :selected-keys="selectedKeys"
-                  :open-keys="openKeys"
-                  :collapsed="collapsed"
-                  :collapsed-width="menuCollapsedWidth"
-                  :level-indent="34"
-                  :show-collapse-button="!drawerMode"
-                  :popup-max-height="400"
-                  :trigger-props="{ position: 'rt', getPopupContainer: () => document.body }"
-                  @update:selected-keys="$emit('update:selectedKeys', $event)"
-                  @update:open-keys="$emit('update:openKeys', $event)"
-                  @update:collapsed="onCollapsedChange"
-                  @menu-item-click="$emit('menuClick', $event)"
-                  @collapse="onCollapse"
-                >
-                  <template #expand-icon-down>
-                    <icon-down class="pro-menu-arrow-icon" :size="10" />
-                  </template>
-                  <template #collapse-icon="{ collapsed: menuCollapsed }">
-                    <icon-menu-unfold v-if="menuCollapsed" class="pro-menu-collapse-icon" :size="14" />
-                    <icon-menu-fold v-else class="pro-menu-collapse-icon" :size="14" />
-                  </template>
-                  <pro-menu-tree :routes="menuRoutes" :collapsed="collapsed" />
-                </a-menu>
-              </div>
+        <div class="pro-sider-inner">
+          <div class="pro-sider-layer pro-sider-layer--primary">
+            <div class="pro-menu-wrapper">
+              <a-menu
+                class="pro-sider-menu"
+                :selected-keys="selectedKeys"
+                :open-keys="openKeys"
+                :collapsed="collapsed"
+                :collapsed-width="menuCollapsedWidth"
+                :level-indent="34"
+                :show-collapse-button="!drawerMode"
+                :popup-max-height="400"
+                :trigger-props="{ position: 'rt', getPopupContainer: () => document.body }"
+                @update:selected-keys="$emit('update:selectedKeys', $event)"
+                @update:open-keys="$emit('update:openKeys', $event)"
+                @update:collapsed="onCollapsedChange"
+                @menu-item-click="$emit('menuClick', $event)"
+                @collapse="onCollapse"
+              >
+                <template #expand-icon-down>
+                  <icon-down class="pro-menu-arrow-icon" :size="10" />
+                </template>
+                <template #collapse-icon="{ collapsed: menuCollapsed }">
+                  <icon-menu-unfold v-if="menuCollapsed" class="pro-menu-collapse-icon" :size="14" />
+                  <icon-menu-fold v-else class="pro-menu-collapse-icon" :size="14" />
+                </template>
+                <pro-menu-tree :routes="menuRoutes" :collapsed="collapsed" />
+              </a-menu>
             </div>
-          </transition>
-          <transition name="pro-sider-drawer">
-            <div v-show="configMode" class="pro-sider-layer pro-sider-layer--config">
-              <div class="pro-menu-wrapper">
-                <a-menu
-                  class="pro-sider-menu"
-                  :selected-keys="selectedKeys"
-                  :open-keys="configOpenKeys"
-                  :level-indent="34"
-                  @update:selected-keys="$emit('update:selectedKeys', $event)"
-                  @update:open-keys="$emit('update:configOpenKeys', $event)"
-                  @menu-item-click="$emit('menuClick', $event)"
-                >
-                  <template #expand-icon-down>
-                    <icon-down class="pro-menu-arrow-icon" :size="10" />
-                  </template>
-                  <pro-menu-tree :routes="configMenuRoutes" :collapsed="false" />
-                </a-menu>
-              </div>
-              <div class="pro-sider-config-footer">
-                <a-button type="text" class="pro-config-exit-btn" @click="$emit('exitConfig')">
-                  <template #icon><icon-left /></template>
-                  <span>退出</span>
-                </a-button>
-              </div>
-            </div>
-          </transition>
+          </div>
         </div>
       </aside>
     `,
@@ -1083,9 +1196,15 @@
       >
         <header v-if="showNavbar && (layoutMode === 'top' || isNarrow)" class="pro-navbar pro-navbar--global">
           <div class="pro-navbar-left">
-            <pro-shell-logo :collapsed="false" :clickable="hasConfigDrawer" @logo-click="openConfigDrawer" />
+            <pro-shell-logo :collapsed="false" :clickable="!!topMenus.length" @logo-click="goTopMenuHome" />
             <pro-shell-system-switch :navbar-locale="navbarLocale" />
           </div>
+          <pro-shell-top-menus
+            v-if="topMenus.length"
+            :menus="topMenus"
+            :active-key="activeTopMenuKey"
+            @select="handleTopMenuSelect"
+          />
           <pro-shell-navbar-actions
             :navbar-locale="navbarLocale"
             :theme-color="themeColor"
@@ -1109,20 +1228,16 @@
             :show-menu="showMenu"
             :show-brand="isNarrow || layoutMode === 'side'"
             :drawer-mode="isNarrow"
-            :logo-clickable="hasConfigDrawer"
-            :config-mode="configDrawerOpen"
+            :logo-clickable="!!topMenus.length"
             v-model:collapsed="collapsed"
             v-model:selected-keys="selectedKeys"
             v-model:open-keys="openKeys"
-            v-model:config-open-keys="configOpenKeys"
             :menu-width="menuWidth"
             :menu-routes="menuRoutes"
-            :config-menu-routes="configMenuRoutes"
             @menu-click="handleMenuClick"
             @collapse="handleCollapse"
             @closeDrawer="mobileMenuOpen = false"
-            @logo-click="openConfigDrawer"
-            @exit-config="closeConfigDrawer"
+            @logo-click="goTopMenuHome"
           />
           <div
             :class="[
@@ -1140,6 +1255,12 @@
             >
               <pro-shell-logo v-if="isNarrow" :collapsed="false" />
               <pro-shell-system-switch :navbar-locale="navbarLocale" />
+              <pro-shell-top-menus
+                v-if="topMenus.length"
+                :menus="topMenus"
+                :active-key="activeTopMenuKey"
+                @select="handleTopMenuSelect"
+              />
               <pro-shell-breadcrumb
                 v-if="breadcrumbInNavbar"
                 class="pro-breadcrumb--navbar"

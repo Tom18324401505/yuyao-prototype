@@ -147,7 +147,7 @@
 
   function referenceText(refs) {
     const parts = []
-    if (refs.sections.length) parts.push(refs.sections.length + ' 个控制断面')
+    if (refs.sections.length) parts.push(refs.sections.length + ' 个断面')
     if (refs.engineering.length) parts.push(refs.engineering.length + ' 个工程档案')
     if (refs.zones.length) parts.push(refs.zones.length + ' 个河区')
     return parts.join('、')

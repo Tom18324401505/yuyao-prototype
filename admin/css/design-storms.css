@@ -1,4 +1,4 @@
-/* 设计暴雨：筛选 + 主档列表 + 版本 / 雨型过程预览 */
+/* 设计暴雨：筛选 + 主档列表 + 7 区域录入/导入 + 河区/行政区划分配预览 */
 
 .list-search-table-page.ds-page {
   min-width: 0;
@@ -330,8 +330,8 @@
 /* 输入表只编辑主输入；计算结果保持只读。 */
 .ds-input-switch{display:flex;align-items:center;gap:20px;margin:24px 0;padding:16px;background:var(--color-fill-1);border-radius:4px;flex-wrap:wrap}
 .ds-process-scroll{max-width:100%;overflow:auto;max-height:360px;border:1px solid var(--color-border-2);border-radius:4px}
-.ds-process-grid > .ds-chart-fill{position:relative;min-height:0;padding:8px 4px;border:1px solid var(--color-border-2);border-radius:4px}
-.ds-process-grid > .ds-chart-fill > .ds-chart{position:absolute;top:8px;left:4px;width:calc(100% - 8px);height:calc(100% - 16px);max-width:none}
+.ds-process-grid > .ds-chart-fill{display:flex;flex-direction:column;min-height:280px;padding:10px 10px 8px;border:1px solid var(--color-border-2);border-radius:4px}
+.ds-process-grid > .ds-chart-fill > .ds-chart{flex:1;min-height:220px;width:100%;height:auto;max-width:none}
 .ds-process-grid > .ds-process-scroll{display:flex;flex-direction:column;max-height:none;overflow:hidden}
 .ds-process-grid > .ds-process-scroll .arco-table{flex:1}
 .ds-process-pager{display:flex;justify-content:flex-end;padding:8px 12px 10px}
@@ -431,8 +431,111 @@
   color: var(--color-text-3);
 }
 
+.ds-cum-line {
+  fill: none;
+  stroke: rgb(var(--green-6));
+  stroke-width: 1.8;
+}
+
+.ds-legend-dot.is-cum {
+  width: 14px;
+  height: 0;
+  border-radius: 0;
+  background: transparent;
+  border-top: 2px solid rgb(var(--green-6));
+}
+
+.ds-region-tabs {
+  margin-top: 4px;
+}
+
+.ds-req-star {
+  color: rgb(var(--danger-6));
+  font-weight: 600;
+}
+
+.ds-cum-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--color-text-2);
+  cursor: pointer;
+}
+
+.ds-metrics-bar {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 8px;
+  margin-bottom: 12px;
+  padding: 10px 12px;
+  border-radius: 4px;
+  background: var(--color-fill-1);
+}
+
+.ds-metric-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.ds-metric-item span {
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--color-text-3);
+}
+
+.ds-metric-item strong {
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--color-text-1);
+  font-variant-numeric: tabular-nums;
+}
+
+.ds-alloc-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin: 8px 0 12px;
+  padding: 8px 12px;
+  border-radius: 4px;
+  background: var(--color-fill-1);
+}
+
+.ds-alloc-meta {
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--color-text-2);
+}
+
+.ds-alloc-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
+.ds-alloc-grid--compact {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  max-height: 290px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.ds-param-meta {
+  margin-top: 2px;
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--color-text-3);
+  font-variant-numeric: tabular-nums;
+}
+
 @media (max-width: 768px) {
-  .ds-import-grid {
+  .ds-import-grid,
+  .ds-alloc-grid,
+  .ds-alloc-grid--compact {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }

@@ -289,31 +289,32 @@ window.DEMO = (() => {
   /* origin: system=系统发起 / agent=智能体发起 / manual=人工发起 */
   const scenarios = [
     {
-      id: 'base', name: '基准降雨', taskNo: 'FCT-20261112-01', assumed: false, rain: 200.0, start: '11-12 15:00',
-      origin: 'system', status: '已审核', audit: '王工 · 11-12 15:40', risk: 2, first: '11-12 20:00', usable: true, current: true,
-      stats: { flood: 0, design: 0, warn: 0, guar: 0 },
+      id: 'base', name: '自动滚动基线', kind: 'rolling', badge: '滚动预报', taskNo: 'T-20260810-1800', assumed: false, rain: 128.4, start: '08-10 18:00',
+      origin: 'system', status: '滚动预报', audit: '自动滚动', risk: 2, first: '08-11 04:00', usable: true, current: true,
+      stats: { flood: 4, design: 0, warn: 6, guar: 1 },
       rise: 0.18, outAdd: 12, peakAdj: 0,
-      /* 预报方案弹层展示口径（示意数据，对齐业务样例附件） */
+      /* 预报方案弹层默认滚动基线口径（与业务后台预报调度任务 1:1 对齐） */
       report: {
-        title: '沙德尔/24h/100.0mm/调度',
-        issued: '08/24 16:16',
-        startAt: '2026/08/24 16:12:24',
+        title: '烟花/72h/128.4mm/自动（08/10 18:00）',
+        subtitle: '自动滚动基线 ｜ 正算① · 常规汛限控泄基线',
+        issued: '08/10 18:00',
+        startAt: '2026/08/10 18:00:00',
         horizon: '72小时',
-        areaRain: 100.00,
+        areaRain: 128.40,
         river: {
-          warn: 16, guar: 6,
-          peakStation: '余姚站', peakLevel: 2.46, peakAt: '2026/08/25 14:10:24'
+          warn: 6, guar: 1,
+          peakStation: '余姚站', peakLevel: 3.16, peakAt: '2026/08/11 19:00:00'
         },
         reservoir: {
-          flood: 6, design: 1,
+          flood: 4, design: 0,
           peaks: [
-            { name: '四明湖', level: 2.46, at: '2026/08/25 14:10:24' },
-            { name: '双溪口', level: 2.46, at: '2026/08/25 14:10:24' },
-            { name: '梁辉', level: 2.46, at: '2026/08/25 14:10:24' },
-            { name: '陆埠', level: 2.46, at: '2026/08/25 14:10:24' }
+            { name: '四明湖', level: 16.90, at: '2026/08/12 05:00:00' },
+            { name: '双溪口', level: 60.95, at: '2026/08/12 03:00:00' },
+            { name: '梁辉', level: 43.56, at: '2026/08/12 04:00:00' },
+            { name: '陆埠', level: 48.44, at: '2026/08/12 03:00:00' }
           ]
         },
-        levee: { overTop: 23, guarToTop: 12 }
+        levee: { overTop: 0, guarToTop: 8.6 }
       }
     },
     {

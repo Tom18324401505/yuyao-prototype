@@ -1,8 +1,7 @@
 ;(function () {
-  // v4：四库水位口径按业务提供的特征参数表（汛限 15.28 / 60.10 / 46.19 / 41.50 m）统一，并新增调度约束字段；升键使旧本地档案不再覆盖新口径。
-  const STORAGE_KEY = 'arco-pro-engineering-archives-v4'
-  // 工程空间关联重建标记：空间层级调整为甬江→姚江后按工程河流字段重建一次。
-  const SPATIAL_REASSOCIATION_KEY = 'arco-pro-engineering-spatial-v4'
+  // v5：统一四库坝型及挡水/泄水建筑物、补全 9 座重点水闸与 6 座重点泵站（含侯青江）、1985 基准堤防与多对多测站角色映射。
+  const STORAGE_KEY = 'arco-pro-engineering-archives-v5'
+  const SPATIAL_REASSOCIATION_KEY = 'arco-pro-engineering-spatial-v5'
   let spatialReassociationChecked = false
   const runStatusMap = {
     unknown: { label: '未知', color: 'gray' },
@@ -74,6 +73,7 @@
         { key: 'levelChangeRateLimit', label: '库水位升降速率上限', kind: 'number', unit: 'm/h', precision: 2, min: 0 },
         { key: 'dailySupplyCapacity', label: '日供水能力', kind: 'number', unit: '万 m³', precision: 2, min: 0 },
         { key: 'downstreamSafeDischarge', label: '下游河道安全泄量', kind: 'number', unit: 'm³/s', precision: 2, min: 0 },
+        { key: 'minEcoDischarge', label: '最小生态下泄流量', kind: 'number', unit: 'm³/s', precision: 2, min: 0 },
       ],
     },
     sluice: {
@@ -127,7 +127,7 @@
         { key: 'designHead', label: '设计扬程', kind: 'number', unit: 'm', precision: 2 },
         { key: 'unitCount', label: '机组台数', kind: 'number', unit: '台', precision: 0, min: 0 },
         { key: 'installedPower', label: '总装机功率', kind: 'number', unit: 'kW', precision: 1, min: 0 },
-        { key: 'pumpType', label: '水泵型式', kind: 'select', options: ['离心泵', '轴流泵', '混流泵'] },
+        { key: 'pumpType', label: '水泵型式', kind: 'select', options: ['竖井贯流泵', '轴流泵', '混流泵', '离心泵'] },
       ],
     },
     levee: {
@@ -225,7 +225,7 @@
   const spatialFields = [
     { key: 'basin', label: '所属流域' },
     { key: 'river', label: '关联河段' },
-    { key: 'section', label: '关联控制断面' },
+    { key: 'section', label: '关联断面' },
     { key: 'relationRole', label: '位置 / 作用说明', span: 24 },
     { key: 'relationSource', label: '关系来源' },
     { key: 'hubName', label: '所属枢纽', hideFor: 'levee' },
@@ -254,42 +254,152 @@
     }, data)
   }
 
-  function gate(id, order, width, bottomElevation) {
-    return {
-      gateId: id,
-      code: id,
-      name: '第 ' + order + ' 孔',
-      order,
-      width,
-      maxOpening: 8,
-      gateType: '平面钢闸门',
-      hoistType: '卷扬式启闭机',
-      deviceRef: 'HOIST-' + id,
-      bottomElevation,
+  function buildGates(idPrefix, count, width, bottomElevation, maxOpening, gateType, hoistType) {
+    const list = []
+    for (let i = 1; i <= count; i += 1) {
+      const code = idPrefix + '-' + String(i).padStart(2, '0')
+      list.push({
+        gateId: code,
+        code,
+        name: '第 ' + i + ' 孔',
+        order: i,
+        width,
+        maxOpening: maxOpening || 8,
+        gateType: gateType || '平面钢闸门',
+        hoistType: hoistType || '卷扬式启闭机',
+        deviceRef: 'HOIST-' + code,
+        bottomElevation,
+      })
     }
+    return list
   }
 
-  // 一大三中四库水位口径依据业务提供的特征参数表：汛限 / 防洪高水位、升降速率上限、日供水能力、下游安全泄量为业务给定；
-  // 其余水位与库容为示意值（按特征水位单调递增构造，待业务核实），集雨面积、兴利/死库容中仅四明湖沿用既有取值。
+  // 一大三中四库水位与坝型严格按余姚工程基准统一；9 座重点水闸与 6 座重点泵站全量建档（完好示意）；堤防高程统一 1985 国家高程基准。
   const SEED = [
     common({
-      id: '1', code: 'SK-YY-001', objectCode: 'RES-YY-0001', name: '四明湖水库', type: 'reservoir', river: '梁弄溪', manageUnit: '余姚市四明湖水库管理站', archiveStatus: 'archived', referenced: true, builtDate: '1965-06-01', operationDate: '1966-05-01', location: '梁弄镇四明湖库区', scale: '大(2)型', grade: 'Ⅱ等', totalCapacity: 11500, deadCapacity: 1200, floodControlCapacity: 1800, floodRegulationCapacity: 2450, beneficialCapacity: 7600, floodLimitLevel: 15.28, normalPoolLevel: 16.28, deadWaterLevel: 11.5, checkFloodLevel: 18.42, designFloodLevel: 17.88, floodControlHighLevel: 17.28, designFloodStandard: 100, checkFloodStandard: 1000, floodControlHighStandard: 50, damType: '混凝土重力坝', maxDischarge: 520, designMaxDischarge: 420, checkMaxDischarge: 520, normalPoolArea: 15.2, controlledCatchmentArea: 103.1, catchmentArea: 103.1, meanAnnualRunoff: 2.85, runoffCoefficient: 0.56, floodLimitStartDate: '2026-04-15', floodLimitEndDate: '2026-10-15', damRegistrationCode: 'DAM-YY-SMH-001', regulation: '年调节', hubName: '四明湖水利枢纽', levelChangeRateLimit: 0.3, dailySupplyCapacity: 15, downstreamSafeDischarge: 80,
-      damStructures: [{ structureId: 'DAM-SMH-01', code: 'DAM-SMH-01', name: '四明湖主坝', damType: '混凝土重力坝', structureLevel: '2级', auxiliaryDamCount: 0, length: 280, maxHeight: 32.5, crestLength: 280, crestWidth: 6, crestElevation: 19.6, waveWallElevation: 20.5, antiSeepageType: '混凝土防渗体', foundationSeepageType: '帷幕灌浆', catchmentArea: 103.1, address: '梁弄镇四明湖库区', monitoringFacilities: '位移、渗压监测设施' }],
-      dischargeStructures: [{ structureId: 'DIS-SMH-01', code: 'DIS-SMH-01', name: '四明湖溢洪道', structureType: '正常溢洪道（溢流坝）', structureLevel: '2级', location: '主坝右岸', maxDischarge: 520, openingCount: 3, crestElevation: 16.28, crestClearWidth: 12, releaseFacilityType: '闸门控制泄洪' }],
+      id: '1', code: 'SK-YY-001', objectCode: 'RES-YY-0001', name: '四明湖水库', type: 'reservoir', river: '梁弄溪', manageUnit: '余姚市四明湖水库管理站', archiveStatus: 'archived', referenced: true, builtDate: '1965-06-01', operationDate: '1966-05-01', location: '梁弄镇四明湖库区', scale: '大(2)型', grade: 'Ⅱ等', totalCapacity: 11500, deadCapacity: 1200, floodControlCapacity: 1800, floodRegulationCapacity: 2450, beneficialCapacity: 7600, floodLimitLevel: 15.28, normalPoolLevel: 16.28, deadWaterLevel: 11.5, checkFloodLevel: 18.42, designFloodLevel: 17.88, floodControlHighLevel: 17.28, designFloodStandard: 100, checkFloodStandard: 1000, floodControlHighStandard: 50, damType: '粘土斜墙坝', maxDischarge: 520, designMaxDischarge: 420, checkMaxDischarge: 520, normalPoolArea: 15.2, controlledCatchmentArea: 103.1, catchmentArea: 103.1, meanAnnualRunoff: 2.85, runoffCoefficient: 0.56, floodLimitStartDate: '2026-04-15', floodLimitEndDate: '2026-10-15', damRegistrationCode: 'DAM-YY-SMH-001', regulation: '年调节', hubName: '四明湖水利枢纽', levelChangeRateLimit: 0.3, dailySupplyCapacity: 15, downstreamSafeDischarge: 80, minEcoDischarge: 2.5,
+      damStructures: [{ structureId: 'DAM-SMH-01', code: 'DAM-SMH-01', name: '四明湖主坝', damType: '粘土斜墙坝', structureLevel: '2级', auxiliaryDamCount: 0, length: 280, maxHeight: 32.5, crestLength: 280, crestWidth: 6, crestElevation: 19.6, waveWallElevation: 20.5, antiSeepageType: '粘土斜墙防渗体', foundationSeepageType: '帷幕灌浆', catchmentArea: 103.1, address: '梁弄镇四明湖库区', monitoringFacilities: '位移、渗压监测设施' }],
+      dischargeStructures: [{ structureId: 'DIS-SMH-01', code: 'DIS-SMH-01', name: '四明湖溢洪道', structureType: '正常溢洪道（溢流坝）', structureLevel: '2级', location: '主坝右岸', maxDischarge: 520, openingCount: 3, maxOpening: 4.0, crestElevation: 16.28, crestClearWidth: 12, releaseFacilityType: '闸门控制泄洪' }],
     }),
-    common({ id: '2', code: 'SK-YY-002', objectCode: 'RES-YY-0002', name: '梁辉水库', type: 'reservoir', river: '梁辉溪', manageUnit: '余姚市梁辉水库管理站', runStatus: 'stopped', builtDate: '1998-10-01', operationDate: '1999-06-01', scale: '中型', grade: 'Ⅲ等', totalCapacity: 4200, deadCapacity: 400, floodControlCapacity: 1100, beneficialCapacity: 2600, floodLimitLevel: 41.5, normalPoolLevel: 45.2, deadWaterLevel: 36.2, checkFloodLevel: 48.05, designFloodLevel: 47.08, floodControlHighLevel: 46.68, designFloodStandard: 50, checkFloodStandard: 500, maxDischarge: 210, catchmentArea: 35.6, runoffCoefficient: 0.6, regulation: '年调节', damType: '黏土心墙坝', levelChangeRateLimit: 1, dailySupplyCapacity: 12, downstreamSafeDischarge: 100, damStructures: [], dischargeStructures: [] }),
-    common({ id: '3', code: 'SK-YY-003', objectCode: 'RES-YY-0003', name: '车厩水库', type: 'reservoir', river: '车厩溪', manageUnit: '余姚市水利局', scale: '中型', grade: 'Ⅲ等', totalCapacity: 2800, deadCapacity: 300, floodLimitLevel: 36.4, normalPoolLevel: 38.2, damType: '土石坝', regulation: '季调节', designFloodStandard: 50, checkFloodStandard: 500, damStructures: [], dischargeStructures: [] }),
-    common({ id: '4', code: 'SK-YY-004', objectCode: 'RES-YY-0004', name: '陆埠水库', type: 'reservoir', river: '陆埠溪', manageUnit: '余姚市陆埠镇水利站', runStatus: 'maintenance', archiveStatus: 'imperfect', scale: '中型', grade: 'Ⅲ等', totalCapacity: 800, deadCapacity: 60, floodControlCapacity: 260, beneficialCapacity: 500, floodLimitLevel: 46.19, normalPoolLevel: 47.2, deadWaterLevel: 42.3, checkFloodLevel: 49.1, designFloodLevel: 48.59, floodControlHighLevel: 48.19, designFloodStandard: 20, checkFloodStandard: 200, maxDischarge: 120, catchmentArea: 21.4, runoffCoefficient: 0.6, regulation: '日调节', damType: '土石坝', levelChangeRateLimit: 0.08, dailySupplyCapacity: 4, downstreamSafeDischarge: 100, damStructures: [], dischargeStructures: [] }),
-    common({ id: '13', code: 'SK-YY-013', objectCode: 'RES-YY-0013', name: '双溪口水库', type: 'reservoir', river: '隐溪河', manageUnit: '余姚市双溪口水库管理站', archiveStatus: 'imperfect', scale: '中型', grade: 'Ⅲ等', totalCapacity: 3200, deadCapacity: 320, floodControlCapacity: 1200, beneficialCapacity: 1900, floodLimitLevel: 60.1, normalPoolLevel: 63.0, deadWaterLevel: 54.6, checkFloodLevel: 68.35, designFloodLevel: 67.6, floodControlHighLevel: 67.2, designFloodStandard: 50, checkFloodStandard: 500, maxDischarge: 240, catchmentArea: 40.2, runoffCoefficient: 0.62, regulation: '年调节', damType: '混凝土面板堆石坝', levelChangeRateLimit: 1, dailySupplyCapacity: 9, downstreamSafeDischarge: 167, damStructures: [], dischargeStructures: [] }),
-    common({ id: '5', code: 'ZA-YY-001', objectCode: 'SLU-YY-0001', name: '蜀山大闸', type: 'sluice', river: '姚江干流', manageUnit: '宁波市河道管理中心', archiveStatus: 'archived', referenced: true, sluiceType: '节制闸', scale: '大型', designFlow: 280, checkFlow: 360, gateCount: 3, singleGateClearWidth: 6, sillElevation: -1.2, gateType: '平面钢闸门', hoistType: '卷扬式启闭机', gates: [gate('GATE-SS-01', 1, 6, -1.2), gate('GATE-SS-02', 2, 6, -1.2), gate('GATE-SS-03', 3, 6, -1.2)], hubName: '蜀山水利枢纽' }),
-    common({ id: '6', code: 'ZA-YY-002', objectCode: 'SLU-YY-0002', name: '丈亭闸', type: 'sluice', river: '姚江干流', manageUnit: '宁波市河道管理中心', runStatus: 'stopped', sluiceType: '挡潮闸', scale: '中型', designFlow: 160, checkFlow: 210, gateCount: 2, singleGateClearWidth: 5, sillElevation: -0.8, gateType: '平面钢闸门', hoistType: '卷扬式启闭机', gates: [gate('GATE-ZT-01', 1, 5, -0.8), gate('GATE-ZT-02', 2, 5, -0.8)] }),
-    common({ id: '7', code: 'ZA-YY-003', objectCode: 'SLU-YY-0003', name: '双溪口水闸', type: 'sluice', river: '双溪河', manageUnit: '余姚市水利局', sluiceType: '进水闸', scale: '中型', designFlow: 90, checkFlow: 120, gateCount: 2, singleGateClearWidth: 4.5, sillElevation: -0.5, gateType: '平面钢闸门', hoistType: '卷扬式启闭机', gates: [gate('GATE-SXK-01', 1, 4.5, -0.5), gate('GATE-SXK-02', 2, 4.5, -0.5)] }),
-    common({ id: '8', code: 'ZA-YY-004', objectCode: 'SLU-YY-0004', name: '后横江闸', type: 'sluice', river: '后横江', manageUnit: '余姚市水利局', runStatus: 'maintenance', archiveStatus: 'imperfect', sluiceType: '排水（涝）闸', scale: '小型', designFlow: 65, checkFlow: 80, gateCount: 3, singleGateClearWidth: 4, sillElevation: -0.3, gateType: '平面钢闸门', hoistType: '卷扬式启闭机', gates: [gate('GATE-HHJ-01', 1, 4, -0.3), gate('GATE-HHJ-02', 2, 4, -0.3)] }),
-    common({ id: '9', code: 'BZ-YY-001', objectCode: 'PUMP-YY-0001', name: '梁辉泵站', type: 'pump', river: '梁辉溪', manageUnit: '余姚市防汛抗旱指挥部', archiveStatus: 'archived', referenced: true, purpose: '排涝', scale: '中型', designFlow: 15, designHead: 5.2, unitCount: 4, installedPower: 3600, pumpType: '轴流泵', hubName: '梁辉排涝枢纽' }),
-    common({ id: '10', code: 'BZ-YY-002', objectCode: 'PUMP-YY-0002', name: '牟山湖泵站', type: 'pump', river: '牟山北干河', manageUnit: '余姚市水利局', runStatus: 'stopped', purpose: '灌溉', scale: '小型', designFlow: 8.5, designHead: 4.6, unitCount: 2, installedPower: 1600, pumpType: '轴流泵' }),
-    common({ id: '11', code: 'DF-YY-001', objectCode: 'LEVEE-YY-0001', name: '姚江干流左岸堤防', type: 'levee', river: '姚江干流', manageUnit: '余姚市河道管理中心', archiveStatus: 'archived', referenced: true, leveeType: '河堤', level: '2级', planningStandard: '50年一遇', designFloodLevel: 6.45, protectedArea: 86.5, protectedPopulation: 21, statisticsDate: '2025-12-31', statisticsSource: '2025年防洪保护对象统计', startStake: 'K0+000', endStake: 'K18+600', stakeSystem: '姚江左岸桩号', length: 18.6, crestElevation: null, relationRole: '左岸；K0+000—K18+600', section: '余姚水位站' }),
-    common({ id: '12', code: 'DF-YY-002', objectCode: 'LEVEE-YY-0002', name: '慈江右岸堤防', type: 'levee', basin: '甬江流域', river: '慈江', manageUnit: '余姚市慈江流域管理所', leveeType: '河堤', level: '3级', planningStandard: '20年一遇', designFloodLevel: 5.8, protectedArea: 32.8, protectedPopulation: 6, statisticsDate: '2025-12-31', statisticsSource: '慈江流域保护对象台账', startStake: 'CJ-K2+000', endStake: 'CJ-K14+300', stakeSystem: '慈江右岸桩号', length: 12.3, crestElevation: 6.8, relationRole: '右岸；CJ-K2+000—CJ-K14+300' }),
+    common({
+      id: '2', code: 'SK-YY-002', objectCode: 'RES-YY-0002', name: '梁辉水库', type: 'reservoir', river: '梁辉溪', manageUnit: '余姚市梁辉水库管理站', archiveStatus: 'archived', referenced: true, builtDate: '1998-10-01', operationDate: '1999-06-01', location: '梨洲街道梁辉溪上游', scale: '中型', grade: 'Ⅲ等', totalCapacity: 4200, deadCapacity: 400, floodControlCapacity: 1100, beneficialCapacity: 2600, floodLimitLevel: 41.5, normalPoolLevel: 45.2, deadWaterLevel: 36.2, checkFloodLevel: 48.05, designFloodLevel: 47.08, floodControlHighLevel: 46.68, designFloodStandard: 50, checkFloodStandard: 500, maxDischarge: 210, catchmentArea: 35.6, runoffCoefficient: 0.6, regulation: '年调节', damType: '混凝土面板堆石坝', damRegistrationCode: 'DAM-YY-LH-001', levelChangeRateLimit: 1, dailySupplyCapacity: 12, downstreamSafeDischarge: 100, minEcoDischarge: 1.5,
+      damStructures: [{ structureId: 'DAM-LH-01', code: 'DAM-LH-01', name: '梁辉主坝', damType: '混凝土面板堆石坝', structureLevel: '3级', auxiliaryDamCount: 0, length: 245, maxHeight: 53.0, crestLength: 245, crestWidth: 6.5, crestElevation: 49.5, waveWallElevation: 50.4, antiSeepageType: '钢筋混凝土面板', foundationSeepageType: '趾板帷幕灌浆', catchmentArea: 35.6, address: '梨洲街道梁辉水库库区', monitoringFacilities: '面板接缝、渗流与沉降监测' }],
+      dischargeStructures: [{ structureId: 'DIS-LH-01', code: 'DIS-LH-01', name: '梁辉溢洪道', structureType: '开敞式溢洪道', structureLevel: '3级', location: '主坝左岸', maxDischarge: 210, openingCount: 2, maxOpening: 3.2, crestElevation: 45.2, crestClearWidth: 10, releaseFacilityType: '闸门控制泄洪' }],
+    }),
+    common({
+      id: '3', code: 'SK-YY-003', objectCode: 'RES-YY-0003', name: '车厩水库', type: 'reservoir', river: '车厩溪', manageUnit: '余姚市车厩水库管理站', archiveStatus: 'archived', referenced: true, location: '大隐镇车厩溪上游', scale: '中型', grade: 'Ⅲ等', totalCapacity: 2800, deadCapacity: 300, floodControlCapacity: 860, beneficialCapacity: 1750, floodLimitLevel: 36.4, normalPoolLevel: 38.2, deadWaterLevel: 30.8, checkFloodLevel: 42.1, designFloodLevel: 41.2, floodControlHighLevel: 40.6, designFloodStandard: 50, checkFloodStandard: 500, maxDischarge: 185, catchmentArea: 26.8, runoffCoefficient: 0.58, regulation: '季调节', damType: '粘土心墙土石坝', damRegistrationCode: 'DAM-YY-CJ-001', levelChangeRateLimit: 0.5, dailySupplyCapacity: 6, downstreamSafeDischarge: 90, minEcoDischarge: 1.0,
+      damStructures: [{ structureId: 'DAM-CJ-01', code: 'DAM-CJ-01', name: '车厩主坝', damType: '粘土心墙土石坝', structureLevel: '3级', auxiliaryDamCount: 0, length: 210, maxHeight: 41.5, crestLength: 210, crestWidth: 5.5, crestElevation: 43.2, waveWallElevation: 44.0, antiSeepageType: '粘土心墙', foundationSeepageType: '帷幕灌浆', catchmentArea: 26.8, address: '大隐镇车厩水库库区', monitoringFacilities: '浸润线测压管、位移及渗流监测' }],
+      dischargeStructures: [{ structureId: 'DIS-CJ-01', code: 'DIS-CJ-01', name: '车厩溢洪道', structureType: '开敞式溢洪道', structureLevel: '3级', location: '主坝左岸', maxDischarge: 185, openingCount: 2, maxOpening: 2.8, crestElevation: 38.2, crestClearWidth: 9, releaseFacilityType: '闸门控制泄洪' }],
+    }),
+    common({
+      id: '4', code: 'SK-YY-004', objectCode: 'RES-YY-0004', name: '陆埠水库', type: 'reservoir', river: '陆埠溪', manageUnit: '余姚市陆埠镇水利站', runStatus: 'running', archiveStatus: 'archived', referenced: true, location: '陆埠镇南雷山麓', scale: '中型', grade: 'Ⅲ等', totalCapacity: 800, deadCapacity: 60, floodControlCapacity: 260, beneficialCapacity: 500, floodLimitLevel: 46.19, normalPoolLevel: 47.2, deadWaterLevel: 42.3, checkFloodLevel: 49.1, designFloodLevel: 48.59, floodControlHighLevel: 48.19, designFloodStandard: 20, checkFloodStandard: 200, maxDischarge: 120, catchmentArea: 21.4, runoffCoefficient: 0.6, regulation: '日调节', damType: '粘土心墙砂壳坝', damRegistrationCode: 'DAM-YY-LB-001', levelChangeRateLimit: 0.08, dailySupplyCapacity: 4, downstreamSafeDischarge: 100, minEcoDischarge: 0.8,
+      damStructures: [{ structureId: 'DAM-LB-01', code: 'DAM-LB-01', name: '陆埠主坝', damType: '粘土心墙砂壳坝', structureLevel: '3级', auxiliaryDamCount: 0, length: 196, maxHeight: 38.5, crestLength: 196, crestWidth: 5.5, crestElevation: 50.2, waveWallElevation: 51.0, antiSeepageType: '粘土心墙', foundationSeepageType: '防渗墙+帷幕灌浆', catchmentArea: 21.4, address: '陆埠镇陆埠水库坝址', monitoringFacilities: '浸润线测压管、位移监测' }],
+      dischargeStructures: [{ structureId: 'DIS-LB-01', code: 'DIS-LB-01', name: '陆埠溢洪道', structureType: '岸边溢洪道', structureLevel: '3级', location: '主坝右岸', maxDischarge: 120, openingCount: 2, maxOpening: 2.5, crestElevation: 47.2, crestClearWidth: 8, releaseFacilityType: '闸门控制泄洪' }],
+    }),
+    common({
+      id: '13', code: 'SK-YY-013', objectCode: 'RES-YY-0013', name: '双溪口水库', type: 'reservoir', river: '隐溪河', manageUnit: '余姚市双溪口水库管理站', archiveStatus: 'archived', referenced: true, location: '大隐镇隐溪河上游', scale: '中型', grade: 'Ⅲ等', totalCapacity: 3200, deadCapacity: 320, floodControlCapacity: 1200, beneficialCapacity: 1900, floodLimitLevel: 60.1, normalPoolLevel: 63.0, deadWaterLevel: 54.6, checkFloodLevel: 68.35, designFloodLevel: 67.6, floodControlHighLevel: 67.2, designFloodStandard: 50, checkFloodStandard: 500, maxDischarge: 240, catchmentArea: 40.2, runoffCoefficient: 0.62, regulation: '年调节', damType: '混凝土重力坝', damRegistrationCode: 'DAM-YY-SXK-001', levelChangeRateLimit: 1, dailySupplyCapacity: 9, downstreamSafeDischarge: 167, minEcoDischarge: 1.2,
+      damStructures: [{ structureId: 'DAM-SXK-01', code: 'DAM-SXK-01', name: '双溪口主坝', damType: '混凝土重力坝', structureLevel: '3级', auxiliaryDamCount: 0, length: 218, maxHeight: 52.0, crestLength: 218, crestWidth: 6.0, crestElevation: 69.8, waveWallElevation: 70.6, antiSeepageType: '碾压混凝土坝体防渗面板', foundationSeepageType: '固结及帷幕灌浆', catchmentArea: 40.2, address: '大隐镇双溪口库区', monitoringFacilities: '坝体扬压力、变形与渗漏监测' }],
+      dischargeStructures: [{ structureId: 'DIS-SXK-01', code: 'DIS-SXK-01', name: '双溪口溢洪道', structureType: '坝顶溢流表孔', structureLevel: '3级', location: '主坝溢流段', maxDischarge: 240, openingCount: 3, maxOpening: 3.5, crestElevation: 63.0, crestClearWidth: 11.4, releaseFacilityType: '弧形闸门控泄' }],
+    }),
+    // 水闸档案（含原有水闸及 9 座重点预报调度水闸，全部完好示意）
+    common({ id: '5',  code: 'ZA-YY-001', objectCode: 'SLU-YY-0001', name: '蜀山大闸',     type: 'sluice', river: '姚江干流', manageUnit: '宁波市河道管理中心', archiveStatus: 'archived', referenced: true, sluiceType: '节制闸', scale: '大型', designFlow: 280, checkFlow: 360, gateCount: 3, singleGateClearWidth: 6.0,  sillElevation: -1.2, gateType: '平面钢闸门', hoistType: '卷扬式启闭机', gates: buildGates('GATE-SS', 3, 6.0, -1.2, 6), hubName: '蜀山水利枢纽' }),
+    common({ id: '6',  code: 'ZA-YY-002', objectCode: 'SLU-YY-0002', name: '丈亭闸',       type: 'sluice', river: '姚江干流', manageUnit: '宁波市河道管理中心', archiveStatus: 'archived', sluiceType: '挡潮闸', scale: '中型', designFlow: 160, checkFlow: 210, gateCount: 2, singleGateClearWidth: 5.0,  sillElevation: -0.8, gateType: '平面钢闸门', hoistType: '卷扬式启闭机', gates: buildGates('GATE-ZT', 2, 5.0, -0.8, 5) }),
+    common({ id: '7',  code: 'ZA-YY-003', objectCode: 'SLU-YY-0003', name: '双溪口水闸',   type: 'sluice', river: '双溪河',   manageUnit: '余姚市水利局', sluiceType: '进水闸', scale: '中型', designFlow: 90,  checkFlow: 120, gateCount: 2, singleGateClearWidth: 4.5,  sillElevation: -0.5, gateType: '平面钢闸门', hoistType: '卷扬式启闭机', gates: buildGates('GATE-SXK', 2, 4.5, -0.5, 5) }),
+    common({ id: '8',  code: 'ZA-YY-004', objectCode: 'SLU-YY-0004', name: '后横江闸',     type: 'sluice', river: '后横江',   manageUnit: '余姚市水利局', archiveStatus: 'normal', sluiceType: '排水（涝）闸', scale: '小型', designFlow: 65, checkFlow: 80, gateCount: 3, singleGateClearWidth: 4.0, sillElevation: -0.3, gateType: '平面钢闸门', hoistType: '卷扬式启闭机', gates: buildGates('GATE-HHJ', 3, 4.0, -0.3, 4.5) }),
+    common({ id: '14', code: 'ZA-YY-005', objectCode: 'SLU-YY-0005', name: '姚江大闸',     type: 'sluice', river: '姚江干流', manageUnit: '宁波市河道管理中心', archiveStatus: 'archived', referenced: true, location: '宁波市江北区姚江入口', sluiceType: '挡潮闸', scale: '大型', designFlow: 820, checkFlow: 960, gateCount: 36, singleGateClearWidth: 3.3,  sillElevation: -1.6, gateType: '平面钢闸门', hoistType: '卷扬式启闭机', gates: buildGates('GATE-YJ', 36, 3.3, -1.6, 5.5), hubName: '姚江大闸枢纽' }),
+    common({ id: '15', code: 'ZA-YY-006', objectCode: 'SLU-YY-0006', name: '陶家路闸',     type: 'sluice', river: '姚江干流', manageUnit: '余姚市姚西北水闸管理所', archiveStatus: 'archived', referenced: true, location: '小曹娥镇陶家路江出海口', sluiceType: '挡潮闸', scale: '大型', designFlow: 320, checkFlow: 400, gateCount: 7,  singleGateClearWidth: 8.0,  sillElevation: -1.2, gateType: '平面钢闸门', hoistType: '液压启闭机',   gates: buildGates('GATE-TJL', 7, 8.0, -1.2, 6.0), hubName: '陶家路排涝枢纽' }),
+    common({ id: '16', code: 'ZA-YY-007', objectCode: 'SLU-YY-0007', name: '临海浦闸',     type: 'sluice', river: '姚江干流', manageUnit: '余姚市姚西北水闸管理所', archiveStatus: 'archived', referenced: true, location: '黄家埠镇临海浦入海口（完好示意）', sluiceType: '挡潮闸', scale: '中型', designFlow: 240, checkFlow: 300, gateCount: 6,  singleGateClearWidth: 6.0,  sillElevation: -1.0, gateType: '平面钢闸门', hoistType: '卷扬式启闭机', gates: buildGates('GATE-LHP', 6, 6.0, -1.0, 5.5), hubName: '临海浦排涝枢纽' }),
+    common({ id: '17', code: 'ZA-YY-008', objectCode: 'SLU-YY-0008', name: '后海舍节制闸', type: 'sluice', river: '姚江干流', manageUnit: '余姚市姚西北水闸管理所', archiveStatus: 'archived', referenced: true, location: '泗门镇北排二通道', sluiceType: '节制闸', scale: '中型', designFlow: 260, checkFlow: 320, gateCount: 7,  singleGateClearWidth: 8.0,  sillElevation: -0.9, gateType: '平面钢闸门', hoistType: '液压启闭机',   gates: buildGates('GATE-HHS', 7, 8.0, -0.9, 5.5) }),
+    common({ id: '18', code: 'ZA-YY-009', objectCode: 'SLU-YY-0009', name: '侯青江节制闸', type: 'sluice', river: '后横江',   manageUnit: '余姚市河道管理中心', archiveStatus: 'archived', referenced: true, location: '城区侯青江汇入姚江口', sluiceType: '节制闸', scale: '中型', designFlow: 80,  checkFlow: 110, gateCount: 6,  singleGateClearWidth: 10.0, sillElevation: -0.8, gateType: '平面钢闸门', hoistType: '液压启闭机',   gates: buildGates('GATE-HQJ', 6, 10.0, -0.8, 5.0), hubName: '侯青江枢纽' }),
+    common({ id: '19', code: 'ZA-YY-010', objectCode: 'SLU-YY-0010', name: '慈江大闸',     type: 'sluice', river: '慈江',     manageUnit: '余姚市慈江流域管理所', archiveStatus: 'archived', referenced: true, location: '丈亭镇慈江汇入姚江口', sluiceType: '节制闸', scale: '中型', designFlow: 134, checkFlow: 170, gateCount: 4,  singleGateClearWidth: 8.25, sillElevation: -1.1, gateType: '平面钢闸门', hoistType: '卷扬式启闭机', gates: buildGates('GATE-CJ', 4, 8.25, -1.1, 5.5), hubName: '慈江闸站枢纽' }),
+    common({ id: '20', code: 'ZA-YY-011', objectCode: 'SLU-YY-0011', name: '斗门闸',       type: 'sluice', river: '姚江干流', manageUnit: '余姚市河道管理中心', archiveStatus: 'archived', referenced: true, location: '马渚镇姚江干流北侧', sluiceType: '节制闸', scale: '中型', designFlow: 150, checkFlow: 195, gateCount: 3,  singleGateClearWidth: 6.0,  sillElevation: -0.6, gateType: '平面钢闸门', hoistType: '卷扬式启闭机', gates: buildGates('GATE-DM', 3, 6.0, -0.6, 5.0) }),
+    common({ id: '21', code: 'ZA-YY-012', objectCode: 'SLU-YY-0012', name: '上虞枢纽闸',   type: 'sluice', river: '姚江干流', manageUnit: '余姚上虞交界联调站', archiveStatus: 'archived', referenced: true, location: '梁湖西排通道枢纽（完好示意）', sluiceType: '节制闸', scale: '中型', designFlow: 220, checkFlow: 280, gateCount: 6,  singleGateClearWidth: 8.0,  sillElevation: -0.8, gateType: '平面钢闸门', hoistType: '液压启闭机',   gates: buildGates('GATE-SY', 6, 8.0, -0.8, 5.5), hubName: '梁湖西排枢纽' }),
+    common({ id: '22', code: 'ZA-YY-013', objectCode: 'SLU-YY-0013', name: '通明闸',       type: 'sluice', river: '姚江干流', manageUnit: '余姚市河道管理中心', archiveStatus: 'archived', referenced: true, location: '姚江上游通明段（完好示意）', sluiceType: '节制闸', scale: '小型', designFlow: 95,  checkFlow: 120, gateCount: 4,  singleGateClearWidth: 5.0,  sillElevation: -0.5, gateType: '平面钢闸门', hoistType: '卷扬式启闭机', gates: buildGates('GATE-TM', 4, 5.0, -0.5, 4.5) }),
+    // 泵站档案（保留既有记录并补全 6 座重点预报调度泵站，全部完好示意，统一「侯青江」）
+    common({ id: '9',  code: 'BZ-YY-001', objectCode: 'PUMP-YY-0001', name: '梁辉泵站',   type: 'pump', river: '梁辉溪',     manageUnit: '余姚市防汛抗旱指挥部', archiveStatus: 'archived', referenced: true, purpose: '排涝', scale: '中型', designFlow: 15,  designHead: 5.2, unitCount: 4, installedPower: 3600,  pumpType: '轴流泵', hubName: '梁辉排涝枢纽' }),
+    common({ id: '10', code: 'BZ-YY-002', objectCode: 'PUMP-YY-0002', name: '牟山湖泵站', type: 'pump', river: '牟山北干河', manageUnit: '余姚市水利局',         archiveStatus: 'normal',   purpose: '灌溉', scale: '小型', designFlow: 8.5, designHead: 4.6, unitCount: 2, installedPower: 1600,  pumpType: '轴流泵' }),
+    common({ id: '23', code: 'BZ-YY-003', objectCode: 'PUMP-YY-0003', name: '陶家路泵站', type: 'pump', river: '姚江干流',   manageUnit: '余姚市姚西北水闸管理所', archiveStatus: 'archived', referenced: true, location: '小曹娥镇陶家路出海口', purpose: '排涝', scale: '大型', designFlow: 200, designHead: 4.2, unitCount: 5, installedPower: 16000, pumpType: '竖井贯流泵', hubName: '陶家路排涝枢纽', longitude: '121.005605', latitude: '30.258426' }),
+    common({ id: '24', code: 'BZ-YY-004', objectCode: 'PUMP-YY-0004', name: '泗门泵站',   type: 'pump', river: '姚江干流',   manageUnit: '余姚市姚西北水闸管理所', archiveStatus: 'archived', referenced: true, location: '泗门镇北排二通道',     purpose: '排涝', scale: '大型', designFlow: 100, designHead: 4.0, unitCount: 4, installedPower: 9600,  pumpType: '竖井贯流泵', hubName: '泗门排涝枢纽',   longitude: '121.031300', latitude: '30.178000' }),
+    common({ id: '25', code: 'BZ-YY-005', objectCode: 'PUMP-YY-0005', name: '乐安湖泵站', type: 'pump', river: '牟山北干河', manageUnit: '余姚市河道管理中心',     archiveStatus: 'archived', referenced: true, location: '朗霞街道乐安湖通道',   purpose: '排涝', scale: '大型', designFlow: 120, designHead: 4.5, unitCount: 6, installedPower: 17400, pumpType: '竖井贯流泵', hubName: '乐安湖排涝枢纽', longitude: '121.032000', latitude: '30.042000' }),
+    common({ id: '26', code: 'BZ-YY-006', objectCode: 'PUMP-YY-0006', name: '侯青江泵站', type: 'pump', river: '后横江',     manageUnit: '余姚市河道管理中心',     archiveStatus: 'archived', referenced: true, location: '城区侯青江排涝站',     purpose: '排涝', scale: '中型', designFlow: 80,  designHead: 4.4, unitCount: 4, installedPower: 4800,  pumpType: '轴流泵',     hubName: '侯青江枢纽',     longitude: '121.170093', latitude: '30.046836' }),
+    common({ id: '27', code: 'BZ-YY-007', objectCode: 'PUMP-YY-0007', name: '上虞枢纽泵', type: 'pump', river: '姚江干流',   manageUnit: '余姚上虞交界联调站',     archiveStatus: 'archived', referenced: true, location: '梁湖西排通道枢纽',     purpose: '排涝', scale: '大型', designFlow: 165, designHead: 4.8, unitCount: 6, installedPower: 13200, pumpType: '轴流泵',     hubName: '梁湖西排枢纽',   longitude: '120.962000', latitude: '29.969000' }),
+    common({ id: '28', code: 'BZ-YY-008', objectCode: 'PUMP-YY-0008', name: '慈江泵站',   type: 'pump', river: '慈江',       manageUnit: '余姚市慈江流域管理所',   archiveStatus: 'archived', referenced: true, location: '慈江闸站通道',         purpose: '排涝', scale: '大型', designFlow: 100, designHead: 4.1, unitCount: 4, installedPower: 9200,  pumpType: '竖井贯流泵', hubName: '慈江闸站枢纽',   longitude: '121.366128', latitude: '29.991473' }),
+    // 堤防档案（统一调整到 1985 国家高程基准，与 13 处控制断面特征参数表一致）
+    common({ id: '11', code: 'DF-YY-001', objectCode: 'LEVEE-YY-0001', name: '姚江干流左岸堤防', type: 'levee', river: '姚江干流', manageUnit: '余姚市河道管理中心', archiveStatus: 'archived', referenced: true, leveeType: '河堤', level: '2级', planningStandard: '50年一遇', designFloodLevel: 3.40, protectedArea: 86.5, protectedPopulation: 21, statisticsDate: '2026-08-01', statisticsSource: '2026年防洪保护对象与控制断面台账(1985基准)', startStake: 'K0+000', endStake: 'K38+200', stakeSystem: '姚江左岸桩号', length: 38.2, crestElevation: 3.69, relationRole: '左岸；K0+000—K38+200（含河姆渡最低点 3.69m）', section: '余姚、丈亭、姚江大闸' }),
+    common({ id: '29', code: 'DF-YY-003', objectCode: 'LEVEE-YY-0003', name: '姚江干流右岸堤防', type: 'levee', river: '姚江干流', manageUnit: '余姚市河道管理中心', archiveStatus: 'archived', referenced: true, leveeType: '河堤', level: '2级', planningStandard: '50年一遇', designFloodLevel: 3.40, protectedArea: 78.2, protectedPopulation: 18, statisticsDate: '2026-08-01', statisticsSource: '2026年防洪保护对象与控制断面台账(1985基准)', startStake: 'K0+000', endStake: 'K38+200', stakeSystem: '姚江右岸桩号', length: 38.2, crestElevation: 3.73, relationRole: '右岸；K0+000—K38+200（含丈亭低洼段 3.73m）', section: '菁江渡、余姚、蜀山、丈亭' }),
+    common({ id: '12', code: 'DF-YY-002', objectCode: 'LEVEE-YY-0002', name: '慈江右岸堤防',     type: 'levee', basin: '甬江流域', river: '慈江', manageUnit: '余姚市慈江流域管理所', archiveStatus: 'archived', leveeType: '河堤', level: '3级', planningStandard: '20年一遇', designFloodLevel: 3.00, protectedArea: 32.8, protectedPopulation: 6, statisticsDate: '2026-08-01', statisticsSource: '慈江流域保护对象台账(1985基准)', startStake: 'CJ-K2+000', endStake: 'CJ-K14+300', stakeSystem: '慈江右岸桩号', length: 12.3, crestElevation: 3.73, relationRole: '右岸；CJ-K2+000—CJ-K14+300（1985基准）', section: '丈亭、东山河闸下' }),
   ]
+
+  // 多对多「工程 ↔ 业务角色 ↔ 水雨情站点」统一口径注册表
+  const MONITOR_ROLES = [
+    { value: 'reservoir-main', label: '水库主站' },
+    { value: 'reservoir-level', label: '坝前水位' },
+    { value: 'reservoir-outflow', label: '出库流量' },
+    { value: 'reservoir-rain', label: '库区雨量' },
+    { value: 'upstream-level', label: '闸上/内河水位' },
+    { value: 'downstream-level', label: '闸下/外江潮水位' },
+    { value: 'sluice-flow', label: '过闸流量' },
+    { value: 'intake-level', label: '进水池/站前水位' },
+    { value: 'outlet-level', label: '出水池/外河水位' },
+    { value: 'pump-flow', label: '抽排流量' },
+    { value: 'section-level', label: '断面水位' },
+    { value: 'reference', label: '参考/备用测站' },
+  ]
+  const LEGACY_RESERVOIR_CODES = ['70205050', '70304820', '70304910']
+  const MONITOR_BINDINGS_SEED = {
+    '1':  [
+      { code: '70305900', role: 'reservoir-main', isPrimary: true, note: '四明湖水库主站' },
+      { code: '73300105', role: 'reservoir-outflow', isPrimary: false, note: '四明湖出库测流站' },
+    ],
+    '2':  [
+      { code: '70309080', role: 'reservoir-main', isPrimary: true, note: '梁辉水库主站' },
+      { code: '7030BG43', role: 'reservoir-outflow', isPrimary: false, note: '梁辉出库测流站' },
+    ],
+    '4':  [
+      { code: '70311300', role: 'reservoir-main', isPrimary: true, note: '陆埠水库主站' },
+      { code: '73300104', role: 'reservoir-outflow', isPrimary: false, note: '陆埠出库测流站' },
+    ],
+    '13': [
+      { code: '70311550', role: 'reservoir-main', isPrimary: true, note: '双溪口水库主站' },
+      { code: '7030BG05', role: 'reservoir-outflow', isPrimary: false, note: '双溪口出库测流站' },
+    ],
+    '5':  [{ code: '70304700', role: 'upstream-level', note: '蜀山大闸上(DM-YJ-05)' }, { code: '70304701', role: 'downstream-level', note: '蜀山大闸下(DM-YJ-06)' }, { code: '7030BG30', role: 'sluice-flow', note: '蜀山闸下水位流量站' }],
+    '6':  [{ code: '70311600', role: 'section-level', note: '丈亭断面水位' }],
+    '14': [{ code: '70305000', role: 'upstream-level', note: '姚江大闸上(内河控制)' }, { code: '70301200', role: 'downstream-level', note: '宁波三江口(外江潮位)' }],
+    '15': [{ code: '7010BG03', role: 'upstream-level', note: '陶家路闸上(内河)' }, { code: '7010BG04', role: 'downstream-level', note: '陶家路闸下(杭州湾外潮)' }],
+    '16': [{ code: '7010BG01', role: 'upstream-level', note: '临海浦闸上(内河)' }, { code: '7010BG02', role: 'downstream-level', note: '临海浦闸下(杭州湾外潮)' }],
+    '17': [{ code: '7010BG05', role: 'upstream-level', note: '后海舍闸上' }, { code: '7010BG06', role: 'downstream-level', note: '后海舍闸下' }],
+    '18': [{ code: '7030BG11', role: 'upstream-level', note: '侯青江闸上' }, { code: '7030BG12', role: 'downstream-level', note: '侯青江闸下' }],
+    '19': [{ code: '7031BG81', role: 'upstream-level', note: '慈江控制站' }],
+    '20': [{ code: '7030BG09', role: 'upstream-level', note: '斗门闸上' }],
+    '21': [{ code: '7030BG01', role: 'upstream-level', note: '梁湖/上虞枢纽上' }],
+    '22': [{ code: '7030BG02', role: 'upstream-level', note: '通明闸上' }],
+    '23': [{ code: '7010BG03', role: 'intake-level', note: '陶家路内河进水侧' }, { code: '7010BG04', role: 'outlet-level', note: '陶家路外海出水侧' }],
+    '24': [{ code: '7010BG05', role: 'intake-level', note: '北排二通道进水侧' }, { code: '7010BG03', role: 'outlet-level', note: '陶家路外排通道' }],
+    '25': [{ code: '7030BG09', role: 'intake-level', note: '乐安湖/西分通道进水侧' }],
+    '26': [{ code: '7030BG11', role: 'intake-level', note: '侯青江内河进水侧' }, { code: '70304400', role: 'outlet-level', note: '余姚站姚江干流侧' }],
+    '27': [{ code: '7030BG01', role: 'intake-level', note: '上虞西排进水侧' }],
+    '28': [{ code: '7031BG81', role: 'intake-level', note: '慈江内河进水侧' }, { code: '7031BG92', role: 'outlet-level', note: '河姆渡外河出口' }],
+    '11': [
+      { code: '7030BG08', role: 'section-level', note: '永思桥断面' },
+      { code: '70304100', role: 'section-level', note: '开丰桥断面' },
+      { code: '70304400', role: 'section-level', note: '余姚断面' },
+      { code: '70304700', role: 'section-level', note: '蜀山闸上断面' },
+      { code: '70311600', role: 'section-level', note: '丈亭断面' },
+      { code: '7031BG92', role: 'section-level', note: '河姆渡(左岸最低 3.69m)' },
+      { code: '70305000', role: 'section-level', note: '姚江大闸断面' },
+    ],
+    '29': [
+      { code: '7031BG76', role: 'section-level', note: '菁江渡(右岸 3.96m)' },
+      { code: '70304400', role: 'section-level', note: '余姚断面' },
+      { code: '70304700', role: 'section-level', note: '蜀山闸上断面' },
+      { code: '70311600', role: 'section-level', note: '丈亭(右岸 3.73m)' },
+    ],
+    '12': [
+      { code: '70311600', role: 'section-level', note: '丈亭断面' },
+      { code: '73300115', role: 'section-level', note: '东山河闸下断面' },
+    ],
+  }
 
   function clone(value) {
     return JSON.parse(JSON.stringify(value))
@@ -363,13 +473,19 @@
       if (record && basinAlias[record.basin]) record.basin = basinAlias[record.basin]
     })
     const incoming = window.WaterAssetImport
-    if (incoming) {
+    if (incoming && Array.isArray(incoming.pumps)) {
       incoming.pumps.forEach((pump) => {
-        const index = records.findIndex(item => item.type === 'pump' && item.code === pump.code)
+        const index = records.findIndex((item) => item.type === 'pump' && (item.code === pump.code || item.name === pump.name))
         if (index < 0) records.push(Object.assign({}, pump, { sourceImportRevision: incoming.revision }))
         else if (records[index].sourceImportRevision !== incoming.revision) {
-          // Update only supplied attributes; preserve existing engineering parameters and IDs.
-          records[index] = Object.assign({}, records[index], { name: pump.name, longitude: pump.longitude, latitude: pump.latitude, sourceFile: pump.sourceFile, sourceRow: pump.sourceRow, dataSource: pump.dataSource, sourceImportRevision: incoming.revision })
+          // 仅补充经纬度与导入来源，不覆盖已建档泵站的机组/流量参数与名称
+          records[index] = Object.assign({}, records[index], {
+            longitude: pump.longitude || records[index].longitude,
+            latitude: pump.latitude || records[index].latitude,
+            sourceFile: pump.sourceFile || records[index].sourceFile,
+            sourceRow: pump.sourceRow || records[index].sourceRow,
+            sourceImportRevision: incoming.revision,
+          })
         }
       })
     }
@@ -545,7 +661,25 @@
       end: keepRange ? item.end : recipe.end,
     }
   }
-  const MEMBER_ARCHIVE_IDS = { R1: '1', R2: '2', R3: '4', 'sample-SXK': '13' }
+  const MEMBER_ARCHIVE_IDS = {
+    R1: '1', R2: '2', R3: '4', 'sample-SXK': '13',
+    smh: '1', lh: '2', lb: '4', sxk: '13',
+  }
+  const DEFAULT_PLAN_YEAR = 2026
+
+  function conditionOrderOf(item) {
+    if (!item) return 99
+    const idx = OPERATION_CONDITIONS.findIndex((c) => c.key === item.conditionKey || c.name === item.condition)
+    return idx >= 0 ? idx : (Number.isFinite(Number(item.order)) ? Number(item.order) : 99)
+  }
+
+  function resolveReservoirArchiveId(memberKeyOrId) {
+    if (!memberKeyOrId) return ''
+    if (MEMBER_ARCHIVE_IDS[memberKeyOrId]) return MEMBER_ARCHIVE_IDS[memberKeyOrId]
+    const raw = String(memberKeyOrId)
+    const rec = load().find((item) => item.type === 'reservoir' && (String(item.id) === raw || item.name === raw))
+    return rec ? String(rec.id) : raw
+  }
 
   function toMonthDay(text) {
     const match = String(text || '').match(/(\d{1,2})-(\d{1,2})/)
@@ -606,7 +740,8 @@
 
   function seedWaterLevelPlans(record) {
     return OPERATION_CONDITIONS.map((item, index) => ({
-      key: 'water-' + item.key,
+      key: 'water-' + DEFAULT_PLAN_YEAR + '-' + item.key,
+      year: DEFAULT_PLAN_YEAR,
       conditionKey: item.key,
       condition: item.name,
       level: seedLevelFor(record, item),
@@ -619,23 +754,36 @@
     }))
   }
 
-  // 按工程读取控运计划：本地编辑优先，否则按固定控运时期 + 档案特征水位生成。
+  // 按工程读取控运计划：本地编辑优先，否则按固定控运时期 + 档案特征水位生成；按年份降序、时期顺序排列。
   function waterLevelPlansOf(engineeringId) {
-    const id = String(engineeringId || '')
+    const id = resolveReservoirArchiveId(engineeringId)
     const stored = readStoredWaterPlans()[id]
+    let list
     if (Array.isArray(stored) && stored.length) {
-      return stored.map((item, index) => ({ ...migrateLegacyPlan(item), key: item.key || ('water-' + index), order: index }))
+      list = stored.map((item, index) => {
+        const migrated = migrateLegacyPlan(item)
+        return {
+          ...migrated,
+          year: Number(migrated.year) || DEFAULT_PLAN_YEAR,
+          key: migrated.key || ('water-' + (Number(migrated.year) || DEFAULT_PLAN_YEAR) + '-' + index),
+          order: conditionOrderOf(migrated),
+        }
+      })
+    } else {
+      const record = load().find((item) => item.type === 'reservoir' && String(item.id) === id) || {}
+      list = seedWaterLevelPlans(record)
     }
-    const record = load().find((item) => item.type === 'reservoir' && String(item.id) === id) || {}
-    return seedWaterLevelPlans(record)
+    list.sort((a, b) => (Number(b.year) - Number(a.year)) || (conditionOrderOf(a) - conditionOrderOf(b)))
+    return list
   }
 
   function saveWaterLevelPlans(engineeringId, plans) {
-    const id = String(engineeringId || '')
+    const id = resolveReservoirArchiveId(engineeringId)
     if (!id) return
     const all = readStoredWaterPlans()
     all[id] = (plans || []).map((item, index) => ({
-      key: item.key || ('water-' + index),
+      key: item.key || ('water-' + (Number(item.year) || DEFAULT_PLAN_YEAR) + '-' + index),
+      year: Number(item.year) || DEFAULT_PLAN_YEAR,
       conditionKey: item.conditionKey || '',
       condition: item.condition,
       level: item.level,
@@ -644,14 +792,15 @@
       start: item.start,
       end: item.end,
       source: item.source,
-      order: index,
+      order: conditionOrderOf(item),
     }))
     writeStoredWaterPlans(all)
   }
 
-  // 按起报时间匹配控运时期：固定划分不重叠；库内自维护适用期若有交叠，取适用时段更短的一条。
+  // 按起报时间匹配控运时期：优先取最近年份的控运要求；同一年份若有交叠，取适用时段更短的一条。
   function matchConditionByTime(datetime, plans) {
     const list = Array.isArray(plans) && plans.length ? plans : OPERATION_CONDITIONS.map((item) => ({
+      year: DEFAULT_PLAN_YEAR,
       conditionKey: item.key,
       condition: item.name,
       start: item.start,
@@ -662,7 +811,11 @@
     const monthDay = (date.getMonth() + 1) * 100 + date.getDate()
     const hits = list.filter((item) => inSeasonRange(monthDay, item.start, item.end))
     if (!hits.length) return null
-    hits.sort((a, b) => seasonSpan(a.start, a.end) - seasonSpan(b.start, b.end))
+    hits.sort((a, b) => {
+      const yearDiff = (Number(b.year) || 0) - (Number(a.year) || 0)
+      if (yearDiff !== 0) return yearDiff
+      return seasonSpan(a.start, a.end) - seasonSpan(b.start, b.end)
+    })
     return hits[0]
   }
 
@@ -671,14 +824,25 @@
     return hit ? (hit.condition || hit.name || '') : ''
   }
 
-  // 按成员键 / 档案 id / 库名取关联控运时期，供控运-规程校核取控制水位。
+  // 取工程档案中最近年份的全部控运计划（含年份与该年度分时期明细）。
+  function latestWaterPlansOf(memberKeyOrId) {
+    const archiveId = resolveReservoirArchiveId(memberKeyOrId)
+    const plans = archiveId ? waterLevelPlansOf(archiveId) : []
+    if (!plans.length) return { archiveId, year: DEFAULT_PLAN_YEAR, plans: [], allPlans: [] }
+    const maxYear = plans.reduce((max, item) => Math.max(max, Number(item.year) || DEFAULT_PLAN_YEAR), 0) || DEFAULT_PLAN_YEAR
+    const latest = plans
+      .filter((item) => (Number(item.year) || DEFAULT_PLAN_YEAR) === maxYear)
+      .sort((a, b) => conditionOrderOf(a) - conditionOrderOf(b))
+    return { archiveId, year: maxYear, plans: latest, allPlans: plans }
+  }
+
+  // 按成员键 / 档案 id / 库名取关联控运时期，优先取最近年份，供控运-规程校核与成果诊断使用。
   function resolveWaterPlan(memberKeyOrId, datetime) {
-    const archiveId = MEMBER_ARCHIVE_IDS[memberKeyOrId] || String(memberKeyOrId || '')
-    const byId = archiveId ? waterLevelPlansOf(archiveId) : []
-    let plans = byId
+    const archiveId = resolveReservoirArchiveId(memberKeyOrId)
+    let plans = archiveId ? waterLevelPlansOf(archiveId) : []
     if (!plans.length) {
-      const record = load().find((item) => item.type === 'reservoir' && (item.id === memberKeyOrId || item.name === memberKeyOrId))
-      plans = record ? waterLevelPlansOf(record.id) : OPERATION_CONDITIONS.map((item) => ({
+      plans = OPERATION_CONDITIONS.map((item) => ({
+        year: DEFAULT_PLAN_YEAR,
         conditionKey: item.key,
         condition: item.name,
         start: item.start,
@@ -694,11 +858,80 @@
     const low = roundLevel(Number(matched.level) + parseLimitOffset(matched.downLimit))
     return {
       ...matched,
+      year: Number(matched.year) || DEFAULT_PLAN_YEAR,
       archiveId,
       high: Number.isFinite(high) ? high : null,
       low: Number.isFinite(low) ? low : null,
       controlLevel: roundLevel(matched.level),
     }
+  }
+
+  function monitorRoleLabel(role) {
+    const hit = MONITOR_ROLES.find((item) => item.value === role)
+    return hit ? hit.label : (role || '参考/备用测站')
+  }
+
+  function isStaleReservoirCache(id, list) {
+    if (!['1', '2', '4', '13'].includes(String(id)) || !Array.isArray(list) || !list.length) return false
+    const codes = list.map((b) => String(typeof b === 'string' ? b : (b && b.code) || ''))
+    if (codes.some((c) => LEGACY_RESERVOIR_CODES.includes(c))) return true
+    if (String(id) === '2' && codes.length === 1 && codes[0] === '70205170') return true
+    return false
+  }
+
+  function monitorBindingsOf(recordOrId) {
+    const id = typeof recordOrId === 'object' && recordOrId ? String(recordOrId.id || '') : String(recordOrId || '')
+    if (!id) return []
+    try {
+      const all = JSON.parse(window.localStorage.getItem('yy.engineering.archiveExtra.v1') || '{}') || {}
+      const extra = all[id] && all[id].monitor
+      if (extra) {
+        if (Array.isArray(extra.stationBindings) && extra.stationBindings.length) {
+          if (!isStaleReservoirCache(id, extra.stationBindings)) return clone(extra.stationBindings)
+        } else if (Array.isArray(extra.stationCodes) && extra.stationCodes.length) {
+          if (!isStaleReservoirCache(id, extra.stationCodes)) {
+            const seedList = MONITOR_BINDINGS_SEED[id] || []
+            return extra.stationCodes.map((code) => {
+              const hit = seedList.find((x) => x.code === code)
+              return hit ? clone(hit) : { code, role: 'reference', isPrimary: false, note: '' }
+            })
+          }
+        }
+      }
+    } catch (_) { /* ignore */ }
+    return clone(MONITOR_BINDINGS_SEED[id] || [])
+  }
+
+  function primaryStationBindingOf(recordOrId) {
+    const list = monitorBindingsOf(recordOrId)
+    if (!list.length) return null
+    return (
+      list.find((b) => b.isPrimary === true)
+      || list.find((b) => b.role === 'reservoir-main')
+      || list.find((b) => b.role === 'reservoir-level')
+      || list[0]
+    )
+  }
+
+  function engineeringsForStation(stationCode) {
+    const code = String(stationCode || '')
+    if (!code) return []
+    const recs = loadActive()
+    const hits = []
+    recs.forEach((rec) => {
+      const bindings = monitorBindingsOf(rec)
+      const matched = bindings.filter((b) => b.code === code)
+      if (matched.length) {
+        hits.push({
+          id: rec.id,
+          name: rec.name,
+          type: rec.type,
+          typeLabel: (typeConfig[rec.type] && typeConfig[rec.type].label) || rec.type,
+          roles: matched.map((m) => monitorRoleLabel(m.role)),
+        })
+      }
+    })
+    return hits
   }
 
   window.EngineeringArchive = {
@@ -710,6 +943,12 @@
     spatialFields,
     runStatusMap,
     archiveStatusMap,
+    MONITOR_ROLES,
+    MONITOR_BINDINGS_SEED,
+    monitorRoleLabel,
+    monitorBindingsOf,
+    primaryStationBindingOf,
+    engineeringsForStation,
     currentType,
     clone,
     load,
@@ -724,9 +963,11 @@
     curvesOf,
     capacityCurve,
     curveSeed: CURVE_SEED,
+    DEFAULT_PLAN_YEAR,
     OPERATION_CONDITIONS,
     MEMBER_ARCHIVE_IDS,
     waterLevelPlansOf,
+    latestWaterPlansOf,
     saveWaterLevelPlans,
     matchConditionByTime,
     matchConditionNameByTime,

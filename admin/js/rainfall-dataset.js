@@ -94,15 +94,18 @@
     rows: [{ id: 'cp-330281', code: '330281', name: '余姚市全域', boundaryRef: '余姚市行政边界（adcode 330281）', area: 1542.95 }],
   }
 
-  // 区域默认参数：面雨量系数（不要求合计 100%）、雨强调整系数（默认 1 且 > 0）、映射的计算分区。
+  // 区域默认参数：面雨量系数（不要求合计 100%）、雨强调整系数（默认 1 且 > 0）、控制面积（可选，用于全市面雨量水量守恒分配）、映射的计算分区。
   function regionParam(regionId) {
     const saved = loadRegionParams()[regionId] || PRESET_REGION_PARAMS[regionId] || {}
     // 预置分区已被移除时不再带回映射，避免指向不存在的分区。
     const preset = PRESET_REGION_PARAMS[regionId]
     const partitionMissing = saved === preset && !loadPartitions().rows.some((row) => row.id === saved.partitionId)
+    const rawArea = saved.area
+    const area = rawArea !== undefined && rawArea !== null && rawArea !== '' && Number.isFinite(Number(rawArea)) && Number(rawArea) > 0 ? Number(rawArea) : null
     return {
       areaCoef: saved.areaCoef === undefined || saved.areaCoef === null || saved.areaCoef === '' ? 1 : Number(saved.areaCoef),
       intensityCoef: saved.intensityCoef === undefined || saved.intensityCoef === null || saved.intensityCoef === '' ? 1 : Number(saved.intensityCoef),
+      area,
       partitionId: partitionMissing ? '' : (saved.partitionId || ''),
     }
   }
@@ -306,28 +309,167 @@
     return { total: Number(total.toFixed(6)), intensity, peakIntensity: peak, peakIndexes, peakWindow: peakIndexes.length ? list[peakIndexes[0]] : 0 }
   }
 
-  function summarize(regions, list, partitionSet) {
-    const set = partitionSet || { rows: [], checkStatus: 'pending' }
-    const base = { available: false, eventMeanTotal: null, method: 'AREA_WEIGHTED', quality: 'none', reason: '', usedIds: [], totalArea: null }
-    if (!set.rows.length) return Object.assign(base, { reason: '未配置计算分区' })
-    if (set.checkStatus !== 'passed') return Object.assign(base, { quality: set.checkStatus, reason: CHECK[set.checkStatus].label })
-    const used = []
-    const seen = new Set()
-    for (const region of regions) {
-      if (!region.partitionId) continue
-      const partition = set.rows.find((row) => row.id === region.partitionId)
-      if (!partition) continue
-      if (seen.has(partition.id)) return Object.assign(base, { quality: 'duplicate', reason: partition.name + '被多个区域映射' })
-      seen.add(partition.id)
-      const area = Number(partition.area)
-      if (!(area > 0)) return Object.assign(base, { quality: 'area', reason: partition.name + '缺少有效面积' })
-      if (!(region.series && region.series.length)) return Object.assign(base, { quality: 'missing', reason: region.name + '缺少降雨过程' })
-      used.push({ region, area })
+  // 滑动窗口最大雨量（如最大 1h / 3h / 6h / 24h）：按实际时段累加，总历时不足窗口或步长大于窗口时返回 null。
+  function rollingMax(series, list, windowHours) {
+    const values = series || []
+    const durs = list || []
+    if (!values.length || values.length !== durs.length || !(windowHours > 0)) return null
+    const totalHours = durs.reduce((sum, h) => sum + Number(h || 0), 0)
+    if (totalHours + 1e-6 < windowHours) return null
+    // 单个完整步长大于窗口时长时无法精确统计更短窗口，返回 null。
+    if (durs.some((h) => Number(h) > windowHours + 1e-6)) return null
+    let best = 0
+    for (let i = 0; i < values.length; i += 1) {
+      let span = 0
+      let sum = 0
+      for (let j = i; j < values.length; j += 1) {
+        const h = Number(durs[j] || 0)
+        const v = Number(values[j] || 0)
+        if (span + h <= windowHours + 1e-6) {
+          span += h
+          sum += v
+          if (Math.abs(span - windowHours) <= 1e-6) {
+            if (sum > best) best = sum
+            break
+          }
+        } else {
+          const remain = windowHours - span
+          if (remain > 1e-6 && h > 0) {
+            sum += v * (remain / h)
+            if (sum > best) best = sum
+          }
+          break
+        }
+      }
     }
-    if (!used.length) return Object.assign(base, { quality: 'none', reason: '各区域未映射到计算分区' })
-    const totalArea = used.reduce((sum, item) => sum + item.area, 0)
-    const mean = used.reduce((sum, item) => sum + item.area * stats(item.region.series, list).total, 0) / totalArea
-    return { available: true, eventMeanTotal: Number(mean.toFixed(3)), method: 'AREA_WEIGHTED', quality: 'passed', reason: '', usedIds: used.map((item) => item.region.id), totalArea }
+    return Number(best.toFixed(2))
+  }
+
+  // 水文复核特征指标：累计雨量、峰值雨强与峰现比、最大 1h / 3h / 6h / 24h 滑动雨量。
+  function hydroMetrics(series, list, times) {
+    const base = stats(series, list)
+    const durs = list || []
+    const totalHours = durs.reduce((sum, h) => sum + Number(h || 0), 0)
+    const peakIndex = base.peakIndexes.length ? base.peakIndexes[0] : -1
+    let peakMidHours = null
+    if (peakIndex >= 0 && totalHours > 0) {
+      let elapsed = 0
+      for (let i = 0; i < peakIndex; i += 1) elapsed += Number(durs[i] || 0)
+      peakMidHours = elapsed + Number(durs[peakIndex] || 0) / 2
+    }
+    const peakRatio = peakMidHours !== null && totalHours > 0 ? Number((peakMidHours / totalHours).toFixed(2)) : null
+    const peakTime = peakIndex >= 0 && Array.isArray(times) && times[peakIndex] ? times[peakIndex] : '—'
+    return {
+      total: base.total,
+      peakIntensity: Number(base.peakIntensity.toFixed(2)),
+      peakWindow: base.peakWindow,
+      peakTime,
+      peakRatio,
+      max1h: rollingMax(series, durs, 1),
+      max3h: rollingMax(series, durs, 3),
+      max6h: rollingMax(series, durs, 6),
+      max24h: rollingMax(series, durs, 24),
+    }
+  }
+
+  // 将余姚市面雨量按「预报计算参数」独立分配到两套空间体系（6 河区 / 21 行政区划）：
+  // - 若该体系全部子区均配置了控制面积（area > 0），采用面积加权水量守恒闭合：P_j(t) = P_市(t) × (K_j / K̄)，其中 K̄ = Σ(A_j·K_j)/ΣA_j；
+  // - 否则降级为按面雨量系数直接缩放：P_j(t) = P_市(t) × K_j，并显式标明未做面积加权闭合；
+  // - 若子区配置了雨强调整系数 ≠ 1 且总雨量 > 0，在保持子区总雨量不变前提下调整时程集中度。
+  function allocateGroup(citySeries, list, targets, paramGetter) {
+    const cityTotal = stats(citySeries, list).total
+    const enriched = (targets || []).map((target) => {
+      const param = paramGetter ? paramGetter(target.id) : regionParam(target.id)
+      const areaCoef = Number.isFinite(Number(param.areaCoef)) && Number(param.areaCoef) >= 0 ? Number(param.areaCoef) : 1
+      const intensityCoef = Number.isFinite(Number(param.intensityCoef)) && Number(param.intensityCoef) > 0 ? Number(param.intensityCoef) : 1
+      const area = param.area !== null && param.area !== undefined && param.area !== '' && Number.isFinite(Number(param.area)) && Number(param.area) > 0 ? Number(param.area) : null
+      return { id: target.id, code: target.code || '', name: target.name, type: target.type, areaCoef, intensityCoef, area }
+    })
+    const missingAreaCount = enriched.filter((item) => !(item.area > 0)).length
+    const closed = enriched.length > 0 && missingAreaCount === 0
+    const totalArea = closed ? Number(enriched.reduce((sum, item) => sum + item.area, 0).toFixed(2)) : null
+    const rawWeightedCoef = closed && totalArea > 0 ? enriched.reduce((sum, item) => sum + item.area * item.areaCoef, 0) / totalArea : null
+    const weightedCoef = rawWeightedCoef !== null && rawWeightedCoef > 0 ? Number(rawWeightedCoef.toFixed(6)) : null
+
+    const items = enriched.map((item) => {
+      const effectiveRatio = closed && weightedCoef > 0 ? item.areaCoef / weightedCoef : item.areaCoef
+      const targetTotal = Number((cityTotal * effectiveRatio).toFixed(6))
+      let series
+      if (item.intensityCoef !== 1 && targetTotal > 0 && citySeries.some((v) => Number(v) > 0)) {
+        try {
+          series = generate(targetTotal, { amounts: citySeries, coef: item.intensityCoef }, list).series
+        } catch (error) {
+          series = citySeries.map((v) => Number((Number(v || 0) * effectiveRatio).toFixed(6)))
+        }
+      } else {
+        series = citySeries.map((v) => Number((Number(v || 0) * effectiveRatio).toFixed(6)))
+      }
+      const stat = stats(series, list)
+      return {
+        id: item.id,
+        code: item.code,
+        name: item.name,
+        type: item.type,
+        area: item.area,
+        areaCoef: item.areaCoef,
+        intensityCoef: item.intensityCoef,
+        effectiveRatio: Number(effectiveRatio.toFixed(4)),
+        total: stat.total,
+        peakIntensity: Number(stat.peakIntensity.toFixed(2)),
+        series,
+      }
+    })
+
+    const allocatedMeanTotal = closed && totalArea > 0
+      ? Number((items.reduce((sum, item) => sum + item.area * item.total, 0) / totalArea).toFixed(3))
+      : null
+    const closureError = allocatedMeanTotal !== null ? Number((allocatedMeanTotal - cityTotal).toFixed(4)) : null
+
+    return {
+      closureMode: closed ? 'area-weighted' : 'coef-only',
+      closureLabel: closed ? '面积加权水量守恒闭合' : '按面雨量系数缩放（未配置完整面积，未做水量闭合）',
+      cityTotal: Number(cityTotal.toFixed(3)),
+      totalArea,
+      weightedCoef,
+      allocatedMeanTotal,
+      closureError,
+      missingAreaCount,
+      items,
+    }
+  }
+
+  function allocateFromCity(citySeries, list, catalog, paramGetter) {
+    if (!Array.isArray(citySeries) || !citySeries.length || !Array.isArray(list) || list.length !== citySeries.length) return null
+    const sourceCatalog = Array.isArray(catalog) ? catalog : (window.RainfallPageTools ? window.RainfallPageTools.catalog() : [])
+    const riverTargets = sourceCatalog.filter((item) => item.type === '河区')
+    const adminTargets = sourceCatalog.filter((item) => item.type === '行政区划' && item.id !== 'admin:330281')
+    return {
+      sourceRegionId: 'admin:330281',
+      sourceRegionName: '余姚市',
+      takenAt: stamp(Date.now()),
+      riverZones: allocateGroup(citySeries, list, riverTargets, paramGetter),
+      adminRegions: allocateGroup(citySeries, list, adminTargets, paramGetter),
+    }
+  }
+
+  function summarize(regions, list) {
+    const base = { available: false, eventMeanTotal: null, method: 'CITY_TOTAL', quality: 'none', reason: '', usedIds: [], totalArea: null }
+    const validRegions = (regions || []).filter((r) => r && Array.isArray(r.series) && r.series.length)
+    if (!validRegions.length) return Object.assign(base, { reason: '缺少有效区域降雨过程' })
+    const city = validRegions.find((r) => r.id === 'admin:330281' || r.name === '余姚市')
+    if (city) {
+      const cityArea = Number(city.area) > 0 ? Number(city.area) : 1501
+      const total = stats(city.series, list).total
+      return { available: true, eventMeanTotal: Number(total.toFixed(3)), method: 'CITY_TOTAL', quality: 'passed', reason: '', usedIds: [city.id], totalArea: cityArea }
+    }
+    const withArea = validRegions.filter((r) => Number(r.area) > 0)
+    if (withArea.length === validRegions.length) {
+      const totalArea = withArea.reduce((sum, r) => sum + Number(r.area), 0)
+      const mean = withArea.reduce((sum, r) => sum + Number(r.area) * stats(r.series, list).total, 0) / totalArea
+      return { available: true, eventMeanTotal: Number(mean.toFixed(3)), method: 'AREA_WEIGHTED', quality: 'passed', reason: '', usedIds: withArea.map((r) => r.id), totalArea }
+    }
+    const mean = validRegions.reduce((sum, r) => sum + stats(r.series, list).total, 0) / validRegions.length
+    return { available: true, eventMeanTotal: Number(mean.toFixed(3)), method: 'SIMPLE_MEAN', quality: 'passed', reason: '', usedIds: validRegions.map((r) => r.id), totalArea: null }
   }
 
   // 保存前统一重算各区域累计量、峰值与场次汇总，并给出校核缺项。
@@ -431,7 +573,7 @@
   function ruleSnapshot(regions) {
     return {
       takenAt: stamp(Date.now()),
-      regions: regions.map((region) => ({ id: region.id, name: region.name, areaCoef: region.areaCoef, intensityCoef: region.intensityCoef, partitionId: region.partitionId, stations: (region.stations || []).map((s) => ({ code: s.code, name: s.name, weight: Number(s.weight) })) })),
+      regions: regions.map((region) => ({ id: region.id, name: region.name, areaCoef: region.areaCoef, intensityCoef: region.intensityCoef, area: region.area || null, partitionId: region.partitionId, stations: (region.stations || []).map((s) => ({ code: s.code, name: s.name, weight: Number(s.weight) })) })),
       partitionSet: clone(loadPartitions()),
     }
   }
@@ -451,6 +593,6 @@
     ZONES, CHECK, STATE, PATH, ISSUE, PRESET_REGION_PARAMS,
     clone, stamp, regionName, valid, durations, timeAxis, endAxis, parseTime, realAxis, qualityCheck, applyRevisions,
     loadRegionParams, regionParam, saveRegionParams, loadPartitions, savePartitions, loadConfiguredRegions, markRegionConfigured,
-    defaultRegionDefs, regionDef, generate, weightTotal, convert, stats, summarize, finalize, ruleSnapshot, readiness,
+    defaultRegionDefs, regionDef, generate, weightTotal, convert, stats, rollingMax, hydroMetrics, allocateFromCity, summarize, finalize, ruleSnapshot, readiness,
   }
 })()

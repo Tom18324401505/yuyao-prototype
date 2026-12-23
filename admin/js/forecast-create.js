@@ -41,7 +41,7 @@
   const METHOD_OPTIONS = [
     { label: '水位控制', value: 'level' },
     { label: '流量控制', value: 'flow' },
-    { label: '定开度控制', value: 'opening' },
+    // 定开度控制已全局移除
     { label: '流量指令调度', value: 'directive' },
     { label: '规则调度', value: 'rule' },
   ]
@@ -1399,7 +1399,7 @@
           </template>
           <a-table v-if="!sourceCoverage && sourcePreviewRows.length" :columns="[{title:'原资料时间/时段',dataIndex:'time',width:220},{title:sourceType==='inflow'?'原资料流量（m³/s）':'时段雨量（mm）',dataIndex:'value',width:180}]" :data="sourcePreviewRows" :pagination="false" :bordered="false" :scroll="{x:400}" />
           <a-empty v-if="!sourceCoverage && !sourcePreviewRows.length" :description="sourceSelected ? '完整过程待资料提供方接入' : '请先选择资料；无本库资料时需在数据准备中补齐'" />
-          <template #footer><a-link v-if="sourceType==='inflow' && !sourcePreviewOnly" href="./inflow-schemes.html" target="_blank" rel="noopener">前往入库流量资料</a-link><a-button @click="sourceModalVisible=false">关闭</a-button><a-button v-if="!sourcePreviewOnly" type="primary" :disabled="!sourceSelected || fixedLocked || (sourceCoverage && !sourceCoverage.ready)" @click="adoptInputSource">采用本次副本</a-button></template>
+          <template #footer><a-link v-if="sourceType==='inflow' && !sourcePreviewOnly" href="./data-preparation-rules.html?tab=inflow" target="_blank" rel="noopener">前往入库流量资料</a-link><a-button @click="sourceModalVisible=false">关闭</a-button><a-button v-if="!sourcePreviewOnly" type="primary" :disabled="!sourceSelected || fixedLocked || (sourceCoverage && !sourceCoverage.ready)" @click="adoptInputSource">采用本次副本</a-button></template>
         </a-modal>
         <a-modal v-model:visible="floodDiffVisible" title="带入前差异核对" width="min(780px,calc(100vw - 32px))" ok-text="确认带入" @ok="applyFloodParams" @cancel="floodDiffVisible=false">
           <template v-if="floodDiffParam && floodRecord">

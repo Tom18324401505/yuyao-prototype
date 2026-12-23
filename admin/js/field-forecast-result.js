@@ -14,7 +14,7 @@
         stateText: Store.STATE_TEXT,
         stations: Store.STATIONS,
         taskKey: query.get('task') || '',
-        tasks: Store.read(),
+        tasks: Store.dispatchTasks(),
         extremeColumns: [
           { title: '站点', dataIndex: 'name', width: 110 },
           { title: '最低预报水位（m）', dataIndex: 'min', width: 150, slotName: 'min' },
@@ -51,7 +51,7 @@
     },
     methods: {
       refresh() {
-        this.tasks = Store.read()
+        this.tasks = Store.dispatchTasks()
         if (!this.sorted.some((item) => item.key === this.taskKey)) {
           this.taskKey = this.sorted[0] ? this.sorted[0].key : ''
         }
@@ -60,11 +60,11 @@
         if (!this.record) return
         ArcoVue.Modal.confirm({
           title: '解除关联',
-          content: '解除后该平原预报不再显示于预报数据，可从平原预报任务重新推送关联。',
+          content: '解除后该任务不再显示于预报数据，预报调度任务本身仍保留。',
           okText: '解除关联',
           cancelText: '取消',
           onOk: () => {
-            Store.unlink(this.record.key)
+            Store.hideDispatch(this.record.key)
             this.refresh()
             ArcoVue.Message.success('已解除关联')
             if (!this.record) window.location.href = './field-forecast-data.html'
@@ -127,7 +127,7 @@
             <div class="fw-kv"><span class="fw-kv-label">关联时间</span><span class="fw-kv-value">{{ record.linkedAt || '—' }}</span></div>
             <div class="fw-kv"><span class="fw-kv-label">起报时间</span><span class="fw-kv-value">{{ record.issueTime }}</span></div>
             <div class="fw-kv"><span class="fw-kv-label">预报起止时间</span><span class="fw-kv-value">{{ record.startTime }} 至 {{ record.endTime }}</span></div>
-            <div v-if="record.source" class="fw-kv is-wide"><span class="fw-kv-label">成果来源</span><span class="fw-kv-value">平原预报任务 {{ record.source.taskNo }} / 调度 {{ record.source.batchId }}</span></div>
+            <div v-if="record.source" class="fw-kv is-wide"><span class="fw-kv-label">成果来源</span><span class="fw-kv-value">预报调度任务 {{ record.source.taskNo }}<template v-if="record.source.batchId"> / {{ record.source.batchId }}</template></span></div>
           </div>
           <a-empty v-else description="暂无已关联的平原预报" />
         </a-card>

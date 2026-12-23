@@ -5,33 +5,31 @@
     retired: { label: '已停用', color: 'gray' },
   }
 
+  const TAB_KEYS = ['rainfall', 'model', 'inflow', 'outflow']
+
+  function readActiveTab() {
+    const tab = typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('tab') : ''
+    return TAB_KEYS.indexOf(tab) > -1 ? tab : 'rainfall'
+  }
+
   const DataPreparationRulesPage = {
     name: 'DataPreparationRulesPage',
-    components: { StationPicker: RainfallPageTools.StationPicker },
+    components: {
+      StationPicker: RainfallPageTools.StationPicker,
+      InflowSchemesPage: window.InflowSchemesPage,
+      OutflowSchemesPage: window.OutflowSchemesPage,
+    },
     data() {
       return {
         versionStateMap: VERSION_STATE_MAP,
         isMobile: typeof window !== 'undefined' ? window.innerWidth <= 768 : false,
-        activeTab: 'rainfall',
+        activeTab: readActiveTab(),
         regionType: '行政区划', regionKeyword: '', selectedRegionId: 'admin:330281',
         regionCatalog: RainfallPageTools.catalog(), regionDraft: [], stationPickerVisible: false,
         adminExpandedKeys: ['admin:330281'],
-        // 当前区域的默认参数草稿：面雨量系数、雨强调整系数、映射的计算分区。
+        // 当前区域的默认参数草稿：面雨量系数、雨强调整系数、控制面积。
         // 区域权重为默认页签，首屏即渲染表单，草稿在 data 中直接带入，不能等到 mounted。
         regionParamDraft: RainfallDataset.clone(RainfallDataset.regionParam('admin:330281')),
-        // 计算分区集合：场次汇总只采用不重叠且完整覆盖范围的分区；原型中由维护人员登记面积与校核结果。
-        partitionSet: RainfallDataset.loadPartitions(),
-        partitionDraft: [],
-        partitionCheck: 'pending',
-        partitionCheckOptions: Object.keys(RainfallDataset.CHECK).map((key) => ({ label: RainfallDataset.CHECK[key].label, value: key })),
-        partitionColumns: [
-          { title: '分区编码', dataIndex: 'code', width: 160, slotName: 'code' },
-          { title: '分区名称', dataIndex: 'name', minWidth: 160, slotName: 'name' },
-          { title: '边界引用', dataIndex: 'boundaryRef', minWidth: 200, slotName: 'boundaryRef' },
-          { title: '面积（km²）', dataIndex: 'area', width: 160, slotName: 'area' },
-          { title: '已映射区域', dataIndex: 'regions', minWidth: 200, slotName: 'regions' },
-          { title: '操作', dataIndex: 'ops', width: 80, slotName: 'ops' },
-        ],
         regionSwitchVisible: false, pendingRegion: null,
         modelSync: {
           modelName: '新安江模型',
@@ -63,7 +61,7 @@
         riverSectionColumns: [
           { title: '河流', dataIndex: 'river', width: 140 },
           { title: '河段', dataIndex: 'reach', minWidth: 180, ellipsis: true, tooltip: true },
-          { title: '控制断面', dataIndex: 'section', minWidth: 180, ellipsis: true, tooltip: true },
+          { title: '断面', dataIndex: 'section', minWidth: 180, ellipsis: true, tooltip: true },
           { title: '断面编码', dataIndex: 'code', width: 150 },
           { title: '资料版本', dataIndex: 'version', width: 110 },
           { title: '状态', dataIndex: 'state', width: 100, slotName: 'riverSectionState' },
@@ -93,7 +91,7 @@
         ],
         projectZones: [
           { code: 'ZONE-YJ-UP', name: '姚江上游分区', type: '流域分区', scope: '四明湖水库、梁辉水库及姚江上游河段' },
-          { code: 'ZONE-CITY', name: '城区内河分区', type: '平原分区', scope: '城区内河、东排闸及相关控制断面' },
+          { code: 'ZONE-CITY', name: '城区内河分区', type: '平原分区', scope: '城区内河、东排闸及相关断面' },
           { code: 'ZONE-MSH', name: '牟山湖片分区', type: '平原分区', scope: '牟山湖、牟山湖泵站及配套排水河段' },
         ],
         riverSectionVersion: 'v2.3',
@@ -102,17 +100,12 @@
           { label: 'v2.2（历史版）', value: 'v2.2' },
         ],
         riverSections: [
-          { river: '姚江干流', reach: '姚江干流上游河段', section: '四明湖出库控制断面', code: 'SEC-SMH-OUT', version: 'v2.3', state: 'effective' },
-          { river: '姚江干流', reach: '姚江干流中游河段', section: '丈亭控制断面', code: 'SEC-ZT-01', version: 'v2.3', state: 'effective' },
-          { river: '城区内河', reach: '城区东排河段', section: '东排闸前控制断面', code: 'SEC-DP-01', version: 'v2.3', state: 'effective' },
-          { river: '姚江干流', reach: '姚江干流上游河段', section: '四明湖出库控制断面', code: 'SEC-SMH-OUT', version: 'v2.2', state: 'retired' },
-          { river: '姚江干流', reach: '姚江干流中游河段', section: '丈亭控制断面', code: 'SEC-ZT-01', version: 'v2.2', state: 'retired' },
+          { river: '姚江干流', reach: '姚江干流上游河段', section: '四明湖出库断面', code: 'SEC-SMH-OUT', version: 'v2.3', state: 'effective' },
+          { river: '姚江干流', reach: '姚江干流中游河段', section: '丈亭断面', code: 'SEC-ZT-01', version: 'v2.3', state: 'effective' },
+          { river: '城区内河', reach: '城区东排河段', section: '东排闸前断面', code: 'SEC-DP-01', version: 'v2.3', state: 'effective' },
+          { river: '姚江干流', reach: '姚江干流上游河段', section: '四明湖出库断面', code: 'SEC-SMH-OUT', version: 'v2.2', state: 'retired' },
+          { river: '姚江干流', reach: '姚江干流中游河段', section: '丈亭断面', code: 'SEC-ZT-01', version: 'v2.2', state: 'retired' },
         ],
-        initialDefaultRows: window.LandSurfaceInitials.read().rows,
-        initialDefaultsUpdatedAt: window.LandSurfaceInitials.read().updatedAt,
-        initialDefaultSaving: false,
-        initialSoilStates: window.LandSurfaceInitials.STATES,
-        initialActiveState: 'humid',
         regionMappings: window.RainfallStationUtils.loadMappings().map((row, index) => ({ ...row, _key: 'rg-' + index + '-' + Date.now() })),
         regionStationColumns: [
           
@@ -121,25 +114,11 @@
           { title: '权重（%）', dataIndex: 'weight', width: 150, slotName: 'weight' },
           { title: '操作', dataIndex: 'ops', width: 80, slotName: 'ops' },
         ],
-        initialDefaultColumns: [
-          { title: '水库名称', dataIndex: 'engineering', width: 140, fixed: 'left' },
-          { title: '工程规模', dataIndex: 'scale', width: 100 },
-          ...window.LandSurfaceInitials.FIELDS.map((field) => ({
-            title: field.label + '（' + field.symbol + (field.unit ? '，' + field.unit : '') + '）',
-            dataIndex: field.key,
-            slotName: field.key,
-            minWidth: field.key === 's0' ? 250 : 215,
-          })),
-          { title: '配置状态', dataIndex: 'status', width: 100, slotName: 'initialDefaultStatus' },
-        ],
       }
     },
     computed: {
       filteredRiverSections() {
         return this.riverSections.filter((item) => item.version === this.riverSectionVersion)
-      },
-      filteredInitialDefaultRows() {
-        return this.initialDefaultRows.filter((item) => item.state === this.initialActiveState)
       },
       regionOptions() {
         const list = []
@@ -165,8 +144,6 @@
         const simple = rows => rows.map(r => ({code:r.code, name:r.name, weight:r.weight}))
         return JSON.stringify(simple(saved)) !== JSON.stringify(simple(this.regionDraft)) || this.paramKey(this.regionParamDraft) !== this.paramKey(RainfallDataset.regionParam(this.selectedRainRegion.id))
       },
-      partitionOptions() { return this.partitionSet.rows.map(r => ({ label: r.name + '（' + r.code + '）', value: r.id })) },
-      partitionDirty() { return JSON.stringify(this.partitionDraft) !== JSON.stringify(this.partitionSet.rows) || this.partitionCheck !== this.partitionSet.checkStatus },
       regionTotals() {
         const totals = {}
         this.regionMappings.forEach((row) => {
@@ -176,9 +153,14 @@
         return totals
       },
     },
+    watch: {
+      activeTab(value) {
+        this.syncTabQuery(value)
+      },
+    },
     mounted() {
       this.loadRegionDraft()
-      this.loadPartitionDraft()
+      this.syncTabQuery(this.activeTab)
       this._onResize = () => {
         this.isMobile = window.innerWidth <= 768
       }
@@ -188,28 +170,20 @@
       if (this._onResize) window.removeEventListener('resize', this._onResize)
     },
     methods: {
-      initialDefaultComplete(record) {
-        return window.LandSurfaceInitials.isComplete(record)
-      },
-      saveInitialDefaults() {
-        this.initialDefaultSaving = true
-        try {
-          const result = window.LandSurfaceInitials.save(this.initialDefaultRows)
-          this.initialDefaultRows = result.rows
-          this.initialDefaultsUpdatedAt = result.updatedAt
-          ArcoVue.Message.success('下垫面初值默认值已保存，新发起预报将按土壤状态与对应水库带入')
-        } catch (error) {
-          ArcoVue.Message.warning(error.message || '默认值保存失败，请检查输入')
-        } finally {
-          this.initialDefaultSaving = false
-        }
+      syncTabQuery(tab) {
+        if (typeof window === 'undefined' || !window.history || !window.history.replaceState) return
+        const url = new URL(window.location.href)
+        if (tab && tab !== 'rainfall') url.searchParams.set('tab', tab)
+        else url.searchParams.delete('tab')
+        window.history.replaceState(null, '', url.pathname + url.search + url.hash)
       },
       versionTag(record) {
         return this.versionStateMap[record.state] || this.versionStateMap.draft
       },
       paramKey(param) {
         const row = param || {}
-        return JSON.stringify({ areaCoef: row.areaCoef === '' || row.areaCoef === null || row.areaCoef === undefined ? '' : Number(row.areaCoef), intensityCoef: row.intensityCoef === '' || row.intensityCoef === null || row.intensityCoef === undefined ? '' : Number(row.intensityCoef), partitionId: row.partitionId || '' })
+        const area = row.area === '' || row.area === null || row.area === undefined ? '' : Number(row.area)
+        return JSON.stringify({ areaCoef: row.areaCoef === '' || row.areaCoef === null || row.areaCoef === undefined ? '' : Number(row.areaCoef), intensityCoef: row.intensityCoef === '' || row.intensityCoef === null || row.intensityCoef === undefined ? '' : Number(row.intensityCoef), area })
       },
       loadRegionDraft() {
         this.regionDraft = this.selectedRainRegion ? this.regionMappings.filter(r => RainfallPageTools.matches(r, this.selectedRainRegion)).map(r => ({...r})) : []
@@ -249,12 +223,13 @@
         const empty = value => value === null || value === undefined || value === ''
         if (empty(param.areaCoef) || !Number.isFinite(areaCoef) || areaCoef < 0) { ArcoVue.Message.warning('面雨量系数须为不小于 0 的数值'); return false }
         if (empty(param.intensityCoef) || !Number.isFinite(intensityCoef) || !(intensityCoef > 0)) { ArcoVue.Message.warning('雨强调整系数须大于 0'); return false }
-        if (param.partitionId && !this.partitionSet.rows.some(r => r.id === param.partitionId)) { ArcoVue.Message.warning('所选计算分区不存在，请重新选择'); return false }
+        const area = empty(param.area) ? null : Number(param.area)
+        if (area !== null && (!Number.isFinite(area) || !(area > 0))) { ArcoVue.Message.warning('控制面积须大于 0，或留空'); return false }
         // 只固化已显式保存过的区域：其余区域带入的预置（preset 标记）不随本次保存写成已保存配置，之后仍以预置为准。
         const kept = this.regionMappings.filter(r => !RainfallPageTools.matches(r, region) && !r.preset)
         this.regionMappings = kept.concat(this.regionDraft.map(r => ({ code: r.code, name: r.name, weight: r.weight, region: region.name, regionId: region.id, regionType: region.type })))
         MonitoringPrepStore.save(MonitoringPrepStore.KEYS.regionRainfall, this.regionMappings)
-        RainfallDataset.saveRegionParams({ [region.id]: { areaCoef, intensityCoef, partitionId: param.partitionId || '' } })
+        RainfallDataset.saveRegionParams({ [region.id]: { areaCoef, intensityCoef, area } })
         // 记录本区域已显式保存（含保存为空），再重新载入：未保存过的区域继续带入预置。
         RainfallDataset.markRegionConfigured(region.id)
         this.regionMappings = window.RainfallStationUtils.loadMappings().map((row, index) => ({ ...row, _key: 'rg-' + index + '-' + Date.now() }))
@@ -263,52 +238,27 @@
         return true
       },
       resetRegionMappings() { this.loadRegionDraft() },
-      loadPartitionDraft() { this.partitionDraft = RainfallDataset.clone(this.partitionSet.rows); this.partitionCheck = this.partitionSet.checkStatus },
-      addPartition() { this.partitionDraft.push({ id: 'cp-' + Date.now(), code: '', name: '', boundaryRef: '', area: '' }) },
-      removePartition(index) { this.partitionDraft.splice(index, 1) },
-      // 项目分区信息为模型平台同步的只读资料；带入编码、名称与分区类型，面积不推定，须人工补充。
-      importPartitions() {
-        const rows = this.projectZones.filter(z => !this.partitionDraft.some(r => r.code === z.code)).map(z => ({ id: 'cp-' + z.code, code: z.code, name: z.name, boundaryRef: z.type, area: '' }))
-        if (!rows.length) return ArcoVue.Message.warning('项目分区信息已全部带入')
-        this.partitionDraft = this.partitionDraft.concat(rows)
-      },
-      // 已映射区域：含已保存的区域参数与预置映射（余姚市 → 余姚市全域）。
-      partitionMapped(id) {
-        const params = RainfallDataset.loadRegionParams()
-        return this.regionCatalog.filter(r => (params[r.id] || RainfallDataset.PRESET_REGION_PARAMS[r.id] || {}).partitionId === id).map(r => r.name)
-      },
-      savePartitionSet() {
-        const empty = value => value === null || value === undefined || value === ''
-        for (const row of this.partitionDraft) {
-          if (!String(row.code || '').trim()) return ArcoVue.Message.warning('请填写分区编码')
-          if (!String(row.name || '').trim()) return ArcoVue.Message.warning('请填写分区名称')
-          if (!empty(row.area) && !(Number(row.area) > 0)) return ArcoVue.Message.warning(row.name + '：面积须大于 0，或留空待补')
-        }
-        if (new Set(this.partitionDraft.map(r => String(r.code).trim())).size !== this.partitionDraft.length) return ArcoVue.Message.warning('分区编码重复')
-        const removed = this.partitionSet.rows.filter(r => !this.partitionDraft.some(d => d.id === r.id))
-        this.partitionSet = RainfallDataset.savePartitions({ checkStatus: this.partitionCheck, rows: this.partitionDraft.map(r => ({ id: r.id, code: String(r.code).trim(), name: String(r.name).trim(), boundaryRef: String(r.boundaryRef || '').trim(), area: empty(r.area) ? '' : Number(r.area) })) })
-        // 被移除分区的区域映射同步解除；已保存资料持有自己的分区快照，不受影响。
-        if (removed.length) {
-          const params = RainfallDataset.loadRegionParams(), patch = {}
-          Object.keys(params).forEach(key => { if (removed.some(r => r.id === params[key].partitionId)) patch[key] = Object.assign({}, params[key], { partitionId: '' }) })
-          RainfallDataset.saveRegionParams(patch)
-          this.loadRegionDraft()
-        }
-        ArcoVue.Message.success('计算分区已保存')
-      },
     },
     template: `
       <div class="list-search-table-page dpr-page">
         <a-card class="general-card dpr-tabs-card">
           <a-tabs v-model:active-key="activeTab" class="dpr-main-tabs">
             <a-tab-pane key="rainfall" title="区域雨量站权重"></a-tab-pane>
-            <a-tab-pane key="partitions" title="计算分区"></a-tab-pane>
-            <a-tab-pane key="initials" title="下垫面初值默认值"></a-tab-pane>
             <a-tab-pane key="model" title="数据同步与模型"></a-tab-pane>
+            <a-tab-pane key="inflow" title="入库流量"></a-tab-pane>
+            <a-tab-pane key="outflow" title="出库流量"></a-tab-pane>
           </a-tabs>
         </a-card>
 
-        <div v-if="activeTab === 'model'" class="dpr-model-view">
+        <div v-if="activeTab === 'inflow'" class="dpr-inflow-view">
+          <inflow-schemes-page />
+        </div>
+
+        <div v-else-if="activeTab === 'outflow'" class="dpr-inflow-view">
+          <outflow-schemes-page />
+        </div>
+
+        <div v-else-if="activeTab === 'model'" class="dpr-model-view">
           <a-alert type="info" show-icon class="dpr-model-alert">
             本页只读展示模型平台同步资料，不在业务平台维护。
           </a-alert>
@@ -431,8 +381,8 @@
                 <div class="dpr-region-params-title">区域默认参数</div>
                 <a-form :model="regionParamDraft" :layout="isMobile ? 'vertical' : 'inline'">
                   <a-form-item label="面雨量系数"><a-input-number v-model="regionParamDraft.areaCoef" :min="0" :step="0.01" :precision="2" class="dpr-region-param-input" /></a-form-item>
-                  <a-form-item label="雨强调整系数"><a-input-number v-model="regionParamDraft.intensityCoef" :min="0.01" :step="0.1" :precision="2" class="dpr-region-param-input" /></a-form-item>
-                  <a-form-item label="计算分区"><a-select v-model="regionParamDraft.partitionId" :options="partitionOptions" placeholder="不参与场次汇总" allow-clear class="dpr-region-partition-select" /></a-form-item>
+                  <a-form-item label="雨强调整系数"><a-input-number v-model="regionParamDraft.intensityCoef" :min="0.2" :max="5" :step="0.1" :precision="2" class="dpr-region-param-input" /></a-form-item>
+                  <a-form-item label="控制面积（km²）"><a-input-number v-model="regionParamDraft.area" :min="0.01" :step="1" :precision="2" placeholder="可选，用于闭合分配" class="dpr-region-param-input" /></a-form-item>
                 </a-form>
               </div>
               <div class="dpr-rain-footer">
@@ -450,78 +400,13 @@
           </a-modal>
         </div>
 
-        <div v-else-if="activeTab === 'partitions'" class="dpr-model-view">
-          <a-card class="general-card dpr-model-card">
-            <div class="dpr-model-section-head">
-              <div class="dpr-model-section-title">计算分区</div>
-              <a-space>
-                <a-button @click="importPartitions">从项目分区信息带入</a-button>
-                <a-button type="primary" @click="addPartition"><template #icon><icon-plus /></template>新增分区</a-button>
-              </a-space>
-            </div>
-            <a-table :columns="partitionColumns" :data="partitionDraft" :bordered="false" :pagination="false" :scroll="{ x: 1000 }" row-key="id">
-              <template #code="{ record }"><a-input v-model="record.code" placeholder="如 ZONE-YJ-UP" allow-clear /></template>
-              <template #name="{ record }"><a-input v-model="record.name" placeholder="分区名称" allow-clear /></template>
-              <template #boundaryRef="{ record }"><a-input v-model="record.boundaryRef" placeholder="空间档案 / 模型配置的边界标识" allow-clear /></template>
-              <template #area="{ record }"><a-input-number v-model="record.area" :min="0" :precision="2" placeholder="待补充" class="dpr-region-param-input" /></template>
-              <template #regions="{ record }">{{ partitionMapped(record.id).join('、') || '—' }}</template>
-              <template #ops="{ rowIndex }"><a-button type="text" status="danger" @click="removePartition(rowIndex)">移除</a-button></template>
-            </a-table>
-            <div class="dpr-partition-foot">
-              <span class="dpr-partition-check">分区校核结果 <a-select v-model="partitionCheck" :options="partitionCheckOptions" class="dpr-region-partition-select" /></span>
-              <a-space><a-button :disabled="!partitionDirty" @click="loadPartitionDraft">取消修改</a-button><a-button type="primary" @click="savePartitionSet">保存</a-button></a-space>
-            </div>
-          </a-card>
-        </div>
-
-        <div v-else class="dpr-model-view dpr-initial-view">
-          <a-alert type="info" show-icon class="dpr-model-alert">
-            此处按土壤状态与水库分别维护下垫面初值默认值，不修改模型平台同步参数。新发起预报逐库带入，当前场次的人工修改不回写本页。
-          </a-alert>
-
-          <a-card class="general-card dpr-model-card">
-            <div class="dpr-model-section-head">
-              <div>
-                <div class="dpr-model-section-title">下垫面初值默认值</div>
-              </div>
-              <a-button type="primary" :loading="initialDefaultSaving" @click="saveInitialDefaults">保存默认值</a-button>
-            </div>
-            <a-tabs v-model:active-key="initialActiveState" class="dpr-initial-state-tabs">
-              <a-tab-pane v-for="state in initialSoilStates" :key="state.value" :title="state.label" />
-            </a-tabs>
-            <a-table
-              :columns="initialDefaultColumns"
-              :data="filteredInitialDefaultRows"
-              :bordered="false"
-              :pagination="false"
-              :scroll="{ x: 1540 }"
-              row-key="key"
-            >
-              <template #wu0="{ record }"><a-input-number v-model="record.wu0" class="dpr-initial-input" :precision="2" :min="0" size="small" placeholder="未配置" /></template>
-              <template #wl0="{ record }"><a-input-number v-model="record.wl0" class="dpr-initial-input" :precision="2" :min="0" size="small" placeholder="未配置" /></template>
-              <template #wd0="{ record }"><a-input-number v-model="record.wd0" class="dpr-initial-input" :precision="2" :min="0" size="small" placeholder="未配置" /></template>
-              <template #s0="{ record }"><a-input-number v-model="record.s0" class="dpr-initial-input" :precision="2" :min="0" size="small" placeholder="未配置" /></template>
-              <template #fr0="{ record }"><a-input-number v-model="record.fr0" class="dpr-initial-input" :precision="2" :min="0" size="small" placeholder="未配置" /></template>
-              <template #initialDefaultStatus="{ record }">
-                <a-tag :color="initialDefaultComplete(record) ? 'green' : 'gray'" size="small">
-                  {{ initialDefaultComplete(record) ? '已配置' : '未配置' }}
-                </a-tag>
-              </template>
-            </a-table>
-            <div class="dpr-initial-foot">
-              <span>每座水库五项全填或全空；同一状态四库全部配置完整后，才供预报选择。FR0 单位待模型接口确认，不预设 0—1 范围。</span>
-              <span class="dpr-initial-time">{{ initialDefaultsUpdatedAt ? '最近保存：' + initialDefaultsUpdatedAt : '偏湿润四库暂沿用附件示意值，可逐库修改' }}</span>
-            </div>
-          </a-card>
-        </div>
-
       </div>
     `,
   }
 
   mountProPage({
     pageKey: 'preparation/rules',
-    title: '准备规则',
+    title: '预报计算参数',
     breadcrumb: true,
     pageComponent: DataPreparationRulesPage,
   })

@@ -1,4 +1,4 @@
-/* 参数预设：页签壳与各页签面板 */
+/* 预报计算参数：页签壳与各页签面板 */
 
 .list-search-table-page {
   min-width: 0;
@@ -164,3 +164,7 @@
 .dpr-partition-check{display:inline-flex;align-items:center;gap:8px;color:var(--color-text-2)}
 @media(max-width:768px){.dpr-partition-foot{flex-direction:column;align-items:stretch}.dpr-region-params .arco-form-item{margin-bottom:12px;margin-right:0}.dpr-region-param-input,.dpr-region-partition-select{width:100%}}
 @media(max-width:900px){.dpr-rain-layout{grid-template-columns:1fr}.dpr-rain-tree{min-height:0;max-height:180px}.dpr-rain-footer{flex-wrap:wrap}}
+
+/* 入库流量并入本页后的嵌套列表壳 */
+.dpr-inflow-view{min-width:0}
+.dpr-inflow-view > .list-search-table-page{min-width:0}

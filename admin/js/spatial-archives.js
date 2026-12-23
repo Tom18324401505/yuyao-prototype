@@ -27,7 +27,7 @@
     typeSubBasin: '子流域',
     typeRiver: '河流',
     typeReach: '河段',
-    typeSection: '控制断面',
+    typeSection: '断面',
     // 状态
     statusEnabled: '启用',
     statusDisabled: '停用',
@@ -65,7 +65,7 @@
     detailTitle: '对象详情',
     detailOverview: '基本信息',
     detailRelation: '空间关系',
-    detailWater: '控制断面水位界线',
+    detailWater: '断面水位界线',
     childCode: '编码',
     childName: '名称',
     childType: '类型',
@@ -122,15 +122,15 @@
     { key: 'reach-ly-up', code: 'LY-UP', name: '梁辉溪上游河段', type: 'reach', parentKey: 'river-ly', enabled: true, version: 'v0.9', updatedAt: '2026-09-15 09:10:00', referencedCount: 0 },
     { key: 'reach-cj-01', code: 'CJ-01', name: '慈江河段', type: 'reach', parentKey: 'river-cj', enabled: true, version: 'v0.8', updatedAt: '2026-09-26 17:25:00', referencedCount: 1 },
     {
-      key: 'sec-yj-up', code: 'DM-YJ-UP', name: '姚江上游控制断面', type: 'section', parentKey: 'reach-yj-up', enabled: true, version: 'v2.1', updatedAt: '2026-11-05 11:35:00', referencedCount: 3,
+      key: 'sec-yj-up', code: 'DM-YJ-UP', name: '姚江上游断面', type: 'section', parentKey: 'reach-yj-up', enabled: true, version: 'v2.1', updatedAt: '2026-11-05 11:35:00', referencedCount: 3,
       water: { warn: 4.2, ensure: 5.0, design: 5.6, check: 6.2 },
     },
     {
-      key: 'sec-yj-mid', code: 'DM-YJ-MID', name: '姚江中游控制断面', type: 'section', parentKey: 'reach-yj-mid', enabled: true, version: 'v2.0', updatedAt: '2026-11-05 11:50:00', referencedCount: 1,
+      key: 'sec-yj-mid', code: 'DM-YJ-MID', name: '姚江中游断面', type: 'section', parentKey: 'reach-yj-mid', enabled: true, version: 'v2.0', updatedAt: '2026-11-05 11:50:00', referencedCount: 1,
       water: { warn: 3.8, ensure: 4.6, design: 5.2, check: 5.8 },
     },
     {
-      key: 'sec-cj', code: 'DM-CJ-01', name: '慈江控制断面', type: 'section', parentKey: 'reach-cj-01', enabled: false, version: 'v1.6', updatedAt: '2026-10-08 08:30:00', referencedCount: 0,
+      key: 'sec-cj', code: 'DM-CJ-01', name: '慈江断面', type: 'section', parentKey: 'reach-cj-01', enabled: false, version: 'v1.6', updatedAt: '2026-10-08 08:30:00', referencedCount: 0,
       water: { warn: 3.5, ensure: 4.2, design: 4.8, check: 5.4 },
     },
   ]

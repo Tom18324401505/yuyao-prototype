@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>方案制作 - 平原防洪预报调度一体化平台</title>
+  <script>
+    (function () {
+      var params = new URLSearchParams(window.location.search);
+      params.set('mode', 'expert');
+      var qs = params.toString();
+      window.location.replace('./forecast2-quick.html' + (qs ? '?' + qs : '?mode=expert'));
+    })();
+  </script>
+</head>
+<body>
+  <noscript><a href="./forecast2-quick.html?mode=expert">前往方案制作（专家模式）</a></noscript>
+</body>
+</html>

@@ -13,7 +13,7 @@
     return actual.every((v,index)=>v===values[index]) ? date.getTime() : NaN
   }
   const labelMap = { pre: '预泄期', flood: '来洪期', post: '退水期' }
-  const modes = { level: '水位控制', flow: '流量控制', opening: '定开度控制', directive: '流量指令调度', rule: '规则调度' }
+  const modes = { level: '水位控制', flow: '流量控制', directive: '流量指令调度', rule: '规则调度' }
   function stamp(ms) {
     const date = new Date(ms)
     const pad = value => String(value).padStart(2, '0')

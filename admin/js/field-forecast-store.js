@@ -272,6 +272,59 @@
   }
 
   /** 预报数据模块只读已关联的平原预报 */
+  const HIDDEN_KEY = 'yy.field.forecast2.hidden.v1'
+
+  function readHidden() {
+    try {
+      const saved = JSON.parse(global.localStorage.getItem(HIDDEN_KEY))
+      return saved && typeof saved === 'object' ? saved : {}
+    } catch (_) {
+      return {}
+    }
+  }
+
+  /** 预报数据取自预报调度 2.0 任务；解除关联只在本页隐藏，不删除任务。 */
+  function dispatchTasks() {
+    const hidden = readHidden()
+    const state = global.Forecast2Store && typeof global.Forecast2Store.loadState === 'function'
+      ? global.Forecast2Store.loadState()
+      : null
+    return ((state && state.tasks) || [])
+      .filter((task) => task && task.id && !hidden[task.id])
+      .map((task) => {
+        const issue = task.t0 || task.createdAt || stamp(new Date())
+        const lead = Number(task.leadHours) > 0 ? Number(task.leadHours) : FUTURE_HOURS
+        const driver = /自动/.test(String(task.name || '')) ? 'auto' : 'manual'
+        const run = (task.runs || []).find((item) => item.recommended) || (task.runs || [])[0] || null
+        return {
+          key: task.id,
+          no: task.id,
+          name: task.name || task.id,
+          eventName: task.eventName || '',
+          durationHours: lead,
+          rainMm: Number(task.rainTotalMm) || 0,
+          driver: driver,
+          pusher: driver === 'auto' ? '系统' : '预报调度',
+          kind: 'plain',
+          issueTime: issue,
+          startTime: addHours(issue, -PAST_HOURS),
+          endTime: addHours(issue, lead),
+          linked: true,
+          linkedAt: task.createdAt || issue,
+          source: { taskKey: task.id, taskNo: task.id, batchId: run ? run.id : '' },
+        }
+      })
+      .sort((a, b) => String(b.issueTime).localeCompare(String(a.issueTime)))
+  }
+
+  function hideDispatch(taskId) {
+    const hidden = readHidden()
+    hidden[taskId] = true
+    try {
+      global.localStorage.setItem(HIDDEN_KEY, JSON.stringify(hidden))
+    } catch (_) { /* 仅当前页内存隐藏 */ }
+  }
+
   function linkedList() {
     syncAutoPlain()
     return readList()
@@ -456,6 +509,8 @@
     INTERVAL_OPTIONS,
     seed() { return clone(SEED) },
     read: linkedList,
+    dispatchTasks,
+    hideDispatch,
     readAll: readList,
     write,
     stamp,

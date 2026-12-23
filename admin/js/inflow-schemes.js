@@ -5,8 +5,26 @@
     manual: { label: '人工录入', color: 'orange' },
   }
 
-  // 「全部」表示方案适用于所有对象，与具体对象互斥。
-  const ALL_OBJECT = '全部'
+  const RESERVOIR_OPTIONS = [
+    { label: '四明湖水库', value: '四明湖水库' },
+    { label: '梁辉水库', value: '梁辉水库' },
+    { label: '陆埠水库', value: '陆埠水库' },
+    { label: '双溪口水库', value: '双溪口水库' },
+  ]
+
+  function conditionOptionsOf() {
+    const list = (window.EngineeringArchive && window.EngineeringArchive.OPERATION_CONDITIONS) || []
+    return list.map((item) => ({
+      label: item.name + '（' + item.start + ' ~ ' + item.end + '）',
+      value: item.key,
+      name: item.name,
+    }))
+  }
+
+  function conditionNameOf(key) {
+    const hit = conditionOptionsOf().find((item) => item.value === key)
+    return hit ? hit.name : ''
+  }
 
   function pad(n) {
     return n < 10 ? '0' + n : String(n)
@@ -24,16 +42,22 @@
     return { object: '', source: '', keyword: '' }
   }
 
-  // 适用对象多选；兼容旧数据中的单一 reservoir 字段，空值按「全部」处理。
+  // 适用对象仅保留单一水库；兼容旧数据中的多选 / reservoir 字段。
   function objectListOf(record) {
     if (Array.isArray(record.applicableObjects)) {
-      return record.applicableObjects.filter(Boolean)
+      return record.applicableObjects.filter((name) => name && name !== '全部').slice(0, 1)
     }
-    return record.reservoir ? [record.reservoir] : [ALL_OBJECT]
+    return record.reservoir ? [record.reservoir] : []
   }
 
   function normalizeInflow(record) {
-    const next = Object.assign({}, record, { applicableObjects: objectListOf(record) })
+    const objects = objectListOf(record)
+    const conditionKey = String(record.conditionKey || '')
+    const next = Object.assign({}, record, {
+      applicableObjects: objects,
+      conditionKey: conditionKey,
+      condition: record.condition || conditionNameOf(conditionKey),
+    })
     delete next.reservoir
     return next
   }
@@ -43,7 +67,8 @@
       id: '',
       code: '',
       name: '',
-      applicableObjects: [ALL_OBJECT],
+      applicableObject: '',
+      conditionKey: '',
       source: 'measured',
       sourceDesc: '',
       timeRange: [],
@@ -86,13 +111,19 @@
     return String(value)
   }
 
-  function nextCode(list) {
+  const FLOW_META = {
+    inflow: { compName: 'InflowSchemesPage', noun: '入库', title: '入库流量方案', codePrefix: 'IF-YY-', storeKey: 'inflowSchemes', seedKey: 'inflows', gradId: 'ifsAreaFillIn' },
+    outflow: { compName: 'OutflowSchemesPage', noun: '出库', title: '出库流量方案', codePrefix: 'OF-YY-', storeKey: 'outflowSchemes', seedKey: 'outflows', gradId: 'ifsAreaFillOut' },
+  }
+
+  function nextCode(list, prefix) {
+    const codePrefix = prefix || 'IF-YY-'
     let seq = list.length + 1
     const used = list.map((item) => String(item.code || ''))
-    let code = 'IF-YY-' + String(seq).padStart(3, '0')
+    let code = codePrefix + String(seq).padStart(3, '0')
     while (used.indexOf(code) > -1) {
       seq += 1
-      code = 'IF-YY-' + String(seq).padStart(3, '0')
+      code = codePrefix + String(seq).padStart(3, '0')
     }
     return code
   }
@@ -128,37 +159,21 @@
     return (start || '—') + ' ~ ' + (end || '—')
   }
 
-  const SEED = ForecastPreparationData.seeds.inflows
+  function createFlowSchemesPage(flowKind) {
+    const meta = FLOW_META[flowKind] || FLOW_META.inflow
+    const SEED = ForecastPreparationData.seeds[meta.seedKey] || []
 
-  const InflowSchemesPage = {
-    name: 'InflowSchemesPage',
+    return {
+      name: meta.compName,
     data() {
       return {
+        flowNoun: meta.noun,
+        flowTitle: meta.title,
+        flowGradId: meta.gradId,
         sourceMap: SOURCE_MAP,
-        objectFilterOptions: [
-          { label: '四明湖水库', value: '四明湖水库' },
-          { label: '梁辉水库', value: '梁辉水库' },
-          { label: '陆埠水库', value: '陆埠水库' },
-          { label: '双溪口水库', value: '双溪口水库' },
-          { label: '姚江干流', value: '姚江干流' },
-          { label: '丈亭—蜀山段', value: '丈亭—蜀山段' },
-          { label: '牟山湖片区', value: '牟山湖片区' },
-          { label: '东排闸', value: '东排闸' },
-          { label: '牟山湖泵站', value: '牟山湖泵站' },
-        ],
-        objectOptions: [
-          { label: ALL_OBJECT, value: ALL_OBJECT },
-          { label: '四明湖水库', value: '四明湖水库' },
-          { label: '梁辉水库', value: '梁辉水库' },
-          { label: '陆埠水库', value: '陆埠水库' },
-          { label: '双溪口水库', value: '双溪口水库' },
-          { label: '姚江干流', value: '姚江干流' },
-          { label: '丈亭—蜀山段', value: '丈亭—蜀山段' },
-          { label: '牟山湖片区', value: '牟山湖片区' },
-          { label: '东排闸', value: '东排闸' },
-          { label: '牟山湖泵站', value: '牟山湖泵站' },
-        ],
-        objectsPrev: [ALL_OBJECT],
+        objectFilterOptions: RESERVOIR_OPTIONS.slice(),
+        objectOptions: RESERVOIR_OPTIONS.slice(),
+        conditionOptions: conditionOptionsOf(),
         sourceOptions: [
           { label: '历史实测', value: 'measured' },
           { label: '设计过程', value: 'design' },
@@ -169,7 +184,7 @@
         searchExpanded: false,
         isMobile: typeof window !== 'undefined' ? window.innerWidth <= 768 : false,
         mockList: (window.MonitoringPrepStore
-          ? window.MonitoringPrepStore.load(window.MonitoringPrepStore.KEYS.inflowSchemes, SEED)
+          ? window.MonitoringPrepStore.load(window.MonitoringPrepStore.KEYS[meta.storeKey], SEED)
           : SEED.map((record) => JSON.parse(JSON.stringify(record)))).map(normalizeInflow),
         data: [],
         loading: false,
@@ -182,10 +197,11 @@
         saving: false,
         columns: [
           { title: '方案编号', dataIndex: 'code', width: 120 },
-          { title: '方案名称', dataIndex: 'name', minWidth: 240, ellipsis: true, tooltip: true },
-          { title: '适用对象', dataIndex: 'applicableObjects', width: 200, slotName: 'objects' },
+          { title: '方案名称', dataIndex: 'name', minWidth: 220, ellipsis: true, tooltip: true },
+          { title: '适用水库', dataIndex: 'applicableObjects', width: 120, slotName: 'objects' },
+          { title: '控运时段', dataIndex: 'condition', width: 180, slotName: 'condition', ellipsis: true, tooltip: true },
           { title: '来源类型', dataIndex: 'source', width: 110, slotName: 'source' },
-          { title: '时间范围', dataIndex: 'timeStart', width: 290, slotName: 'period' },
+          { title: '时间范围', dataIndex: 'timeStart', width: 280, slotName: 'period' },
           { title: '缩放系数', dataIndex: 'scaleFactor', width: 100, align: 'right', slotName: 'scale' },
           { title: '更新时间', dataIndex: 'updatedAt', width: 150 },
           { title: '操作', dataIndex: 'operations', width: 190, fixed: 'right', slotName: 'operations' },
@@ -298,7 +314,7 @@
       formatNumber,
       persist() {
         if (window.MonitoringPrepStore) {
-          window.MonitoringPrepStore.save(window.MonitoringPrepStore.KEYS.inflowSchemes, this.mockList)
+          window.MonitoringPrepStore.save(window.MonitoringPrepStore.KEYS[meta.storeKey], this.mockList)
         }
       },
       toggleSearchExpand() {
@@ -309,7 +325,7 @@
         return this.mockList.filter((record) => {
           if (form.object) {
             const objects = objectListOf(record)
-            if (objects.indexOf(ALL_OBJECT) === -1 && objects.indexOf(form.object) === -1) return false
+            if (objects.indexOf(form.object) === -1) return false
           }
           if (form.source && record.source !== form.source) return false
           const keyword = String(form.keyword || '').trim()
@@ -361,31 +377,18 @@
       openCreate() {
         this.editorMode = 'create'
         this.editor = emptyInflowEditor()
-        this.editor.code = nextCode(this.mockList)
-        this.objectsPrev = [ALL_OBJECT]
+        this.editor.code = nextCode(this.mockList, meta.codePrefix)
         this.editorVisible = true
       },
-      onObjectsChange(value) {
-        const list = (value || []).slice()
-        const prev = this.objectsPrev || []
-        const hadAll = prev.indexOf(ALL_OBJECT) > -1
-        const hasAll = list.indexOf(ALL_OBJECT) > -1
-        if (hasAll && !hadAll) {
-          this.editor.applicableObjects = [ALL_OBJECT]
-        } else if (hasAll && list.length > 1) {
-          this.editor.applicableObjects = list.filter((item) => item !== ALL_OBJECT)
-        } else {
-          this.editor.applicableObjects = list
-        }
-        this.objectsPrev = this.editor.applicableObjects.slice()
-      },
       openEdit(record) {
+        const objects = objectListOf(record)
         this.editorMode = 'edit'
         this.editor = {
           id: record.id,
           code: record.code,
           name: record.name,
-          applicableObjects: objectListOf(record),
+          applicableObject: objects[0] || '',
+          conditionKey: record.conditionKey || '',
           source: record.source,
           sourceDesc: record.sourceDesc,
           timeRange: record.timeStart && record.timeEnd ? [record.timeStart, record.timeEnd] : [],
@@ -394,7 +397,6 @@
           points: withRowKeys(record.points),
           fileName: record.points.length ? '当前过程' : '',
         }
-        this.objectsPrev = this.editor.applicableObjects.slice()
         this.editorVisible = true
       },
       closeEditor() {
@@ -415,7 +417,7 @@
         const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' })
         const link = document.createElement('a')
         link.href = URL.createObjectURL(blob)
-        link.download = '入库流量过程模板.csv'
+        link.download = this.flowNoun + '流量过程模板.csv'
         link.click()
         URL.revokeObjectURL(link.href)
       },
@@ -471,12 +473,16 @@
           ArcoVue.Message.warning('请填写方案名称')
           return
         }
-        if (!(editor.applicableObjects && editor.applicableObjects.length)) {
-          ArcoVue.Message.warning('请选择适用对象')
+        if (!String(editor.applicableObject || '').trim()) {
+          ArcoVue.Message.warning('请选择适用水库')
+          return
+        }
+        if (!String(editor.conditionKey || '').trim()) {
+          ArcoVue.Message.warning('请选择关联控运时段')
           return
         }
         if (!editor.points.length) {
-          ArcoVue.Message.warning('请上传或新增入库流量过程')
+          ArcoVue.Message.warning('请上传或新增' + this.flowNoun + '流量过程')
           return
         }
         if (editor.points.some(point => flowOrNull(point.flow) === null || Number(point.flow) < 0 || !Number.isFinite(Date.parse(String(point.time).replace(' ','T'))))) {
@@ -497,7 +503,9 @@
         const timeEnd = editor.timeRange.length === 2 ? toDateTimeText(editor.timeRange[1]) : points[points.length - 1].time
         const payload = {
           name: editor.name,
-          applicableObjects: (editor.applicableObjects || []).slice(),
+          applicableObjects: [String(editor.applicableObject).trim()],
+          conditionKey: editor.conditionKey,
+          condition: conditionNameOf(editor.conditionKey),
           source: editor.source,
           sourceDesc: editor.sourceDesc || editor.fileName,
           timeStart: timeStart,
@@ -509,14 +517,14 @@
         if (this.editorMode === 'create') {
           this.mockList.unshift(Object.assign({
             id: String(Date.now()),
-            code: editor.code || nextCode(this.mockList),
+            code: editor.code || nextCode(this.mockList, meta.codePrefix),
             updatedAt: stampNow(),
           }, payload))
-          ArcoVue.Message.success('入库流量方案已新增')
+          ArcoVue.Message.success(this.flowTitle + '已新增')
         } else {
           const target = this.mockList.find((item) => item.id === editor.id)
           if (target) Object.assign(target, payload, { updatedAt: stampNow() })
-          ArcoVue.Message.success('入库流量方案已保存')
+          ArcoVue.Message.success(this.flowTitle + '已保存')
         }
         this.persist()
         this.saving = false
@@ -556,7 +564,7 @@
               >
                 <a-row :gutter="16">
                   <a-col :xs="24" :sm="isMobile ? 24 : 12" :md="6">
-                    <a-form-item field="object" label="适用对象">
+                    <a-form-item field="object" label="适用水库">
                       <a-select v-model="form.object" :options="objectFilterOptions" placeholder="全部" allow-clear />
                     </a-form-item>
                   </a-col>
@@ -599,7 +607,7 @@
 
         <a-card class="general-card">
           <div class="pro-toolbar">
-            <h2 class="pro-menu-title">入库流量方案</h2>
+            <h2 class="pro-menu-title">{{ flowTitle }}</h2>
             <div class="pro-toolbar-right">
               <a-button @click="downloadTemplate">下载模板</a-button>
               <a-button type="primary" @click="openCreate">
@@ -618,12 +626,15 @@
             :loading="loading"
             :bordered="false"
             :pagination="false"
-            :scroll="{ x: 1300 }"
+            :scroll="{ x: 1460 }"
             row-key="id"
             @row-click="onSelect"
           >
             <template #objects="{ record }">
-              <span>{{ (record.applicableObjects || []).join('、') }}</span>
+              <span>{{ (record.applicableObjects || [])[0] || '—' }}</span>
+            </template>
+            <template #condition="{ record }">
+              <span>{{ record.condition || '—' }}</span>
             </template>
             <template #source="{ record }">
               <a-tag :color="sourceTag(record).color" size="small">{{ sourceTag(record).label }}</a-tag>
@@ -638,7 +649,7 @@
               <a-space class="pro-table-ops" :size="4">
                 <a-button type="text" size="small" @click.stop="openDetail(record)"><template #icon><icon-eye /></template>查看</a-button>
                 <a-button type="text" size="small" @click.stop="openEdit(record)"><template #icon><icon-edit /></template>编辑</a-button>
-                <a-popconfirm content="删除后不可恢复，确认删除该入库流量方案？" position="left" @ok="onDelete(record)">
+                <a-popconfirm :content="'删除后不可恢复，确认删除该' + flowTitle + '？'" position="left" @ok="onDelete(record)">
                   <a-button type="text" status="danger" size="small" @click.stop><template #icon><icon-delete /></template>删除</a-button>
                 </a-popconfirm>
               </a-space>
@@ -661,7 +672,7 @@
           v-if="detailVisible && selected"
           :visible="true"
           :width="isMobile ? '100%' : 820"
-          title="入库流量方案"
+          :title="flowTitle"
           unmount-on-close
           @cancel="closeDetail"
         >
@@ -680,8 +691,12 @@
               <h4 class="ifs-section-title">方案信息</h4>
               <div class="ifs-field-grid">
                 <div class="ifs-field">
-                  <div class="ifs-field-label">适用对象</div>
-                  <div class="ifs-field-value">{{ (selected.applicableObjects || []).join('、') }}</div>
+                  <div class="ifs-field-label">适用水库</div>
+                  <div class="ifs-field-value">{{ (selected.applicableObjects || [])[0] || '—' }}</div>
+                </div>
+                <div class="ifs-field">
+                  <div class="ifs-field-label">控运时段</div>
+                  <div class="ifs-field-value">{{ selected.condition || '—' }}</div>
                 </div>
                 <div class="ifs-field">
                   <div class="ifs-field-label">来源类型</div>
@@ -704,11 +719,11 @@
                   <div class="ifs-field-value">{{ selected.points.length }} 点</div>
                 </div>
                 <div class="ifs-field">
-                  <div class="ifs-field-label">原始总入库水量</div>
+                  <div class="ifs-field-label">原始总{{ flowNoun }}水量</div>
                   <div class="ifs-field-value">{{ formatNumber(selectedTotals.total) }} 万m³</div>
                 </div>
                 <div class="ifs-field">
-                  <div class="ifs-field-label">缩放后总入库水量</div>
+                  <div class="ifs-field-label">缩放后总{{ flowNoun }}水量</div>
                   <div class="ifs-field-value">{{ formatNumber(selectedTotals.scaled) }} 万m³</div>
                 </div>
                 <div class="ifs-field">
@@ -723,10 +738,10 @@
             </section>
 
             <section class="ifs-section">
-              <h4 class="ifs-section-title">入库流量过程线</h4>
-              <svg class="ifs-chart" :viewBox="'0 0 ' + chart.width + ' ' + chart.height" preserveAspectRatio="xMidYMid meet" role="img" aria-label="入库流量过程线">
+              <h4 class="ifs-section-title">{{ flowNoun }}流量过程线</h4>
+              <svg class="ifs-chart" :viewBox="'0 0 ' + chart.width + ' ' + chart.height" preserveAspectRatio="xMidYMid meet" role="img" :aria-label="flowNoun + '流量过程线'">
                 <defs>
-                  <linearGradient id="ifsAreaFill" x1="0" y1="0" x2="0" y2="1">
+                  <linearGradient :id="flowGradId" x1="0" y1="0" x2="0" y2="1">
                     <stop offset="0%" class="ifs-stop-start" />
                     <stop offset="100%" class="ifs-stop-end" />
                   </linearGradient>
@@ -757,7 +772,7 @@
                     text-anchor="middle"
                   >{{ tick.label }}</text>
                 </g>
-                <path v-if="chart.hasData" class="ifs-chart-area" :d="chart.areaPath" />
+                <path v-if="chart.hasData" class="ifs-chart-area" :d="chart.areaPath" :fill="'url(#' + flowGradId + ')'" />
                 <path v-if="chart.hasData" class="ifs-chart-line" :d="chart.linePath" />
                 <path v-if="chart.hasScaled" class="ifs-chart-line is-scaled" :d="chart.scaledPath" />
                 <circle
@@ -772,8 +787,8 @@
                 </circle>
               </svg>
               <div class="ifs-chart-foot">
-                <span class="ifs-chart-legend"><span class="ifs-chart-legend-dot"></span>原始入库流量（m³/s）</span>
-                <span v-if="chart.hasScaled" class="ifs-chart-legend"><span class="ifs-chart-legend-dot is-scaled"></span>缩放后入库流量（m³/s）</span>
+                <span class="ifs-chart-legend"><span class="ifs-chart-legend-dot"></span>原始{{ flowNoun }}流量（m³/s）</span>
+                <span v-if="chart.hasScaled" class="ifs-chart-legend"><span class="ifs-chart-legend-dot is-scaled"></span>缩放后{{ flowNoun }}流量（m³/s）</span>
                 <span class="ifs-chart-hint">纵轴：流量 m³/s；横轴：时刻（HH:mm）</span>
               </div>
             </section>
@@ -800,7 +815,7 @@
           v-if="editorVisible"
           :visible="true"
           :width="isMobile ? '100%' : 860"
-          :title="editorMode === 'create' ? '新增入库流量方案' : '编辑入库流量方案'"
+          :title="(editorMode === 'create' ? '新增' : '编辑') + flowTitle"
           unmount-on-close
           @cancel="closeEditor"
         >
@@ -817,8 +832,13 @@
                 </a-form-item>
               </a-col>
               <a-col :xs="24" :sm="12">
-                <a-form-item label="适用对象" required asterisk-position="end">
-                  <a-select v-model="editor.applicableObjects" :options="objectOptions" multiple :max-tag-count="2" placeholder="请选择水库、河段或区域，可多选" @change="onObjectsChange" />
+                <a-form-item label="适用水库" required asterisk-position="end">
+                  <a-select v-model="editor.applicableObject" :options="objectOptions" placeholder="请选择一个水库" allow-clear />
+                </a-form-item>
+              </a-col>
+              <a-col :xs="24" :sm="12">
+                <a-form-item label="控运时段" required asterisk-position="end">
+                  <a-select v-model="editor.conditionKey" :options="conditionOptions" placeholder="关联控运计划中的控运时段" allow-clear />
                 </a-form-item>
               </a-col>
               <a-col :xs="24" :sm="12">
@@ -882,8 +902,8 @@
             </a-table>
 
             <div class="ifs-editor-totals">
-              <span>原始总入库水量：<strong>{{ formatNumber(editorTotals.total) }}</strong> 万m³</span>
-              <span>缩放后总入库水量：<strong>{{ formatNumber(editorTotals.scaled) }}</strong> 万m³</span>
+              <span>原始总{{ flowNoun }}水量：<strong>{{ formatNumber(editorTotals.total) }}</strong> 万m³</span>
+              <span>缩放后总{{ flowNoun }}水量：<strong>{{ formatNumber(editorTotals.scaled) }}</strong> 万m³</span>
             </div>
           </a-form>
           <template #footer>
@@ -895,10 +915,18 @@
     `,
   }
 
-  mountProPage({
-    pageKey: 'preparation/inflow',
-    title: '入库流量方案',
-    breadcrumb: true,
-    pageComponent: InflowSchemesPage,
-  })
+  }
+
+  window.InflowSchemesPage = createFlowSchemesPage('inflow')
+  window.OutflowSchemesPage = createFlowSchemesPage('outflow')
+
+  // 独立页保留；并入「预报计算参数」后由宿主页挂载组件，避免二次 mount。
+  if (/inflow-schemes\.html/i.test(location.pathname || location.href)) {
+    mountProPage({
+      pageKey: 'preparation/inflow',
+      title: '入库流量方案',
+      breadcrumb: true,
+      pageComponent: window.InflowSchemesPage,
+    })
+  }
 })()

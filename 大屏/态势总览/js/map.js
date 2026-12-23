@@ -664,8 +664,12 @@ window.MapView = (() => {
   function secTagState(sec) {
     const scn = secScenario ? (D.scenarios || []).find(s => s.id === secScenario) : null;
     if (scn) {
-      const peak = sec.peak + (scn.peakAdj || 0);
-      return { label: '预报峰值', value: peak, cls: peak >= sec.guar ? 'is-guar' : (peak >= sec.warn ? 'is-warn' : 'is-normal') };
+      const hasMapped = scn.sectionPeaks && scn.sectionPeaks[sec.id] != null;
+      const peak = hasMapped ? Number(scn.sectionPeaks[sec.id]) : (sec.peak + (scn.peakAdj || 0));
+      const lim = scn.sectionLimits && scn.sectionLimits[sec.id];
+      const warn = lim ? lim.warn : sec.warn;
+      const guar = lim ? lim.guar : sec.guar;
+      return { label: '预报峰值', value: peak, cls: peak >= guar ? 'is-guar' : (peak >= warn ? 'is-warn' : 'is-normal') };
     }
     return {
       label: '当前水位',
@@ -792,24 +796,48 @@ window.MapView = (() => {
     if (!scn) return null;
     let now;
     let peak;
+    let customLimits = null;
+    let customPeakState = null;
     if (isReservoir(o)) {
       const r = (D.reservoirs || []).find(x => x.id === o.id);
-      now = r ? r.level : parseFloat(o.value);
-      peak = +(now + (scn.rise || 0)).toFixed(2);
+      if (scn.reservoirPeaks && scn.reservoirPeaks[o.id] != null) {
+        peak = Number(scn.reservoirPeaks[o.id]);
+        now = (scn.reservoirStarts && scn.reservoirStarts[o.id] != null) ? Number(scn.reservoirStarts[o.id]) : peak;
+        customLimits = (scn.reservoirLimits && scn.reservoirLimits[o.id]) || null;
+        customPeakState = (scn.reservoirStates && scn.reservoirStates[o.id]) || null;
+      } else {
+        now = r ? r.level : parseFloat(o.value);
+        peak = +(now + (scn.rise || 0)).toFixed(2);
+      }
     } else {
       const sec = (D.sections || []).find(s => s.id === o.section || (s.stationIds || []).includes(o.id));
-      now = Number(o.level);
-      if (!Number.isFinite(now)) now = parseFloat(o.value);
-      peak = +((sec ? sec.peak : now) + (scn.peakAdj || 0)).toFixed(2);
+      const secId = sec ? sec.id : null;
+      if (secId && scn.sectionPeaks && scn.sectionPeaks[secId] != null) {
+        peak = Number(scn.sectionPeaks[secId]);
+        now = (scn.sectionStarts && scn.sectionStarts[secId] != null) ? Number(scn.sectionStarts[secId]) : peak;
+        customLimits = (scn.sectionLimits && scn.sectionLimits[secId]) || null;
+        customPeakState = (scn.sectionStates && scn.sectionStates[secId]) || null;
+      } else {
+        now = Number(o.level);
+        if (!Number.isFinite(now)) now = parseFloat(o.value);
+        peak = +((sec ? sec.peak : now) + (scn.peakAdj || 0)).toFixed(2);
+      }
     }
     const live = playing || playHour > 0;
     const value = live ? levelAt(now, peak, playHour, peakHourOf(o.id)) : peak;
     const known = Number.isFinite(value);
+    let state = 'offline';
+    if (known) {
+      if (!live && customPeakState) state = customPeakState;
+      else if (customLimits && isReservoir(o)) state = value >= customLimits.design ? 'danger' : (value >= customLimits.flood ? 'warn' : 'normal');
+      else if (customLimits && !isReservoir(o)) state = value >= customLimits.guar ? 'danger' : (value >= customLimits.warn ? 'warn' : 'normal');
+      else state = waterState(o, value);
+    }
     return {
       name: o.name,
       label: live ? '预报水位' : '最高水位',
       text: known ? `${value.toFixed(2)}m` : '--m',
-      state: known ? waterState(o, value) : 'offline',
+      state,
       kind: isReservoir(o) ? 'res' : 'hydro'
     };
   }

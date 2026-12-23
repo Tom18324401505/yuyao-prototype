@@ -1,5 +1,7 @@
 ;(function () {
   const D = window.FieldWorkData
+  const Store = window.FieldWarningStore
+  const TyphoonStore = window.FieldTyphoonStore
   const cfg = window.FieldWorkPage || { pageKey: 'field/warning-release', title: '预警发布' }
 
   const CATEGORY_OPTIONS = [
@@ -30,20 +32,6 @@
     { label: '已结束', value: 'ended' },
   ]
 
-  // 原型示意数据：字段与交互对齐参考截图，不代表真实预警台账
-  const SEED = [
-    { id: 'wr-1', category: '应急响应', level: 'I级应急响应', active: false, startTime: '2025-07-28 12:00:00', endTime: '', attachment: '' },
-    { id: 'wr-2', category: '应急响应', level: 'II级应急响应', active: false, startTime: '2025-07-28 10:00:00', endTime: '2025-07-28 12:00:00', attachment: '' },
-    { id: 'wr-3', category: '应急响应', level: 'III级应急响应', active: false, startTime: '2025-07-27 18:00:00', endTime: '2025-07-28 10:00:00', attachment: '' },
-    { id: 'wr-4', category: '应急响应', level: 'IV级应急响应', active: false, startTime: '2025-07-26 09:00:00', endTime: '2025-07-27 18:00:00', attachment: '防汛应急响应通知.pdf' },
-    { id: 'wr-5', category: '暴雨预警', level: '红色预警', active: false, startTime: '2025-07-25 16:00:00', endTime: '2025-07-26 08:00:00', attachment: '' },
-    { id: 'wr-6', category: '台风预警', level: '橙色预警', active: true, startTime: '2026-10-23 08:00:00', endTime: '', attachment: '台风橙色预警.pdf' },
-    { id: 'wr-7', category: '洪水预警', level: '黄色预警', active: false, startTime: '2026-09-12 14:00:00', endTime: '2026-09-13 20:00:00', attachment: '' },
-    { id: 'wr-8', category: '应急响应', level: '紧急应急响应', active: false, startTime: '2025-06-18 06:00:00', endTime: '2025-06-18 22:00:00', attachment: '紧急响应简报.docx' },
-  ]
-
-  const clone = (value) => JSON.parse(JSON.stringify(value))
-
   function levelsForCategory(category) {
     if (category === '应急响应') return RESPONSE_LEVELS.slice()
     if (category === '暴雨预警' || category === '台风预警' || category === '洪水预警') return COLOR_LEVELS.slice()
@@ -56,9 +44,19 @@
       level: undefined,
       startTime: '',
       endTime: '',
+      basis: '',
+      publisher: '',
+      typhoonId: undefined,
       attachment: '',
       fileList: [],
     }
+  }
+
+  function typhoonLabel(item) {
+    if (!item) return ''
+    const store = window.FieldTyphoonStore
+    if (store && typeof store.eventDisplayLabel === 'function') return store.eventDisplayLabel(item)
+    return item.name || ''
   }
 
   const WarningReleasePage = {
@@ -68,7 +66,8 @@
       return {
         categoryOptions: CATEGORY_OPTIONS,
         statusOptions: STATUS_OPTIONS,
-        list: clone(SEED),
+        list: Store.read(),
+        typhoons: TyphoonStore ? TyphoonStore.read() : [],
         form: { category: undefined, status: undefined },
         query: { category: undefined, status: undefined },
         page: 1,
@@ -80,6 +79,12 @@
     computed: {
       levelOptions() {
         return levelsForCategory(this.editor.category)
+      },
+      typhoonOptions() {
+        return (this.typhoons || []).map((item) => ({
+          label: typhoonLabel(item),
+          value: item.id,
+        }))
       },
       filtered() {
         return this.list.filter((row) => {
@@ -138,6 +143,10 @@
           ArcoVue.Message.warning('请选择预警级别')
           return
         }
+        if (form.category === '应急响应' && !String(form.publisher || '').trim()) {
+          ArcoVue.Message.warning('应急响应请填写发布单位')
+          return
+        }
         if (!form.startTime) {
           ArcoVue.Message.warning('请选择开始时间')
           return
@@ -147,20 +156,35 @@
           return
         }
         const active = !form.endTime
+        const publisher = String(form.publisher || '').trim()
+        if (active && form.category === '应急响应') {
+          Store.closePublisherActive(this.list, publisher, '', form.startTime)
+        }
+        const typhoon = (this.typhoons || []).find((item) => item.id === form.typhoonId)
         this.list.unshift({
           id: 'wr-' + Date.now(),
           category: form.category,
+          publisher: publisher,
           level: form.level,
           active: active,
           startTime: form.startTime,
           endTime: form.endTime || '',
+          basis: String(form.basis || '').trim(),
+          text: '',
+          action: '',
+          typhoonId: form.typhoonId || '',
+          typhoonName: typhoon ? typhoonLabel(typhoon) : '',
           attachment: form.attachment || '',
         })
+        Store.write(this.list)
         this.modalVisible = false
         this.page = 1
         ArcoVue.Message.success('已新增预警发布')
       },
       onToggleActive(row, value) {
+        if (value && row.category === '应急响应') {
+          Store.closePublisherActive(this.list, row.publisher || '', row.id, D.nowStamp() + ':00')
+        }
         row.active = value
         if (!value && !row.endTime) {
           row.endTime = D.nowStamp() + ':00'
@@ -168,11 +192,20 @@
         if (value) {
           row.endTime = ''
         }
+        Store.write(this.list)
         ArcoVue.Message.success(value ? '已设为生效中' : '已结束')
       },
       viewAttachment(row) {
         if (!row.attachment) return
         ArcoVue.Message.info('查看附件：' + row.attachment)
+      },
+      viewEmergencyResponse(row) {
+        if (!row) return
+        const groupKey = Store && typeof Store.responseGroupOf === 'function' ? Store.responseGroupOf(row) : ''
+        const url = groupKey
+          ? `./field-emergency-response.html?group=${encodeURIComponent(groupKey)}`
+          : './field-emergency-response.html'
+        location.href = url
       },
       removeRow(row) {
         ArcoVue.Modal.confirm({
@@ -183,6 +216,7 @@
           okButtonProps: { status: 'danger' },
           onOk: () => {
             this.list = this.list.filter((item) => item.id !== row.id)
+            Store.write(this.list)
             ArcoVue.Message.success('已删除')
           },
         })
@@ -242,18 +276,21 @@
 
           <a-table
             :columns="[
-              { title: '预警类别', dataIndex: 'category', width: 120 },
-              { title: '级别', dataIndex: 'level', minWidth: 140 },
+              { title: '预警类别', dataIndex: 'category', width: 110 },
+              { title: '发布单位', dataIndex: 'publisher', width: 130, slotName: 'publisher' },
+              { title: '级别', dataIndex: 'level', minWidth: 130 },
               { title: '状态', dataIndex: 'active', width: 90, slotName: 'active' },
-              { title: '开始时间', dataIndex: 'startTime', width: 180 },
-              { title: '结束时间', dataIndex: 'endTime', width: 180, slotName: 'endTime' },
-              { title: '附件', dataIndex: 'attachment', width: 90, slotName: 'attachment' },
-              { title: '操作', dataIndex: 'operations', width: 90, fixed: 'right', slotName: 'operations' }
+              { title: '启动调整依据', dataIndex: 'basis', minWidth: 180, ellipsis: true, tooltip: true, slotName: 'basis' },
+              { title: '关联场次', dataIndex: 'typhoonName', width: 140, slotName: 'typhoon' },
+              { title: '开始时间', dataIndex: 'startTime', width: 170 },
+              { title: '结束时间', dataIndex: 'endTime', width: 170, slotName: 'endTime' },
+              { title: '附件', dataIndex: 'attachment', width: 80, slotName: 'attachment' },
+              { title: '操作', dataIndex: 'operations', width: 120, fixed: 'right', slotName: 'operations' }
             ]"
             :data="pagedRows"
             :pagination="false"
             :bordered="false"
-            :scroll="{ x: isNarrow ? 760 : 980 }"
+            :scroll="{ x: isNarrow ? 900 : 1280 }"
             row-key="id"
           >
             <template #active="{ record }">
@@ -263,6 +300,9 @@
                 @change="(value) => onToggleActive(record, value)"
               />
             </template>
+            <template #publisher="{ record }">{{ record.publisher || '—' }}</template>
+            <template #basis="{ record }">{{ record.basis || '—' }}</template>
+            <template #typhoon="{ record }">{{ record.typhoonName || '—' }}</template>
             <template #endTime="{ record }">{{ record.endTime || '' }}</template>
             <template #attachment="{ record }">
               <a-button
@@ -276,6 +316,7 @@
             </template>
             <template #operations="{ record }">
               <div class="pro-table-ops">
+                <a-button v-if="record.category === '应急响应'" type="text" size="mini" @click="viewEmergencyResponse(record)">查看</a-button>
                 <a-button type="text" size="mini" status="danger" @click="removeRow(record)">删除</a-button>
               </div>
             </template>
@@ -299,17 +340,20 @@
         <a-modal
           v-model:visible="modalVisible"
           title="新增"
-          :width="isNarrow ? '96%' : 480"
+          :width="isNarrow ? '96%' : 560"
           unmount-on-close
           :mask-closable="false"
         >
           <a-form
             :model="editor"
             :layout="isNarrow ? 'vertical' : 'horizontal'"
-            :label-col-props="isNarrow ? undefined : { flex: '7em' }"
+            :label-col-props="isNarrow ? undefined : { flex: '8em' }"
             :wrapper-col-props="isNarrow ? undefined : { flex: 1 }"
             label-align="right"
           >
+            <a-form-item field="publisher" label="发布单位" :required="editor.category === '应急响应'">
+              <a-input v-model="editor.publisher" placeholder="如：余姚市水利局" allow-clear />
+            </a-form-item>
             <a-form-item field="category" label="预警类别" required>
               <a-select
                 v-model="editor.category"
@@ -324,6 +368,23 @@
                 :options="levelOptions"
                 :disabled="!editor.category"
                 placeholder="请选择"
+              />
+            </a-form-item>
+            <a-form-item field="basis" label="启动调整依据">
+              <a-textarea
+                v-model="editor.basis"
+                :auto-size="{ minRows: 2, maxRows: 4 }"
+                placeholder="如：姚江上游控制断面超警，气象预报仍有强降雨"
+                allow-clear
+              />
+            </a-form-item>
+            <a-form-item field="typhoonId" label="关联洪水场次">
+              <a-select
+                v-model="editor.typhoonId"
+                :options="typhoonOptions"
+                placeholder="可选，关联洪水场次"
+                allow-clear
+                allow-search
               />
             </a-form-item>
             <a-form-item field="startTime" label="开始时间">

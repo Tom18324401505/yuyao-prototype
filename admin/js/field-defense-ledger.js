@@ -86,14 +86,16 @@
           return this.tabs.find((item) => item.key === this.activeTab) || this.tabs[0] || null
         },
         typhoonOptions() {
+          const labelOf = (item) => (window.FieldTyphoonStore && FieldTyphoonStore.eventDisplayLabel ? FieldTyphoonStore.eventDisplayLabel(item) : item.name)
           return this.typhoons.map((item) => ({
-            label: item.name + '（' + item.code + '）',
+            label: labelOf(item),
             value: item.id,
           }))
         },
         typhoonFilterOptions() {
-          return [{ label: '全部台风', value: '' }].concat(
-            this.typhoons.map((item) => ({ label: item.name, value: item.id }))
+          const labelOf = (item) => (window.FieldTyphoonStore && FieldTyphoonStore.eventDisplayLabel ? FieldTyphoonStore.eventDisplayLabel(item) : item.name)
+          return [{ label: '全部场次', value: '' }].concat(
+            this.typhoons.map((item) => ({ label: labelOf(item), value: item.id }))
           )
         },
         list() {
@@ -134,7 +136,7 @@
         columns() {
           return [
             { title: '序号', dataIndex: 'index', width: 70 },
-            { title: '台风', dataIndex: 'typhoon', width: 120, slotName: 'typhoon' },
+            { title: '洪水场次', dataIndex: 'typhoon', width: 140, slotName: 'typhoon' },
             { title: '内容', dataIndex: 'content', minWidth: 280, ellipsis: true, tooltip: true },
             { title: '生效时间', dataIndex: 'effectiveTime', width: 150, slotName: 'effectiveTime' },
             { title: '创建时间', dataIndex: 'createdAt', width: 180 },
@@ -258,7 +260,7 @@
           const form = this.editor
           if (!this.currentTab) return
           if (!form.typhoonId) {
-            ArcoVue.Message.warning('请选择台风')
+            ArcoVue.Message.warning('请选择洪水场次')
             return
           }
           if (!String(form.content || '').trim()) {
@@ -324,11 +326,11 @@
                 >
                   <a-row :gutter="16">
                     <a-col :xs="24" :sm="12" :md="8">
-                      <a-form-item field="typhoonId" label="台风">
+                      <a-form-item field="typhoonId" label="洪水场次">
                         <a-select
                           v-model="form.typhoonId"
                           :options="typhoonFilterOptions"
-                          placeholder="全部台风"
+                          placeholder="全部场次"
                           allow-clear
                           allow-search
                         />
@@ -428,11 +430,11 @@
               :wrapper-col-props="isNarrow ? undefined : { flex: 1 }"
               label-align="right"
             >
-              <a-form-item field="typhoonId" label="台风">
+              <a-form-item field="typhoonId" label="洪水场次">
                 <a-select
                   v-model="editor.typhoonId"
                   :options="typhoonOptions"
-                  placeholder="请选择台风"
+                  placeholder="请选择洪水场次"
                   allow-search
                 />
               </a-form-item>

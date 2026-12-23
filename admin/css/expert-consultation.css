@@ -1,0 +1,39 @@
+.consult-page { min-width: 0; }
+.consult-page { gap: 16px; }
+.consult-search { display: flex; align-items: center; flex-wrap: wrap; gap: 16px; }
+.consult-search .pro-search-form { flex: 1 1 560px; min-width: 0; }
+.consult-search .arco-row { row-gap: 16px; }
+.consult-search .arco-form-item { margin-bottom: 0; }
+.consult-page .arco-tabs-nav { margin-bottom: 20px; }
+.consult-page .arco-tabs-content { display: none; }
+.consult-page .pro-toolbar { min-height: 36px; gap: 16px; margin-bottom: 20px; }
+.consult-page .pro-toolbar-right { flex-shrink: 0; }
+.consult-search .pro-search-actions { border-inline-start: 1px solid var(--color-border-2); padding-inline-start: 16px; }
+.consult-search .pro-search-actions { margin-left: auto; align-self: flex-end; }
+.consult-page .arco-table-cell { line-height: 22px; }
+.consult-page .pro-table-footer { margin-top: 20px; }
+.consult-modal { max-width: calc(100vw - 32px); }
+.consult-modal .arco-modal-body { max-height: 65vh; overflow-y: auto; overflow-wrap: anywhere; }
+.consult-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 20px 24px; margin-bottom: 24px; }
+.consult-grid .arco-form-item { min-width: 0; margin-bottom: 0; }
+.consult-grid .arco-picker { width: 100%; }
+.consult-span { grid-column: 1 / -1; }
+.consult-section { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 15px; line-height: 24px; margin: 24px 0 12px; }
+.consult-modal .arco-modal-body > .consult-section:first-child { margin-top: 0; }
+.consult-modal .arco-form-item-label { line-height: 22px; white-space: normal; }
+.consult-modal textarea { min-height: 88px; }
+.consult-section span { margin-left: 8px; font-weight: 400; font-size: 13px; color: var(--color-text-3); }
+.consult-choices { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); align-items: start; gap: 12px 20px; max-height: 192px; overflow: auto; margin: 12px 0 24px; padding: 16px; background: var(--color-fill-1); border-radius: 4px; }
+.consult-choices .arco-checkbox { min-width: 0; margin: 0; align-items: flex-start; line-height: 22px; }
+.consult-choices .arco-checkbox-label { overflow-wrap: anywhere; }
+.consult-choices .arco-empty { grid-column: 1 / -1; }
+@container pro-search (max-width: 760px) {
+  .consult-search .pro-search-actions { border: 0; padding: 0; }
+}
+@media (max-width: 767px) {
+  .consult-grid { grid-template-columns: minmax(0,1fr); }
+  .consult-search .pro-search-actions { border: 0; padding: 0; }
+}
+@media (max-width: 575px) {
+  .consult-choices { grid-template-columns: minmax(0,1fr); }
+}
