@@ -795,51 +795,185 @@ window.DEMO = (() => {
     }
   };
 
-  const media = {
-    groups: ['重点关注', '四明湖水库', '陆埠水库', '双溪口水库', '梁辉水库', '姚西北水闸所', '浙东引水'],
-    cameras: [
-      { id: 'cam-focus-1', name: '四明湖管理房取水口', group: '重点关注', online: false, star: true, x: 442.5, y: 660.8, scene: 'dam' },
-      { id: 'cam-focus-2', name: '候青江闸站上层', group: '重点关注', online: true, star: true, x: 582, y: 458, scene: 'gate' },
-      { id: 'cam-focus-3', name: '人居山水库坝体', group: '重点关注', online: true, star: true, x: 463.9, y: 668.3, scene: 'dam' },
-      { id: 'cam-focus-4', name: '梅山大闸西边', group: '重点关注', online: true, star: false, x: 500, y: 430, scene: 'gate' },
-      { id: 'cam-focus-5', name: '四明湖堰顶大溪入库站球机', group: '重点关注', online: true, star: true, x: 469.2, y: 674, scene: 'river' },
-      { id: 'cam-focus-6', name: '陆埠水库洪山中学入库站', group: '重点关注', online: true, star: true, x: 640, y: 600, scene: 'river' },
-      { id: 'cam-focus-7', name: '四明湖城东大溪球机', group: '重点关注', online: true, star: true, x: 493.7, y: 684.3, scene: 'river' },
-      { id: 'cam-focus-8', name: '丈亭河道球机', group: '重点关注', online: true, star: false, x: 690, y: 490, scene: 'river' },
-      { id: 'cam-focus-9', name: '余姚（上）球机', group: '重点关注', online: true, star: true, x: 540, y: 455, scene: 'river' },
-      { id: 'cam-smh-1', name: '坝顶全景', group: '四明湖水库', online: true, star: false, x: 449.9, y: 663.7, scene: 'dam' },
-      { id: 'cam-smh-2', name: '溢洪道', group: '四明湖水库', online: true, star: false, x: 448.3, y: 663.1, scene: 'gate' },
-      { id: 'cam-smh-3', name: '上游库区', group: '四明湖水库', online: true, star: false, x: 451.2, y: 663.1, scene: 'dam' },
-      { id: 'cam-smh-4', name: '下游河道', group: '四明湖水库', online: false, star: false, x: 477.4, y: 675.7, scene: 'river' },
-      { id: 'cam-smh-5', name: '管理房枪机', group: '四明湖水库', online: true, star: false, x: 438, y: 658.1, scene: 'dam' },
-      { id: 'cam-smh-6', name: '放空洞', group: '四明湖水库', online: false, star: false, x: 469.1, y: 673.9, scene: 'gate' },
-      { id: 'cam-lb-1', name: '陆埠坝顶', group: '陆埠水库', online: true, star: false, x: 655, y: 585, scene: 'dam' },
-      { id: 'cam-lb-2', name: '陆埠入库口', group: '陆埠水库', online: true, star: false, x: 672, y: 570, scene: 'river' },
-      { id: 'cam-lb-3', name: '陆埠泄洪闸', group: '陆埠水库', online: true, star: false, x: 640, y: 598, scene: 'gate' },
-      { id: 'cam-lb-4', name: '陆埠库尾', group: '陆埠水库', online: false, star: false, x: 688, y: 610, scene: 'dam' },
-      { id: 'cam-sx-1', name: '双溪口坝顶', group: '双溪口水库', online: true, star: false, x: 720, y: 512, scene: 'dam' },
-      { id: 'cam-sx-2', name: '双溪口溢洪道', group: '双溪口水库', online: true, star: false, x: 736, y: 498, scene: 'gate' },
-      { id: 'cam-sx-3', name: '双溪口入库', group: '双溪口水库', online: false, star: false, x: 704, y: 526, scene: 'river' },
-      { id: 'cam-lh-1', name: '梁辉坝顶', group: '梁辉水库', online: true, star: false, x: 568, y: 648, scene: 'dam' },
-      { id: 'cam-lh-2', name: '梁辉放空洞', group: '梁辉水库', online: true, star: false, x: 552, y: 662, scene: 'gate' },
-      { id: 'cam-lh-3', name: '梁辉入库', group: '梁辉水库', online: true, star: false, x: 584, y: 634, scene: 'river' },
-      { id: 'cam-yx-1', name: '临海浦闸上', group: '姚西北水闸所', online: true, star: false, x: 328, y: 220, scene: 'gate' },
-      { id: 'cam-yx-2', name: '陶家路闸视频', group: '姚西北水闸所', online: true, star: false, x: 451, y: 225.3, scene: 'gate' },
-      { id: 'cam-yx-3', name: '泗门泵站房', group: '姚西北水闸所', online: false, star: false, x: 372, y: 312, scene: 'gate' },
-      { id: 'cam-zd-1', name: '浙东引水口', group: '浙东引水', online: true, star: false, x: 760, y: 540, scene: 'channel' },
-      { id: 'cam-zd-2', name: '倒虹吸井', group: '浙东引水', online: true, star: false, x: 754.2, y: 561.2, scene: 'channel' },
-      { id: 'cam-zd-3', name: '管线检修阀', group: '浙东引水', online: false, star: false, x: 742, y: 572, scene: 'channel' }
-    ],
-    drones: [
-      { id: 'drone-1', name: '巡查无人机 01', online: true, star: true, x: 533.1, y: 429.4, scene: 'air', task: '城区河道巡查', lng: '121.1542', lat: '30.0376', yaw: '46.2', heading: '135', clock: '14:26:08', duration: '00:18:42', alt: '120', speed: '8.2', dist: '6.4', battery: '76' },
-      { id: 'drone-smh', name: '四明湖巡查机', online: true, star: false, x: 451.2, y: 663.1, scene: 'air', task: '库区堤防巡查', lng: '121.0784', lat: '29.9682', yaw: '12.0', heading: '210', clock: '14:26:11', duration: '00:09:15', alt: '86', speed: '6.4', dist: '3.1', battery: '81' },
-      { id: 'drone-standby', name: '梁辉备勤机', online: false, star: false, x: 568, y: 660, scene: 'air', task: '机库待命', lng: '—', lat: '—', yaw: '—', heading: '—', clock: '—', duration: '—', alt: '—', speed: '—', dist: '—', battery: '100' }
-    ],
-    docks: [
-      { id: 'dock-city', name: '城区机场', droneId: 'drone-1', x: 505, y: 448, windDir: '东北', wind: '3.2', rain: '0.0', charge: '充电中', ac: '制冷', env: '正常', lng: '121.1560', lat: '30.0391', altEnv: '正常', altLng: '121.1572', altLat: '30.0404', sn: 'DOCK-YY-01' },
-      { id: 'dock-smh', name: '四明湖机场', droneId: 'drone-smh', x: 447, y: 663.3, windDir: '东', wind: '4.6', rain: '0.4', charge: '未充电', ac: '待机', env: '正常', lng: '121.0761', lat: '29.9704', altEnv: '正常', altLng: '121.0770', altLat: '29.9718', sn: 'DOCK-SMH-02' }
-    ]
+  const MEDIA_STORE_KEY = 'yy.video.aggregation.store.v1';
+  const MEDIA_SVG_POS = {
+    'CAM-SMH-01': { x: 444.1, y: 594.1 },
+    'CAM-SMH-02': { x: 452.0, y: 599.2 },
+    'CAM-SMH-03': { x: 438.0, y: 590.5 },
+    'CAM-LH-01': { x: 550.2, y: 530.6 },
+    'CAM-LH-02': { x: 558.4, y: 525.8 },
+    'CAM-LB-01': { x: 635.7, y: 569.5 },
+    'CAM-LB-02': { x: 643.5, y: 574.0 },
+    'CAM-SXK-01': { x: 734.7, y: 594.1 },
+    'CAM-YY-01': { x: 456.0, y: 451.0 },
+    'CAM-YY-03': { x: 508.0, y: 452.0 },
+    'CAM-SS-01': { x: 603.2, y: 472.9 },
+    'CAM-ZT-01': { x: 681.3, y: 463.5 },
+    'CAM-YY-05': { x: 777.2, y: 519.8 },
+    'CAM-YY-06': { x: 785.0, y: 526.0 },
+    'CAM-LJ-01': { x: 470.0, y: 502.0 },
+    'CAM-LJ-02': { x: 486.0, y: 516.0 },
+    'CAM-XCE-01': { x: 456.9, y: 230.6 },
+    'CAM-CON-01': { x: 520.0, y: 312.0 },
+    'CAM-CON-02': { x: 530.0, y: 304.0 },
+    'CAM-AGG-HMD-01': { x: 716.4, y: 515.0 },
+    'drone-1': { x: 533.1, y: 429.4 },
+    'drone-smh': { x: 451.2, y: 586.0 },
+    'drone-standby': { x: 430.0, y: 172.0 },
+    'drone-south': { x: 760.0, y: 540.0 },
+    'dock-city': { x: 505.0, y: 448.0 },
+    'dock-smh': { x: 447.0, y: 602.0 },
+    'dock-bp': { x: 438.0, y: 184.0 }
   };
+
+  function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
+
+  function projectSvgCoord(id, lng, lat) {
+    if (MEDIA_SVG_POS[id]) return MEDIA_SVG_POS[id];
+    const lo = Number(lng);
+    const la = Number(lat);
+    if (Number.isFinite(lo) && Number.isFinite(la) && lo > 119 && la > 28) {
+      return {
+        x: Math.round(clamp(544 + (lo - 121.154) * 1240, 260, 840) * 10) / 10,
+        y: Math.round(clamp(454 - (la - 30.038) * 1260, 140, 740) * 10) / 10
+      };
+    }
+    return { x: 544, y: 454 };
+  }
+
+  function mapScene(sceneType) {
+    if (sceneType === 'sluice' || sceneType === 'spillway') return 'gate';
+    if (sceneType === 'river') return 'river';
+    if (sceneType === 'construction') return 'channel';
+    return 'dam';
+  }
+
+  function buildDefaultMedia() {
+    const groups = ['四大水库大坝', '溢洪道与泄洪口', '姚江干流与重点闸泵', '山塘与镇街隐患点', '北排二通道在建工地'];
+    const presets = [
+      { id: 'preset-reservoirs', name: '四大水库大坝', scope: 'public', layout: 4, videoIds: ['CAM-SMH-01', 'CAM-LH-01', 'CAM-LB-01', 'CAM-SXK-01'] },
+      { id: 'preset-mainstream', name: '姚江干流与重点闸站', scope: 'public', layout: 4, videoIds: ['CAM-YY-01', 'CAM-YY-03', 'CAM-SS-01', 'CAM-YY-05'] },
+      { id: 'preset-spillway', name: '水库溢洪道巡检', scope: 'public', layout: 4, videoIds: ['CAM-SMH-02', 'CAM-LH-02', 'CAM-LB-02', 'CAM-LJ-02'] }
+    ];
+    const cameras = [
+      { id: 'CAM-SMH-01', name: '四明湖水库-主坝全景球机', group: '四大水库大坝', groups: ['四大水库大坝'], town: '梁弄镇', online: true, star: true, ptz: true, playback: true, x: 444.1, y: 594.1, scene: 'dam' },
+      { id: 'CAM-SMH-02', name: '四明湖水库-溢洪道泄洪球机', group: '四大水库大坝', groups: ['四大水库大坝', '溢洪道与泄洪口'], town: '梁弄镇', online: true, star: true, ptz: true, playback: true, x: 452.0, y: 599.2, scene: 'gate' },
+      { id: 'CAM-LH-01', name: '梁辉水库-大坝主视角球机', group: '四大水库大坝', groups: ['四大水库大坝'], town: '梨洲街道', online: true, star: true, ptz: true, playback: true, x: 550.2, y: 530.6, scene: 'dam' },
+      { id: 'CAM-LH-02', name: '梁辉水库-泄洪洞出口枪机', group: '溢洪道与泄洪口', groups: ['溢洪道与泄洪口'], town: '梨洲街道', online: true, star: false, ptz: false, playback: true, x: 558.4, y: 525.8, scene: 'gate' },
+      { id: 'CAM-LB-01', name: '陆埠水库-大坝坝顶枪机', group: '四大水库大坝', groups: ['四大水库大坝'], town: '陆埠镇', online: true, star: true, ptz: false, playback: true, x: 635.7, y: 569.5, scene: 'dam' },
+      { id: 'CAM-LB-02', name: '陆埠水库-溢洪道球机', group: '溢洪道与泄洪口', groups: ['溢洪道与泄洪口'], town: '陆埠镇', online: false, star: false, ptz: true, playback: true, x: 643.5, y: 574.0, scene: 'gate' },
+      { id: 'CAM-SXK-01', name: '双溪口水库-面板坝全景球机', group: '四大水库大坝', groups: ['四大水库大坝'], town: '大岚镇', online: true, star: true, ptz: true, playback: true, x: 734.7, y: 594.1, scene: 'dam' },
+      { id: 'CAM-YY-01', name: '姚江干流-永思桥断面（左岸）', group: '姚江干流与重点闸泵', groups: ['姚江干流与重点闸泵'], town: '马渚镇', online: true, star: false, ptz: false, playback: true, x: 456.0, y: 451.0, scene: 'river' },
+      { id: 'CAM-YY-03', name: '姚江干流-开丰桥断面（上游）', group: '姚江干流与重点闸泵', groups: ['姚江干流与重点闸泵'], town: '兰江街道', online: true, star: false, ptz: false, playback: true, x: 508.0, y: 452.0, scene: 'river' },
+      { id: 'CAM-SS-01', name: '蜀山大闸-闸上调度球机', group: '姚江干流与重点闸泵', groups: ['姚江干流与重点闸泵'], town: '兰江街道', online: true, star: true, ptz: true, playback: true, x: 603.2, y: 472.9, scene: 'gate' },
+      { id: 'CAM-ZT-01', name: '丈亭闸-闸前引河枪机', group: '姚江干流与重点闸泵', groups: ['姚江干流与重点闸泵'], town: '丈亭镇', online: true, star: false, ptz: false, playback: true, x: 681.3, y: 463.5, scene: 'gate' },
+      { id: 'CAM-YY-05', name: '姚江大闸-闸上候潮排涝球机', group: '姚江干流与重点闸泵', groups: ['姚江干流与重点闸泵'], town: '丈亭镇', online: true, star: true, ptz: true, playback: true, x: 777.2, y: 519.8, scene: 'gate' },
+      { id: 'CAM-YY-06', name: '姚江大闸-闸下外江潮位枪机', group: '姚江干流与重点闸泵', groups: ['姚江干流与重点闸泵'], town: '丈亭镇', online: false, star: false, ptz: false, playback: true, x: 785.0, y: 526.0, scene: 'river' },
+      { id: 'CAM-LJ-01', name: '下冯岙山塘-大坝', group: '山塘与镇街隐患点', groups: ['山塘与镇街隐患点'], town: '兰江街道', online: true, star: false, ptz: false, playback: true, x: 470.0, y: 502.0, scene: 'dam' },
+      { id: 'CAM-LJ-02', name: '前溪湖水库-泄洪口', group: '山塘与镇街隐患点', groups: ['山塘与镇街隐患点', '溢洪道与泄洪口'], town: '兰江街道', online: false, star: false, ptz: false, playback: true, x: 486.0, y: 516.0, scene: 'gate' },
+      { id: 'CAM-XCE-01', name: '杨家路泵闸-前池枪机', group: '山塘与镇街隐患点', groups: ['山塘与镇街隐患点'], town: '小曹娥镇', online: true, star: false, ptz: false, playback: true, x: 456.9, y: 230.6, scene: 'gate' },
+      { id: 'CAM-CON-01', name: '北排二通道-隧洞进口球机', group: '北排二通道在建工地', groups: ['北排二通道在建工地'], town: '低塘街道', online: true, star: true, ptz: true, playback: true, x: 520.0, y: 312.0, scene: 'channel' }
+    ];
+    const drones = [
+      { id: 'drone-1', name: '1号无人机 · 姚江城区段巡航', group: '四明山—余姚干流', online: true, flying: true, star: true, x: 533.1, y: 429.4, scene: 'air', task: '城区河道巡查', route: '余姚城区 → 蜀山大闸 → 丈亭', lng: '121.1542', lat: '30.0376', yaw: '46.2', heading: '135', clock: '14:26:08', duration: '00:18:42', alt: '120', speed: '8.2', dist: '6.4', battery: '78', dockId: 'dock-city' },
+      { id: 'drone-smh', name: '2号无人机 · 四明湖库岸复核', group: '四明湖库区', online: true, flying: true, star: true, x: 451.2, y: 586.0, scene: 'air', task: '库区堤防巡查', route: '大坝右岸 → 梁弄溢洪道', lng: '121.0784', lat: '29.9682', yaw: '12.0', heading: '210', clock: '14:26:11', duration: '00:09:15', alt: '86', speed: '6.4', dist: '3.1', battery: '64', dockId: 'dock-smh' },
+      { id: 'drone-standby', name: '3号无人机 · 北排二通道备勤机', group: '姚西北排涝', online: true, flying: false, star: false, x: 430.0, y: 172.0, scene: 'air', task: '机场待命', route: '陶家路闸 — 临海浦闸备飞', lng: '120.9760', lat: '30.2380', yaw: '—', heading: '—', clock: '—', duration: '—', alt: '—', speed: '—', dist: '—', battery: '100', dockId: 'dock-bp' },
+      { id: 'drone-south', name: '4号无人机 · 南岸险段监测机', group: '姚江下游堤防', online: false, flying: false, star: false, x: 760.0, y: 540.0, scene: 'air', task: '离线检修', route: '北渡 — 慈江大闸', lng: '121.4520', lat: '29.9180', yaw: '—', heading: '—', clock: '—', duration: '—', alt: '—', speed: '—', dist: '—', battery: '42', dockId: '' }
+    ];
+    const docks = [
+      { id: 'dock-city', name: '城区机场', droneId: 'drone-1', x: 505.0, y: 448.0, windDir: '东北', wind: '3.2', rain: '0.0', charge: '充电中', ac: '制冷', env: '正常', lng: '121.1560', lat: '30.0391', altEnv: '正常', altLng: '121.1572', altLat: '30.0404', sn: 'DOCK-YY-01' },
+      { id: 'dock-smh', name: '四明湖机场', droneId: 'drone-smh', x: 447.0, y: 602.0, windDir: '东', wind: '4.6', rain: '0.4', charge: '未充电', ac: '待机', env: '正常', lng: '121.0761', lat: '29.9704', altEnv: '正常', altLng: '121.0770', altLat: '29.9718', sn: 'DOCK-SMH-02' },
+      { id: 'dock-bp', name: '北排二通道机场', droneId: 'drone-standby', x: 438.0, y: 184.0, windDir: '偏北', wind: '5.1', rain: '0.8', charge: '满电待命', ac: '除湿', env: '正常', lng: '120.9760', lat: '30.2380', altEnv: '正常', altLng: '120.9775', altLat: '30.2392', sn: 'DOCK-BP-03' }
+    ];
+    return { groups, presets, cameras, drones, docks };
+  }
+
+  function loadUnifiedMedia() {
+    const fallback = buildDefaultMedia();
+    try {
+      const raw = window.localStorage && window.localStorage.getItem(MEDIA_STORE_KEY);
+      if (!raw) return fallback;
+      const parsed = JSON.parse(raw);
+      if (!parsed || !Array.isArray(parsed.cameras) || !Array.isArray(parsed.groups)) return fallback;
+      const grpById = {};
+      parsed.groups.forEach(g => { if (g && g.id) grpById[g.id] = g.name; });
+      const groups = parsed.groups.map(g => g.name).filter(Boolean);
+      const cameras = parsed.cameras
+        .filter(c => c && c.status !== 'disabled' && c.isFrontendVisible !== false)
+        .map(c => {
+          const gNames = (Array.isArray(c.groupIds) ? c.groupIds : []).map(id => grpById[id]).filter(Boolean);
+          const pos = projectSvgCoord(c.id, c.longitude, c.latitude);
+          return {
+            id: c.id,
+            name: c.videoName,
+            group: gNames[0] || '未分组点位',
+            groups: gNames.length ? gNames : ['未分组点位'],
+            town: c.townshipName || '未分配乡镇',
+            online: c.onlineStatus === 'online',
+            star: Boolean(c.isFocus),
+            ptz: Boolean(c.capabilities && c.capabilities.ptz),
+            playback: Boolean(!c.capabilities || c.capabilities.playback !== false),
+            x: pos.x,
+            y: pos.y,
+            scene: mapScene(c.sceneType)
+          };
+        });
+      const presets = Array.isArray(parsed.presets) && parsed.presets.length ? parsed.presets : fallback.presets;
+      const drones = Array.isArray(parsed.drones) && parsed.drones.length
+        ? parsed.drones.map(d => {
+            const pos = projectSvgCoord(d.id, d.longitude, d.latitude);
+            const live = d.online !== false && d.flying !== false;
+            return {
+              id: d.id,
+              name: d.name,
+              group: d.group || '无人机巡检',
+              online: d.online !== false,
+              flying: Boolean(live),
+              star: Boolean(d.star),
+              x: pos.x,
+              y: pos.y,
+              scene: 'air',
+              task: d.task || d.status || '',
+              route: d.route || '',
+              lng: d.longitude != null ? Number(d.longitude).toFixed(4) : '—',
+              lat: d.latitude != null ? Number(d.latitude).toFixed(4) : '—',
+              yaw: d.yaw != null ? String(d.yaw) : '—',
+              heading: d.heading != null ? String(d.heading) : '—',
+              clock: d.clock || '—',
+              duration: d.duration || '—',
+              alt: live && d.alt != null ? String(d.alt) : '—',
+              speed: live && d.speed != null ? String(d.speed) : '—',
+              dist: live && d.dist != null ? String(d.dist) : '—',
+              battery: d.battery != null ? String(d.battery) : '0',
+              dockId: d.dockId || ''
+            };
+          })
+        : fallback.drones;
+      const docks = Array.isArray(parsed.docks) && parsed.docks.length
+        ? parsed.docks.map(dk => {
+            const pos = projectSvgCoord(dk.id, dk.longitude, dk.latitude);
+            return {
+              ...dk,
+              x: pos.x,
+              y: pos.y,
+              lng: dk.longitude != null ? Number(dk.longitude).toFixed(4) : '—',
+              lat: dk.latitude != null ? Number(dk.latitude).toFixed(4) : '—'
+            };
+          })
+        : fallback.docks;
+      return {
+        groups: groups.length ? groups : fallback.groups,
+        presets,
+        cameras: cameras.length ? cameras : fallback.cameras,
+        drones,
+        docks
+      };
+    } catch (_) {
+      return fallback;
+    }
+  }
+
+  const media = loadUnifiedMedia();
 
   media.cameras.forEach(c => mapObjects.push({
     id: c.id, type: 'video', layer: 'ly-video', name: c.name, x: c.x, y: c.y,

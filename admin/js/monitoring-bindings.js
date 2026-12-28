@@ -320,7 +320,7 @@
     {
       id: '2',
       code: 'ST-YY-002',
-      name: '梁辉水库入库站',
+      name: '梁辉水库坝下站',
       category: 'reservoir',
       basin: '上姚江',
       town: '梨洲街道',
@@ -333,8 +333,8 @@
       guarantee: 4.6,
       warning: 4.1,
       devices: [
-        { uid: 'D2-1', name: '入库水位计', sid: 'SID-YY002-01', adopted: 'yes', role: 'main', type: 'level', index: '5分钟' },
-        { uid: 'D2-2', name: '入库流量计', sid: 'SID-YY002-02', adopted: 'yes', role: 'main', type: 'flow', index: '5分钟' },
+        { uid: 'D2-1', name: '坝下水位计', sid: 'SID-YY002-01', adopted: 'yes', role: 'main', type: 'level', index: '5分钟' },
+        { uid: 'D2-2', name: '出库流量计', sid: 'SID-YY002-02', adopted: 'yes', role: 'main', type: 'flow', index: '5分钟' },
       ],
     },
     {
@@ -420,6 +420,7 @@
       sectionKey: '',
       videos: [],
       relatedStations: [],
+      relatedStationItems: [],
       zoom: '二级',
       boundary: 'no',
       visible: 'show',
@@ -432,7 +433,10 @@
 
   const MonitoringBindingsPage = {
     name: 'MonitoringBindingsPage',
-    components: { AdministrativeSelect: SpatialArchive.AdministrativeSelect },
+    components: {
+      AdministrativeSelect: SpatialArchive.AdministrativeSelect,
+      StationDetailModal: window.StationDetailModal,
+    },
     data() {
       return {
         pointMeta: POINT_META,
@@ -500,20 +504,6 @@
         saving: false,
         detailVisible: false,
         detailStation: null,
-        detailView: 'chart',
-        detailMainTab: 'process',
-        activeVideoId: '',
-        detailTypeTab: 'all',
-        detailRange: defaultDetailRange(),
-        detailInterval: 60,
-        intervalOptions: [
-          { label: '15分钟', value: 15 },
-          { label: '30分钟', value: 30 },
-          { label: '1小时', value: 60 },
-        ],
-        detailPage: 1,
-        detailPageSize: 20,
-        flowWarning: DETAIL_FLOW_WARNING,
       }
     },
     computed: {
@@ -528,6 +518,27 @@
         return this.mockList
           .filter((r) => !r.deleted && r.code && r.code !== selfCode)
           .map((r) => ({ label: (r.name || r.code) + '（' + r.code + '）', value: r.code }))
+      },
+      relatedStationItemGroups() {
+        const selfCode = this.siteEditor && this.siteEditor.code
+        return this.mockList
+          .filter((r) => !r.deleted && r.code && r.code !== selfCode && Array.isArray(r.devices) && r.devices.length)
+          .map((r) => ({
+            code: r.code,
+            label: (r.name || r.code) + '（' + r.code + '）',
+            items: r.devices.map((d) => {
+              const typeLabel = (POINT_META[d.type] && POINT_META[d.type].label) || d.type || '测项'
+              const itemId = d.sid || d.uid || d.type
+              const devName = d.name || typeLabel
+              const stName = r.name || r.code
+              const fullDev = devName.indexOf(stName) === 0 ? devName : (stName + ' · ' + devName)
+              return {
+                value: r.code + '::' + itemId,
+                tagLabel: fullDev + '（' + typeLabel + '）',
+                optionLabel: devName + '（' + typeLabel + (d.sid ? ' · ' + d.sid : '') + '）',
+              }
+            }),
+          }))
       },
       editorPointTypes() {
         return this.pointTypesOf(this.siteEditor)
@@ -664,15 +675,35 @@
           { label: '展示设置', value: (station.visible === 'hide' ? '隐藏' : '显示') + ' / ' + (station.appVisible === false ? 'APP 不展示' : 'APP 展示') },
           { label: '关联视频', value: (station.videos || []).length ? station.videos.length + ' 路' : '未关联' },
           {
-            label: '关联水雨情站点',
-            value: (station.relatedStations || []).length
-              ? station.relatedStations
-                  .map((code) => {
-                    const hit = this.mockList.find((r) => r.code === code)
-                    return hit ? hit.name + '（' + hit.code + '）' : code
+            label: '关联测站测项',
+            value: (Array.isArray(station.relatedStationItems) && station.relatedStationItems.length)
+              ? station.relatedStationItems
+                  .map((token) => {
+                    const parts = String(token || '').split('::')
+                    const stCode = parts[0] || ''
+                    const itemId = parts[1] || ''
+                    const hit = this.mockList.find((r) => r.code === stCode)
+                    const dev = hit && Array.isArray(hit.devices)
+                      ? hit.devices.find((d) => (d.sid || d.uid || d.type) === itemId)
+                      : null
+                    if (hit && dev) {
+                      const typeLabel = (POINT_META[dev.type] && POINT_META[dev.type].label) || dev.type || '测项'
+                      const stName = hit.name || hit.code
+                      const devName = dev.name || typeLabel
+                      const fullDev = devName.indexOf(stName) === 0 ? devName : (stName + ' · ' + devName)
+                      return fullDev + '（' + typeLabel + '）'
+                    }
+                    return token
                   })
                   .join('、')
-              : '未关联',
+              : ((station.relatedStations || []).length
+                ? station.relatedStations
+                    .map((code) => {
+                      const hit = this.mockList.find((r) => r.code === code)
+                      return hit ? hit.name + '（' + hit.code + '）' : code
+                    })
+                    .join('、')
+                : '未关联'),
           },
         ]
       },
@@ -920,34 +951,6 @@
       },
       detailTableTotal() {
         return this.detailTableRows.length
-      },
-    },
-    watch: {
-      detailTypeTab() {
-        this.detailPage = 1
-      },
-      detailRange() {
-        this.detailPage = 1
-      },
-      detailInterval() {
-        this.detailPage = 1
-      },
-    },
-    created() {
-      // G2 实例不放入响应式数据，避免被 Vue 代理
-      this._processCharts = {}
-    },
-    watch: {
-      detailBins: { deep: true, handler() { this.renderProcessCharts() } },
-      detailShowRain() { this.renderProcessCharts() },
-      detailShowLevel() { this.renderProcessCharts() },
-      detailShowFlow() { this.renderProcessCharts() },
-      detailShowVelocity() { this.renderProcessCharts() },
-      detailView() { this.renderProcessCharts() },
-      detailMainTab() { this.renderProcessCharts() },
-      detailVisible(value) {
-        if (value) this.$nextTick(() => this.renderProcessCharts())
-        else this.destroyProcessCharts()
       },
     },
     mounted() {
@@ -1252,18 +1255,13 @@
         editor.categories = syncCategoriesByPoints(baseCategories, activePoints, 'add-only')
         editor.category = editor.categories[0] || 'unknown'
         editor.relatedStations = Array.isArray(record.relatedStations) ? record.relatedStations.slice() : []
+        editor.relatedStationItems = Array.isArray(record.relatedStationItems) ? record.relatedStationItems.slice() : []
         this.siteEditor = editor
         this.siteDrawerVisible = true
       },
       onToggleDeviceAdopted(record, enabled) {
         record.adopted = enabled ? 'yes' : 'no'
         this.siteEditor.localEdited = true
-        this.siteEditor.categories = syncCategoriesByPoints(
-          this.siteEditor.categories,
-          this.pointTypesOf(this.siteEditor),
-          'sync'
-        )
-        this.siteEditor.category = this.siteEditor.categories[0] || 'unknown'
       },
       closeSiteDrawer() {
         this.siteDrawerVisible = false
@@ -1296,33 +1294,30 @@
           ArcoVue.Message.warning('站点编码已存在，请保持全平台唯一')
           return
         }
-        const lng = Number(e.lng)
-        const lat = Number(e.lat)
-        if (!String(e.lng || '').trim() || !String(e.lat || '').trim() || isNaN(lng) || isNaN(lat)) {
-          ArcoVue.Message.warning('请填写有效的测点坐标（经度 / 纬度）')
-          return
-        }
         this.saving = true
         setTimeout(() => {
           const devices = e.devices.map((d) => ({ ...d }))
-          const categories = normalizeCategoryList(e.categories)
-          const relatedStations = Array.isArray(e.relatedStations)
-            ? e.relatedStations.filter((code) => code && code !== e.code)
+          const relatedStationItems = Array.isArray(e.relatedStationItems)
+            ? e.relatedStationItems.filter((token) => token && String(token).split('::')[0] !== e.code)
             : []
+          const derivedStations = []
+          relatedStationItems.forEach((token) => {
+            const stCode = String(token).split('::')[0]
+            if (stCode && stCode !== e.code && derivedStations.indexOf(stCode) === -1) {
+              derivedStations.push(stCode)
+            }
+          })
           const target = this.mockList.find((r) => r.id === e._id)
           if (target) {
-            target.categories = categories
-            target.category = categories[0] || 'unknown'
             target.basin = e.basin
             target.sectionKey = e.sectionKey || ''
             target.videos = (e.videos || []).slice()
-            target.relatedStations = relatedStations
+            target.relatedStationItems = relatedStationItems
+            target.relatedStations = derivedStations
             target.zoom = e.zoom
             target.boundary = e.boundary
             target.visible = e.visible
             target.appVisible = e.appVisible !== false
-            target.lng = e.lng
-            target.lat = e.lat
             target.devices = devices
             target.localEdited = true
           }
@@ -1339,15 +1334,6 @@
       },
       openDetail(record) {
         this.detailStation = record
-        this.detailMainTab = 'process'
-        this.activeVideoId = (this.detailVideos[0] || {}).id || ''
-        this.detailView = 'chart'
-        const types = this.pointTypesOf(record)
-        // 单测点类型站点直接进入对应分页，避免「全部」无曲线
-        this.detailTypeTab = types.length === 1 ? types[0] : 'all'
-        this.detailRange = defaultDetailRange()
-        this.detailInterval = 60
-        this.detailPage = 1
         this.detailVisible = true
       },
       closeDetail() {
@@ -1627,7 +1613,7 @@
             <section class="mon-editor-section">
               <div class="mon-editor-head">
                 <h4 class="mon-editor-title">详细信息</h4>
-                <span class="mon-editor-sub">带 * 为必填 · 站点名称、编码、乡镇由数据整编平台同步</span>
+                <span class="mon-editor-sub">带 * 为必填 · 站点名称、编码、乡镇、站点类别、测点坐标由数据整编平台同步</span>
               </div>
               <a-form :model="siteEditor" layout="vertical">
                 <a-row :gutter="16">
@@ -1657,10 +1643,10 @@
                         v-model="siteEditor.categories"
                         :options="categoryEditOptions"
                         multiple
-                        allow-search
-                        allow-clear
+                        disabled
                         :max-tag-count="3"
-                        placeholder="请选择站点类别（随监测指标同步）"
+                        placeholder="由数据整编平台同步"
+                        title="从数据整编平台同步，此处不可修改"
                       />
                     </a-form-item>
                   </a-col>
@@ -1698,25 +1684,37 @@
                     </a-form-item>
                   </a-col>
                   <a-col :span="24">
-                    <a-form-item label="关联水雨情站点">
+                    <a-form-item label="关联测站测项">
                       <a-select
-                        v-model="siteEditor.relatedStations"
-                        :options="relatedStationOptions"
+                        v-model="siteEditor.relatedStationItems"
                         multiple
                         allow-search
                         allow-clear
                         :max-tag-count="3"
-                        placeholder="可选择多个关联水雨情站点"
-                      />
+                        placeholder="可选择其他测站下的监测项"
+                      >
+                        <a-optgroup
+                          v-for="grp in relatedStationItemGroups"
+                          :key="grp.code"
+                          :label="grp.label"
+                        >
+                          <a-option
+                            v-for="item in grp.items"
+                            :key="item.value"
+                            :value="item.value"
+                            :label="item.tagLabel"
+                          >{{ item.optionLabel }}</a-option>
+                        </a-optgroup>
+                      </a-select>
                     </a-form-item>
                   </a-col>
                   <a-col :span="24">
-                    <a-form-item label="测点坐标" required asterisk-position="end">
+                    <a-form-item label="测点坐标">
                       <div class="mon-coord-row">
-                        <a-input v-model="siteEditor.lng" placeholder="经度，如 121.2000" allow-clear>
+                        <a-input v-model="siteEditor.lng" placeholder="由数据整编平台同步" disabled title="从数据整编平台同步，此处不可修改">
                           <template #prefix>经度</template>
                         </a-input>
-                        <a-input v-model="siteEditor.lat" placeholder="纬度，如 30.0300" allow-clear>
+                        <a-input v-model="siteEditor.lat" placeholder="由数据整编平台同步" disabled title="从数据整编平台同步，此处不可修改">
                           <template #prefix>纬度</template>
                         </a-input>
                       </div>
@@ -1766,7 +1764,7 @@
             <section class="mon-editor-section">
               <div class="mon-editor-head">
                 <h4 class="mon-editor-title">测项与通道信息</h4>
-                <span class="mon-editor-sub">由数据整编平台配置，仅支持启用或关闭测项</span>
+                <span class="mon-editor-sub">由数据整编平台同步固定，支持启用或关闭测项及索引值配置</span>
               </div>
               <a-table
                 :columns="deviceColumns"
@@ -1797,7 +1795,9 @@
                   </div>
                 </template>
                 <template #devRole="{ record }">
-                  <a-select v-model="record.role" :options="roleOptions" size="small" :disabled="record.adopted === 'no'" />
+                  <a-tag v-if="record.role === 'main'" color="arcoblue" size="small">主</a-tag>
+                  <a-tag v-else-if="record.role === 'backup'" color="gray" size="small">备</a-tag>
+                  <span v-else class="mon-point-empty">待核实</span>
                 </template>
                 <template #devType="{ record }">
                   <a-tag :color="pointMeta[record.type] ? pointMeta[record.type].color : 'gray'" size="small">
@@ -1817,293 +1817,14 @@
           </template>
         </a-drawer>
 
-        <a-modal
-          v-if="detailVisible && detailStation"
-          :visible="true"
-          :width="1040"
-          :top="40"
-          :align-center="false"
-          :footer="false"
-          modal-class="mon-detail-modal"
-          unmount-on-close
-          @cancel="closeDetail"
-        >
-          <template #title>
-            <div class="mon-detail-head">
-              <span class="mon-detail-title">{{ detailStation.name }}</span>
-              <a-tag v-for="type in displayCategories(detailStation)" :key="type" :color="categoryMeta[type].color" size="small">{{ categoryMeta[type].label }}</a-tag>
-              <a-tag v-if="!displayCategories(detailStation).length" :color="categoryMeta.unknown.color" size="small">{{ categoryMeta.unknown.label }}</a-tag>
-            </div>
-          </template>
-
-          <div class="mon-detail-body">
-            <div class="mon-detail-main-tabs">
-              <button
-                v-for="tab in detailMainTabs"
-                :key="tab.key"
-                type="button"
-                :class="{ 'is-active': detailMainTab === tab.key }"
-                @click="detailMainTab = tab.key"
-              >{{ tab.label }}</button>
-            </div>
-
-            <div v-show="detailMainTab === 'process'">
-            <div class="mon-detail-toolbar">
-              <div class="mon-detail-tabs">
-                <button
-                  v-for="tab in detailTypeTabs"
-                  :key="tab.key"
-                  type="button"
-                  :class="{ 'is-active': detailTypeTab === tab.key }"
-                  @click="detailTypeTab = tab.key"
-                >{{ tab.label }}</button>
-              </div>
-              <div class="mon-detail-range">
-                <a-range-picker
-                  v-model="detailRange"
-                  class="mon-detail-picker"
-                  size="small"
-                  format="YYYY-MM-DD"
-                  value-format="YYYY-MM-DD"
-                  :allow-clear="false"
-                />
-                <a-button-group size="small">
-                  <a-button @click="setDetailRangeAll">全部</a-button>
-                  <a-button @click="shiftDetailRange(-1)">前一天</a-button>
-                  <a-button @click="shiftDetailRange(1)">后一天</a-button>
-                </a-button-group>
-                <a-select v-model="detailInterval" class="mon-detail-interval" size="small" :options="intervalOptions" />
-              </div>
-              <a-radio-group v-model="detailView" type="button" size="small" class="mon-detail-view">
-                <a-radio value="chart">图</a-radio>
-                <a-radio value="table">表</a-radio>
-              </a-radio-group>
-            </div>
-
-            <div v-show="detailView === 'chart'" class="mon-detail-chart">
-              <div v-if="detailBins.length && detailPointTypes.length" class="mon-chart-canvas">
-                <div v-show="detailShowRain" class="mon-g2-block">
-                  <div ref="chartRain" class="mon-g2-chart"></div>
-                </div>
-                <div v-show="detailShowLevel" class="mon-g2-block">
-                  <div ref="chartLevel" class="mon-g2-chart is-level"></div>
-                </div>
-                <div v-show="detailShowFlow" class="mon-g2-block">
-                  <div ref="chartFlow" class="mon-g2-chart is-level"></div>
-                </div>
-                <div v-show="detailShowVelocity" class="mon-g2-block">
-                  <div ref="chartVelocity" class="mon-g2-chart is-level"></div>
-                </div>
-                <div class="mon-chart-legend">
-                  <span v-for="item in detailLegend" :key="item.key" class="mon-chart-legend-item">
-                    <i class="mon-legend-mark" :class="['is-' + item.shape, 'is-' + item.color]"></i>{{ item.label }}
-                  </span>
-                </div>
-              </div>
-              <div v-else-if="!detailPointTypes.length" class="mon-detail-empty">
-                该站未关联雨量 / 水位 / 流量 / 流速测点，暂无可绘制的过程曲线。
-              </div>
-              <div v-else class="mon-detail-empty">当前时间范围无监测数据，请调整时间范围。</div>
-            </div>
-
-            <div v-show="detailView === 'table'" class="mon-table-panel">
-              <a-table
-                :columns="detailTableColumns"
-                :data="detailTableData"
-                :pagination="false"
-                :bordered="false"
-                size="small"
-                :scroll="{ x: 760 }"
-                row-key="time"
-              />
-              <div class="mon-table-footer">
-                <span class="mon-table-hint">15 分钟粒度，缺测以「—」表示，不补 0</span>
-                <a-pagination
-                  v-model:current="detailPage"
-                  :total="detailTableTotal"
-                  :page-size="detailPageSize"
-                  :show-total="true"
-                  size="small"
-                  @change="onDetailPageChange"
-                />
-              </div>
-            </div>
-
-            <div v-if="detailStatItems.length" class="mon-detail-stats">
-              <div v-for="item in detailStatItems" :key="item.key" class="mon-stat-item">
-                <span class="mon-stat-label">{{ item.label }}</span>
-                <span class="mon-stat-value">{{ item.value }}</span>
-                <span v-if="item.extra" class="mon-stat-extra">{{ item.extra }}</span>
-              </div>
-            </div>
-            </div>
-
-            <div v-show="detailMainTab === 'section'" class="mon-detail-section">
-              <div v-if="!detailSectionMeta" class="mon-detail-empty is-column">
-                <span>未关联断面</span>
-                <a-button size="small" type="primary" @click="openStationEditorFromDetail">关联断面</a-button>
-              </div>
-              <div v-else-if="sectionView" class="mon-section-card">
-                <div class="mon-section-head">
-                  <div>
-                    <div class="mon-section-name">{{ detailSectionMeta.name }}</div>
-                    <div class="mon-section-sub">
-                      <template v-if="detailSectionMeta.reachName">{{ detailSectionMeta.reachName }}<template v-if="detailSectionMeta.stake"> · {{ detailSectionMeta.stake }}</template></template>
-                      <template v-else>{{ detailSectionMeta.code }} · 河段待补</template>
-                    </div>
-                  </div>
-                  <a-button size="small" @click="openSectionArchive">定位断面</a-button>
-                </div>
-                <div class="mon-section-canvas">
-                  <svg viewBox="0 0 720 300" role="img" :aria-label="detailSectionMeta.name + '断面示意'">
-                    <path
-                      class="mon-section-channel"
-                      :d="'M ' + sectionView.leftTop + ' ' + sectionView.leftY + ' L ' + sectionView.leftBed + ' ' + sectionView.bedY + ' L ' + sectionView.rightBed + ' ' + sectionView.bedY + ' L ' + sectionView.rightTop + ' ' + sectionView.rightY + ' Z'"
-                    />
-                    <path
-                      v-if="sectionView.waterY !== null"
-                      class="mon-section-water"
-                      :d="'M ' + sectionView.waterLeft + ' ' + sectionView.waterY + ' L ' + sectionView.leftBed + ' ' + sectionView.bedY + ' L ' + sectionView.rightBed + ' ' + sectionView.bedY + ' L ' + sectionView.waterRight + ' ' + sectionView.waterY + ' Z'"
-                    />
-                    <line
-                      v-if="sectionView.waterY !== null"
-                      class="mon-section-waterline"
-                      :x1="sectionView.waterLeft"
-                      :x2="sectionView.waterRight"
-                      :y1="sectionView.waterY"
-                      :y2="sectionView.waterY"
-                    />
-                    <g v-if="sectionView.ensure" class="mon-section-threshold is-ensure">
-                      <line :x1="sectionView.ensure.x1" :x2="sectionView.ensure.x2" :y1="sectionView.ensure.y" :y2="sectionView.ensure.y" />
-                      <text :x="sectionView.ensure.x2 + 8" :y="sectionView.ensure.y + 4">保证 {{ sectionView.ensure.label }}</text>
-                    </g>
-                    <g v-if="sectionView.rangeMax" class="mon-section-threshold is-max">
-                      <line :x1="sectionView.rangeMax.x1" :x2="sectionView.rangeMax.x2" :y1="sectionView.rangeMax.y" :y2="sectionView.rangeMax.y" />
-                      <text :x="sectionView.rangeMax.x2 + 8" :y="sectionView.rangeMax.y + 4">时段最高 {{ sectionView.rangeMax.label }}</text>
-                    </g>
-                    <g v-if="sectionView.warn" class="mon-section-threshold is-warn">
-                      <line :x1="sectionView.warn.x1" :x2="sectionView.warn.x2" :y1="sectionView.warn.y" :y2="sectionView.warn.y" />
-                      <text :x="sectionView.warn.x2 + 8" :y="sectionView.warn.y + 4">警戒 {{ sectionView.warn.label }}</text>
-                    </g>
-                    <rect class="mon-section-bank-mark" :x="sectionView.leftTop - 26" :y="sectionView.leftY - 7" width="52" height="7" rx="2" />
-                    <rect class="mon-section-bank-mark" :x="sectionView.rightTop - 26" :y="sectionView.rightY - 7" width="52" height="7" rx="2" />
-                    <text class="mon-section-label" :x="sectionView.leftTop - 24" :y="sectionView.leftY - 14">左岸堤顶 {{ sectionView.leftText }} m</text>
-                    <text class="mon-section-label" :x="sectionView.rightTop + 24" :y="sectionView.rightY - 14" text-anchor="end">右岸堤顶 {{ sectionView.rightText }} m</text>
-                    <text class="mon-section-axis" :x="sectionView.leftBed - 16" :y="sectionView.bedY + 20" text-anchor="end">左岸</text>
-                    <text class="mon-section-axis" :x="sectionView.rightBed + 16" :y="sectionView.bedY + 20">右岸</text>
-                    <text class="mon-section-label" x="360" :y="sectionView.bedY + 20" text-anchor="middle">河底 {{ sectionView.bedText }} m</text>
-                    <g v-if="sectionView.waterY !== null">
-                      <rect class="mon-section-pill" x="276" :y="sectionView.waterY - 13" width="168" height="26" rx="13" />
-                      <text class="mon-section-pill-text" x="360" :y="sectionView.waterY + 5" text-anchor="middle">实时水位 {{ sectionView.latestText }} m · {{ sectionView.status }}</text>
-                    </g>
-                    <text v-else class="mon-section-axis" x="360" y="168" text-anchor="middle">该站暂无水位测点数据</text>
-                  </svg>
-                </div>
-              </div>
-              <div v-else class="mon-detail-empty is-column">
-                <span>断面左右堤顶或河底高程不完整，暂不能绘制横剖面</span>
-                <a-button size="small" @click="openSectionArchive">查看断面档案</a-button>
-              </div>
-            </div>
-
-            <div v-show="detailMainTab === 'video'" class="mon-detail-video">
-              <div v-if="!detailVideos.length" class="mon-detail-empty is-column">
-                <span>未关联视频监控</span>
-                <a-button size="small" type="primary" @click="openStationEditorFromDetail">关联视频</a-button>
-              </div>
-              <div v-else class="mon-video-layout">
-                <div class="mon-video-stage">
-                  <div class="mon-video-screen" :class="{ 'is-offline': activeVideo && !activeVideo.online }">
-                    <div class="mon-video-hud is-top">
-                      <span class="mon-video-cam">{{ activeVideo ? activeVideo.name : '' }}<em>1080P · 2Mbps</em></span>
-                      <span class="mon-video-live">
-                        <i class="mon-video-dot" :class="{ 'is-offline': activeVideo && !activeVideo.online }"></i>
-                        {{ activeVideo && activeVideo.online ? 'LIVE' : 'OFFLINE' }} {{ videoClock }}
-                      </span>
-                    </div>
-                    <div class="mon-video-scene" aria-hidden="true">
-                      <span class="mon-video-hill is-left"></span>
-                      <span class="mon-video-hill is-right"></span>
-                      <span class="mon-video-water"></span>
-                    </div>
-                    <div class="mon-video-hud is-bottom">
-                      <span>{{ detailStation.name }} {{ detailStation.code }}</span>
-                      <span>云台 方位 0.0° · 俯仰 0.0° · 变倍 1.0x</span>
-                    </div>
-                  </div>
-                </div>
-                <div class="mon-video-side">
-                  <div class="mon-video-side-head">
-                    <span>关联视频</span>
-                    <span class="mon-video-count">{{ detailVideos.length }} 路</span>
-                  </div>
-                  <div class="mon-video-list">
-                    <button
-                      v-for="cam in detailVideos"
-                      :key="cam.id"
-                      type="button"
-                      class="mon-video-item"
-                      :class="{ 'is-active': activeVideo && activeVideo.id === cam.id }"
-                      :title="cam.name + ' · ' + cam.position"
-                      @click="activeVideoId = cam.id"
-                    >
-                      <i class="mon-video-dot" :class="{ 'is-offline': !cam.online }"></i>
-                      <span class="mon-video-item-name">{{ cam.name }}</span>
-                      <span class="mon-video-item-state">{{ cam.online ? '在线' : '离线' }}</span>
-                    </button>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <div v-show="detailMainTab === 'info'" class="mon-detail-info">
-              <div class="mon-info-grid">
-                <div v-for="item in detailInfoItems" :key="item.label" class="mon-info-item">
-                  <span class="mon-info-label">{{ item.label }}</span>
-                  <span class="mon-info-value">{{ item.value }}</span>
-                </div>
-              </div>
-              <div class="mon-info-devices">
-                <div class="mon-info-section-title">监测项</div>
-                <div v-if="detailStation.devices && detailStation.devices.length" class="mon-expand-scroll">
-                  <table class="mon-expand-table">
-                    <thead>
-                      <tr>
-                        <th>测点名称</th>
-                        <th>SID 编码</th>
-                        <th>采用设备</th>
-                        <th>监测项目</th>
-                        <th>设备状态</th>
-                        <th>最新测值</th>
-                        <th>更新时间</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      <tr v-for="device in detailStation.devices" :key="device.uid || device.type">
-                        <td>{{ device.name || '—' }}</td>
-                        <td>{{ device.sid || '—' }}</td>
-                        <td>
-                          <a-switch :model-value="device.adopted !== 'no'" size="small" disabled />
-                        </td>
-                        <td>
-                          <a-tag :color="pointMeta[device.type] ? pointMeta[device.type].color : 'gray'" size="small">
-                            {{ pointMeta[device.type] ? pointMeta[device.type].label : device.type }}
-                          </a-tag>
-                        </td>
-                        <td>
-                          <a-tag :color="deviceState(device, detailStation).color" size="small">{{ deviceState(device, detailStation).label }}</a-tag>
-                        </td>
-                        <td class="mon-expand-value">{{ latestText(detailStation, device.type) }}</td>
-                        <td>{{ latestTimeText() }}</td>
-                      </tr>
-                    </tbody>
-                  </table>
-                </div>
-                <div v-else class="mon-detail-empty"><span>未关联测点</span></div>
-              </div>
-            </div>
-          </div>
-        </a-modal>
+        <station-detail-modal
+          :visible="detailVisible"
+          :station="detailStation"
+          :all-stations="mockList"
+          :editable="true"
+          @close="closeDetail"
+          @edit-station="openEditSite"
+        />
       </div>
     `,
   }

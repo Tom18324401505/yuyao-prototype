@@ -852,7 +852,7 @@
             <a-row :gutter="12">
               <a-col :span="8">
                 <a-form-item label="调令号" required>
-                  <a-input v-model="form.orderNo" placeholder="如：余防指〔2026〕1201-04号" />
+                  <a-input v-model="form.orderNo" placeholder="如：余防指〔2026〕0810-04号" />
                 </a-form-item>
               </a-col>
               <a-col :span="8">
@@ -936,7 +936,7 @@
                     </td>
                     <td><a-tag size="small" :color="typeColor(row.projType)">{{ typeLabel(row.projType) }}</a-tag></td>
                     <td><a-input v-model="row.controlTarget" size="small" placeholder="如：控泄 65 m³/s / 开闸 3 孔" /></td>
-                    <td><a-input v-model="row.execWindow" size="small" placeholder="如：12-01 18:00 起" /></td>
+                    <td><a-input v-model="row.execWindow" size="small" placeholder="如：08-10 18:00 起" /></td>
                     <td><a-input v-model="row.note" size="small" placeholder="补充说明" /></td>
                     <td style="text-align:center;">
                       <a-button type="text" size="mini" status="danger" :disabled="form.items.length <= 1" @click="removeFormItem(idx)">删</a-button>

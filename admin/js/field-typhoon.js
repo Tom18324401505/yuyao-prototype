@@ -1,7 +1,61 @@
 ;(function () {
-  const cfg = window.FieldWorkPage || { pageKey: 'field/typhoon', title: '台风/洪水场次' }
+  const cfg = window.FieldWorkPage || { pageKey: 'field/typhoon', title: '洪水场次' }
   const Store = window.FieldTyphoonStore
   const Forecast = window.FieldForecastStore
+  const REPLAY_STORAGE_KEY = 'yy.forecast2.replay.v2'
+  const BRIEFING_STORAGE_KEY = 'yy.field.briefings.v1'
+
+  function loadBriefingStatsMap() {
+    const stats = {}
+    let list = null
+    try {
+      const saved = JSON.parse(window.localStorage.getItem(BRIEFING_STORAGE_KEY) || 'null')
+      if (Array.isArray(saved)) list = saved
+    } catch (_) { /* ignore */ }
+    if (!list) {
+      // 与 field-rainfall-briefing.js 初始种子保持一致
+      list = [
+        { typhoonId: 'ty-5', match: 12, total: 12, generateTime: '2026-08-12 18:00' },
+        { typhoonId: 'ty-5', match: 11, total: 12, generateTime: '2026-08-11 08:00' },
+        { typhoonId: 'ty-1', match: 11, total: 12, generateTime: '2026-10-27 15:00' },
+        { typhoonId: 'ty-1', match: 11, total: 12, generateTime: '2026-10-24 10:00' },
+        { typhoonId: 'ty-1', match: 11, total: 12, generateTime: '2026-10-23 17:00' },
+      ]
+    }
+    list.forEach((b) => {
+      if (!b || !b.typhoonId) return
+      const cur = stats[b.typhoonId]
+      const ts = String(b.generateTime || b.createdAt || '')
+      if (!cur) {
+        stats[b.typhoonId] = { count: 1, match: b.match != null ? b.match : null, total: b.total || 12, latestTs: ts }
+      } else {
+        cur.count += 1
+        if (ts >= cur.latestTs) {
+          cur.latestTs = ts
+          cur.match = b.match != null ? b.match : cur.match
+          cur.total = b.total || cur.total
+        }
+      }
+    })
+    return stats
+  }
+
+  function loadReplayStatusMap() {
+    const map = {}
+    try {
+      const raw = JSON.parse(window.localStorage.getItem(REPLAY_STORAGE_KEY) || 'null')
+      if (Array.isArray(raw) && raw.length) {
+        raw.forEach((r) => {
+          if (r && r.eventId && r.status) map[r.eventId] = r.status
+        })
+        return map
+      }
+    } catch (_) { /* ignore */ }
+    // 与 forecast2-replay-store.js 初始种子保持一致
+    map['ty-5'] = 'confirmed'
+    map['ty-7'] = 'reviewing'
+    return map
+  }
 
   const TyphoonPage = {
     name: 'TyphoonPage',
@@ -19,6 +73,10 @@
           status: 'all',
         },
         list: Store.read(),
+        replayStatusMap: loadReplayStatusMap(),
+        briefingStatsMap: loadBriefingStatsMap(),
+        page: 1,
+        pageSize: 8,
         eventTypeOptions: Store.EVENT_TYPES || [
           { label: '暴雨', value: 'rainstorm' },
           { label: '台风', value: 'typhoon' },
@@ -44,16 +102,55 @@
           if (tp !== 'all' && (item.type || 'rainstorm') !== tp) return false
           if (st === 'active' && !!item.endTime) return false
           if (st === 'ended' && !item.endTime) return false
+          if (st === 'pending_replay' || st === 'reviewing' || st === 'replayed') {
+            if (this.eventStatusInfo(item).key !== st) return false
+          }
           return true
         })
       },
+      pagedList() {
+        const start = (this.page - 1) * this.pageSize
+        return this.filtered.slice(start, start + this.pageSize)
+      },
+      rangeText() {
+        const total = this.filtered.length
+        if (!total) return '共 0 条'
+        const start = (this.page - 1) * this.pageSize + 1
+        const end = Math.min(start + this.pageSize - 1, total)
+        return '当前显示 ' + start + ' - ' + end + ' 条 / 共 ' + total + ' 条'
+      },
+      impactedTrackOptions() {
+        const tracks = Store.impactedTyphoonTracks ? Store.impactedTyphoonTracks() : []
+        return tracks.map((track) => ({
+          label: Store.typhoonTrackLabel ? Store.typhoonTrackLabel(track) : `${track.code} ${track.name}`,
+          value: track.id,
+        }))
+      },
       modalTitle() {
-        return this.modalMode === 'create' ? '新增台风/洪水场次' : '修改台风/洪水场次'
+        return this.modalMode === 'create' ? '新增洪水场次' : '修改洪水场次'
       },
     },
     methods: {
       emptyEditor() {
-        return { name: '', code: '', type: 'rainstorm', startTime: '', endTime: '', autoForecast: false, intervalHours: 6 }
+        return { name: '', code: '', type: 'typhoon', typhoonTrackId: '', startTime: '', endTime: '', autoForecast: false, intervalHours: 6 }
+      },
+      onTypeChange(val) {
+        if (val !== 'typhoon') {
+          this.editor.typhoonTrackId = ''
+        }
+      },
+      onSelectTyphoonTrack(trackId) {
+        if (!trackId) return
+        const track = Store.typhoonTrackById ? Store.typhoonTrackById(trackId) : null
+        if (!track) return
+        this.editor.name = Store.buildFloodEventNameFromTrack
+          ? Store.buildFloodEventNameFromTrack(track)
+          : `${track.name}台风`
+        this.editor.code = track.code
+        if (this.modalMode === 'create' || !this.editor.startTime) {
+          this.editor.startTime = track.startTime || ''
+        }
+        this.editor.endTime = track.endTime || ''
       },
       typeLabel(type) {
         return Store.eventTypeLabel ? Store.eventTypeLabel(type) : (type === 'typhoon' ? '台风' : '暴雨')
@@ -64,17 +161,48 @@
           type: this.searchForm.type,
           status: this.searchForm.status,
         }
+        this.page = 1
       },
       resetSearch() {
         this.searchForm = { keyword: '', type: 'all', status: 'all' }
         this.appliedQuery = { keyword: '', type: 'all', status: 'all' }
+        this.page = 1
+      },
+      onPageChange(p) {
+        this.page = p
+      },
+      onPageSizeChange(sz) {
+        this.pageSize = sz
+        this.page = 1
       },
       taskCount(item) {
-        return Forecast.countForTyphoon(item.id)
+        return Forecast.countForTyphoon(item.id, item.name)
+      },
+      briefingInfo(item) {
+        return (this.briefingStatsMap && this.briefingStatsMap[item.id]) || { count: 0, match: null, total: 12 }
+      },
+      eventStatusInfo(item) {
+        if (!item || !item.endTime) {
+          return { key: 'active', label: '进行中', cls: 'is-active', canReplay: false }
+        }
+        const rs = (this.replayStatusMap && this.replayStatusMap[item.id]) || ''
+        if (rs === 'archived_typical') {
+          return { key: 'replayed', label: '已入典型库', cls: 'is-archived', canReplay: true }
+        }
+        if (rs === 'confirmed') {
+          return { key: 'replayed', label: '已复盘', cls: 'is-replayed', canReplay: true }
+        }
+        if (rs === 'reviewing') {
+          return { key: 'reviewing', label: '复盘中', cls: 'is-reviewing', canReplay: true }
+        }
+        return { key: 'pending_replay', label: '待复盘', cls: 'is-ended', canReplay: true }
       },
       refresh() {
         this.list = Store.read()
+        this.replayStatusMap = loadReplayStatusMap()
+        this.briefingStatsMap = loadBriefingStatsMap()
         this.resetSearch()
+        this.page = 1
         ArcoVue.Message.success('已刷新')
       },
       openCreate() {
@@ -90,6 +218,7 @@
           name: item.name,
           code: item.code,
           type: item.type === 'typhoon' ? 'typhoon' : 'rainstorm',
+          typhoonTrackId: item.typhoonTrackId || '',
           startTime: item.startTime,
           endTime: item.endTime,
           autoForecast: !!item.autoForecast,
@@ -119,6 +248,7 @@
           name: String(form.name).trim(),
           code: String(form.code).trim(),
           type: form.type === 'typhoon' ? 'typhoon' : 'rainstorm',
+          typhoonTrackId: form.type === 'typhoon' ? (form.typhoonTrackId || '') : '',
           startTime: form.startTime,
           endTime: form.endTime || '',
           autoForecast: !!form.autoForecast,
@@ -147,20 +277,34 @@
           titleAlign: 'start',
           modalClass: 'pro-confirm-modal',
           width: 380,
-          title: '删除台风/洪水场次',
+          title: '删除洪水场次',
           content: '确定删除「' + item.name + '（' + item.code + '）」？删除后不可恢复。',
           okButtonProps: { status: 'danger' },
           onOk: () => {
             this.list = this.list.filter((row) => row.id !== item.id)
             Store.write(this.list)
+            const maxPage = Math.max(1, Math.ceil(this.filtered.length / this.pageSize))
+            if (this.page > maxPage) this.page = maxPage
             ArcoVue.Message.success('场次已删除')
           },
         })
       },
+      enterFieldWork(item) {
+        if (!item || !item.id) return
+        if (Store.setActiveEventId) Store.setActiveEventId(item.id)
+        window.location.href = './field-rainfall-briefing.html?eventId=' + encodeURIComponent(item.id)
+      },
       openBriefing(item) {
+        if (Store.setActiveEventId) Store.setActiveEventId(item.id)
         window.location.href = './field-rainfall-briefing.html?typhoon=' + encodeURIComponent(item.id)
       },
+      openReplay(item) {
+        if (!item || !item.id) return
+        if (Store.setActiveEventId) Store.setActiveEventId(item.id)
+        window.location.href = './forecast2-replay.html?eventId=' + encodeURIComponent(item.id)
+      },
       openForecast(item) {
+        if (Store.setActiveEventId) Store.setActiveEventId(item.id)
         window.location.href = './forecast2-tasks.html?eventId=' + encodeURIComponent(item.id)
       },
     },
@@ -197,7 +341,9 @@
                       <a-select v-model="searchForm.status" @change="applySearch">
                         <a-option value="all">全部状态</a-option>
                         <a-option value="active">进行中</a-option>
-                        <a-option value="ended">已结束</a-option>
+                        <a-option value="pending_replay">待复盘</a-option>
+                        <a-option value="reviewing">复盘中</a-option>
+                        <a-option value="replayed">已复盘</a-option>
                       </a-select>
                     </a-form-item>
                   </a-col>
@@ -215,7 +361,7 @@
         <a-card class="general-card">
           <div class="pro-toolbar">
             <div class="pro-toolbar-main">
-              <h2 class="pro-menu-title">台风/洪水场次</h2>
+              <h2 class="pro-menu-title">洪水场次</h2>
             </div>
             <div class="pro-toolbar-right">
               <a-button @click="refresh"><template #icon><icon-refresh /></template>刷新</a-button>
@@ -223,50 +369,76 @@
             </div>
           </div>
 
-          <div v-if="filtered.length" class="fw-typhoon-grid">
-            <article v-for="item in filtered" :key="item.id" class="fw-typhoon-card">
-              <div class="fw-typhoon-head">
-                <a-space size="mini" style="min-width:0;">
-                  <h4 class="fw-typhoon-name">{{ item.name }}</h4>
-                  <a-tag size="small" :color="item.type === 'typhoon' ? 'purple' : 'arcoblue'">{{ typeLabel(item.type) }}</a-tag>
-                </a-space>
-                <span class="fw-status-dot" :class="item.endTime ? 'is-ended' : 'is-active'">
-                  <i></i>{{ item.endTime ? '已结束' : '进行中' }}
-                </span>
-              </div>
-              <div class="fw-typhoon-lines">
-                <div class="fw-typhoon-line">编号：{{ item.code }}</div>
-                <div class="fw-typhoon-line fw-typhoon-line-split">
-                  <span>开始：{{ item.startTime }}</span>
-                  <span>结束：{{ item.endTime || '进行中' }}</span>
+          <div v-if="filtered.length">
+            <div class="fw-typhoon-grid">
+              <article
+                v-for="item in pagedList"
+                :key="item.id"
+                class="fw-typhoon-card"
+                role="button"
+                tabindex="0"
+                @click="enterFieldWork(item)"
+                @keydown.enter="enterFieldWork(item)"
+              >
+                <div class="fw-typhoon-head">
+                  <a-space size="mini" style="min-width:0;">
+                    <h4 class="fw-typhoon-name">{{ item.name }}</h4>
+                    <a-tag size="small" :color="item.type === 'typhoon' ? 'purple' : 'arcoblue'">{{ typeLabel(item.type) }}</a-tag>
+                  </a-space>
+                  <span class="fw-status-dot" :class="eventStatusInfo(item).cls">
+                    <i></i>{{ eventStatusInfo(item).label }}
+                  </span>
                 </div>
-                <div class="fw-typhoon-line">
-                  自动触发预报：
-                  <template v-if="item.autoForecast">已开启 · 每 {{ item.intervalHours || 6 }} 小时</template>
-                  <template v-else>未开启</template>
+                <div class="fw-typhoon-lines">
+                  <div class="fw-typhoon-line">编号：{{ item.code }}</div>
+                  <div class="fw-typhoon-line fw-typhoon-line-split">
+                    <span>开始：{{ item.startTime }}</span>
+                    <span>结束：{{ item.endTime || '进行中' }}</span>
+                  </div>
+                  <div class="fw-typhoon-line">
+                    自动触发预报：
+                    <template v-if="item.autoForecast">已开启 · 每 {{ item.intervalHours || 6 }} 小时</template>
+                    <template v-else>未开启</template>
+                  </div>
                 </div>
-              </div>
-              <div class="fw-typhoon-progress">
-                <div class="fw-typhoon-progress-row">
-                  <span>数据完成度 <b>{{ item.completion }}/12</b></span>
-                  <a class="fw-brief-link" title="查看关联水雨情简报" @click="openBriefing(item)">一份简报</a>
+                <div class="fw-typhoon-progress">
+                  <div class="fw-typhoon-progress-row">
+                    <span>数据完成度 <b>{{ briefingInfo(item).match != null ? (briefingInfo(item).match + '/' + briefingInfo(item).total) : '—' }}</b></span>
+                    <a class="fw-brief-link" title="查看关联水雨情简报" @click.stop="openBriefing(item)">{{ briefingInfo(item).count > 0 ? ('简报 ' + briefingInfo(item).count + ' 份') : '生成简报' }}</a>
+                  </div>
+                  <div class="fw-typhoon-progress-row">
+                    <span>预报任务 <b>{{ taskCount(item).total }}</b> 个</span>
+                    <a class="fw-brief-link" title="查看该场次关联预报调度方案" @click.stop="openForecast(item)">更多</a>
+                  </div>
                 </div>
-                <div class="fw-typhoon-progress-row">
-                  <span>预报任务 <b>{{ taskCount(item).total }}</b> 个</span>
-                  <a class="fw-brief-link" title="查看该场次关联预报调度方案" @click="openForecast(item)">更多</a>
+                <div class="fw-typhoon-foot">
+                  <a-button v-if="item.endTime" type="text" size="small" class="fw-btn-replay" @click.stop="openReplay(item)">
+                    <template #icon><icon-history /></template>复盘
+                  </a-button>
+                  <a-button type="text" size="small" class="fw-btn-edit" @click.stop="openEdit(item)">
+                    <template #icon><icon-edit /></template>修改
+                  </a-button>
+                  <a-button type="text" size="small" status="danger" @click.stop="removeTyphoon(item)">
+                    <template #icon><icon-delete /></template>删除
+                  </a-button>
                 </div>
-              </div>
-              <div class="fw-typhoon-foot">
-                <a-button type="text" size="small" class="fw-btn-edit" @click="openEdit(item)">
-                  <template #icon><icon-edit /></template>修改
-                </a-button>
-                <a-button type="text" size="small" status="danger" @click="removeTyphoon(item)">
-                  <template #icon><icon-delete /></template>删除
-                </a-button>
-              </div>
-            </article>
+              </article>
+            </div>
+            <div class="fw-typhoon-pager">
+              <span class="fw-count">{{ rangeText }}</span>
+              <a-pagination
+                :total="filtered.length"
+                :current="page"
+                :page-size="pageSize"
+                :page-size-options="[4, 8, 12, 16]"
+                show-page-size
+                size="small"
+                @change="onPageChange"
+                @page-size-change="onPageSizeChange"
+              />
+            </div>
           </div>
-          <a-empty v-else description="暂无符合条件的台风/洪水场次">
+          <a-empty v-else description="暂无符合条件的洪水场次">
             <a-button type="primary" @click="openCreate">新增场次</a-button>
           </a-empty>
         </a-card>
@@ -282,10 +454,22 @@
             <a-row :gutter="16">
               <a-col :span="24">
                 <a-form-item label="场次类型" required>
-                  <a-radio-group v-model="editor.type" type="button">
+                  <a-radio-group v-model="editor.type" type="button" @change="onTypeChange">
                     <a-radio value="rainstorm">暴雨</a-radio>
                     <a-radio value="typhoon">台风</a-radio>
                   </a-radio-group>
+                </a-form-item>
+              </a-col>
+              <a-col v-if="editor.type === 'typhoon'" :span="24">
+                <a-form-item label="关联影响余姚台风">
+                  <a-select
+                    v-model="editor.typhoonTrackId"
+                    :options="impactedTrackOptions"
+                    placeholder="根据台风路径选择对余姚市有影响的台风，自动生成场次名称"
+                    allow-clear
+                    allow-search
+                    @change="onSelectTyphoonTrack"
+                  />
                 </a-form-item>
               </a-col>
               <a-col :xs="24" :sm="12">

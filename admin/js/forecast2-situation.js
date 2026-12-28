@@ -73,8 +73,8 @@
         { key: 'township', label: '乡镇', icon: 'township' },
         { key: 'riverZoneArea', label: '河区', icon: 'riverZoneArea' },
         { key: 'levee', label: '堤防', icon: 'levee' },
-        { key: 'gate', label: '全域水闸', icon: 'gate' },
-        { key: 'allPumps', label: '全域泵站', icon: 'allPumps' },
+        { key: 'gate', label: '水闸', icon: 'gate' },
+        { key: 'allPumps', label: '泵站', icon: 'allPumps' },
       ],
     },
     {
@@ -181,6 +181,7 @@
     name: 'Forecast2SituationPage',
     components: {
       Forecast2G2Chart: window.Forecast2G2Chart,
+      MediaViewerModal: window.MediaViewerModal,
     },
     data() {
       const dataset = SD
@@ -189,7 +190,7 @@
           summary: {}, analytics: {}, riskItems: [], zoneRainStats: [],
           reservoirs: [], rivers: [], sections: [], flows: [], tides: [],
           rains: [], allRains: [], gates: [], pumps: [], allPumps: [],
-          levees: [], videos: [], drones: [], warehouses: [], shelters: [], floods: [], keyobjs: [],
+          levees: [], videos: [], drones: [], docks: [], warehouses: [], shelters: [], floods: [], keyobjs: [],
         }
       return {
         dataset,
@@ -204,7 +205,7 @@
         pumpOnlyBoundary: false,
         crossOpen: false,
         crossBranch: 'main',
-        layersOpen: false,
+        layersOpen: true,
         legendOpen: false,
         mapPanel: '',
         searchKw: '',
@@ -623,7 +624,7 @@
               : dev.type === 'level'
                 ? `${Number(r.level || 0).toFixed(2)} m`
                 : dev.type === 'flow'
-                  ? `入 ${r.inflow} / 出 ${r.outflow} m³/s`
+                  ? `出库 ${r.outflow} m³/s`
                   : '—'
             return {
               uid: dev.uid || `res-dev-${di}`,
@@ -659,12 +660,12 @@
             mnLinks: resMnLinks,
             kpis: [
               { label: '实时库水位', value: `${r.level.toFixed(2)} m`, sub: r.diffFlood >= 0 ? `较汛限 +${r.diffFlood.toFixed(2)} m` : `距汛限 ${r.diffFlood.toFixed(2)} m` },
-              { label: '当前入库 / 出库', value: `${r.inflow} / ${r.outflow}`, sub: '单位 m³/s' },
+              { label: '当前出库流量', value: `${r.outflow} m³/s`, sub: '实时泄流' },
               { label: '当前蓄水量 / 蓄水率', value: `${r.storage} 万m³`, sub: `占总库容 ${r.storagePct}% · 较昨日 ${r.storageDelta >= 0 ? '+' : ''}${r.storageDelta}` },
               { label: '库区24h雨量 / 可纳雨', value: `${r.areaRain.toFixed(1)} mm`, sub: `超设计可纳 ${r.rainToDesign}` },
             ],
             tabs: [
-              { key: 'process', label: '降雨-水位-出入库' },
+              { key: 'process', label: '降雨-水位-出库' },
               { key: 'archive', label: '坝体剖面与档案' },
               { key: 'rule', label: '水位库容与控运' },
               { key: 'video', label: '视频监控' },
@@ -694,7 +695,6 @@
               { title: '时刻', dataIndex: 'time', width: 120 },
               { title: '雨量(mm)', dataIndex: 'rain', width: 80 },
               { title: '水位(m)', dataIndex: 'level', width: 80 },
-              { title: '入库(m³/s)', dataIndex: 'inflow', width: 88 },
               { title: '出库(m³/s)', dataIndex: 'outflow', width: 88 },
             ],
             tableRows: series,
@@ -1184,24 +1184,6 @@
           }
         }
 
-        if (kind === 'video' || kind === 'drone') {
-          const list = this.mediaPopupKind === 'drone' ? d.drones : d.videos
-          const kw = String(this.mediaSearch || '').trim().toLowerCase()
-          const filtered = kw ? list.filter((x) => x.name.toLowerCase().includes(kw) || (x.group || '').toLowerCase().includes(kw)) : list
-          const cur = list.find((x) => x.key === this.mediaPopupId) || filtered[0] || list[0]
-          return {
-            kind: 'media',
-            title: cur ? cur.name : '监控画面',
-            typeLabel: this.mediaPopupKind === 'drone' ? '巡检无人机' : '监控',
-            statusTag: { text: cur ? cur.status : '—', color: (cur && cur.online) ? 'green' : 'gray' },
-            subtitle: cur ? `${cur.group} ｜ ${cur.route || cur.scene || '实时视频流'}` : '',
-            list: filtered,
-            cur,
-            isDrone: this.mediaPopupKind === 'drone',
-            sceneSvg: cur ? SD.buildVideoSceneSvg(cur.name, cur.scene || cur.route, cur.online, this.mediaPopupKind === 'drone') : '',
-          }
-        }
-
         if (['warehouse', 'shelter', 'flood', 'keyobj'].includes(kind)) {
           const pool = kind === 'warehouse'
             ? d.warehouses
@@ -1489,10 +1471,13 @@
         return w > 640 ? 212 : 0
       },
       getFitBoundsOpts() {
-        if (!this.drawerOpen || !this.map || this.map.getSize().x <= 640) {
+        if (!this.map || this.map.getSize().x <= 640) {
           return { padding: [18, 18] }
         }
-        return { paddingTopLeft: [24, 24], paddingBottomRight: [436, 24] }
+        const w = this.map.getSize().x
+        const leftPad = this.layersOpen && w > 960 ? 296 : 24
+        const rightPad = this.drawerOpen ? 436 : 24
+        return { paddingTopLeft: [leftPad, 16], paddingBottomRight: [rightPad, 16] }
       },
       flyToVisualCenter(coord, targetZoom) {
         if (!this.map || !coord || coord.length < 2) return
@@ -1559,7 +1544,7 @@
       resetMapView() {
         if (!this.map) return
         if (this.yuyaoBounds) {
-          this.map.fitBounds(this.yuyaoBounds, this.getFitBoundsOpts())
+          this.map.fitBounds(this.yuyaoBounds, Object.assign({}, this.getFitBoundsOpts(), { animate: false }))
           this.homeZoom = this.map.getZoom()
         } else {
           this.map.setView(MAP_HOME.center, MAP_HOME.zoom)
@@ -1621,15 +1606,57 @@
         }
         this.openPopup(kind, key, flyToCoord)
       },
+      openMediaWall(tab, cameraId) {
+        if (!this.$refs.mediaViewer) return
+        this.$refs.mediaViewer.open({
+          tab: tab || 'cam',
+          cameraId: cameraId || '',
+          layout: cameraId ? 1 : 4,
+        })
+      },
+      onMediaLocate(kind, item) {
+        if (!this.map || !item) return
+        const lat = item.latitude != null ? Number(item.latitude) : (Array.isArray(item.coord) ? Number(item.coord[0]) : null)
+        const lng = item.longitude != null ? Number(item.longitude) : (Array.isArray(item.coord) ? Number(item.coord[1]) : null)
+        if (Number.isFinite(lat) && Number.isFinite(lng)) {
+          this.flyToVisualCenter([lat, lng], Math.max(this.map.getZoom(), 12))
+        }
+      },
+      onMediaUpdated() {
+        if (!SD || typeof SD.buildDataset !== 'function') return
+        const fresh = SD.buildDataset(this.dataset.nowTs || Date.now())
+        if (fresh) {
+          this.dataset.videos = fresh.videos || []
+          this.dataset.drones = fresh.drones || []
+          this.dataset.docks = fresh.docks || []
+          if (fresh.analytics && fresh.analytics.media && this.dataset.analytics) {
+            this.dataset.analytics.media = fresh.analytics.media
+          }
+        }
+      },
       openPopup(kind, key, coordOrFly) {
+        if (kind === 'video' || kind === 'drone' || kind === 'dock') {
+          this.popup = null
+          if (coordOrFly && this.map) {
+            const target = Array.isArray(coordOrFly) ? coordOrFly : null
+            if (target) this.flyToVisualCenter(target, Math.max(this.map.getZoom(), 12))
+          }
+          if (this.$refs.mediaViewer) {
+            this.$refs.mediaViewer.open({
+              tab: kind === 'video' ? 'cam' : kind,
+              cameraId: kind === 'video' ? key : '',
+              droneId: kind === 'drone' ? key : '',
+              dockId: kind === 'dock' ? key : '',
+              layout: 1,
+            })
+          }
+          this.renderOverlays()
+          return
+        }
         this.popupTab = 'process'
         this.popupPointFilter = 'all'
         this.popupView = 'chart'
         this.resCamIdx = 0
-        if (kind === 'video' || kind === 'drone') {
-          this.mediaPopupKind = kind
-          this.mediaPopupId = key
-        }
         this.popup = { kind, key }
         this.renderOverlays()
         if (coordOrFly && this.map) {
@@ -1655,12 +1682,14 @@
         const map = L.map(this.$refs.mapCanvas, {
           center: MAP_HOME.center,
           zoom: MAP_HOME.zoom,
+          zoomSnap: 0.5,
+          zoomDelta: 0.5,
           minZoom: 6,
           maxZoom: 16,
           zoomControl: false,
           attributionControl: true,
         })
-        L.control.zoom({ position: 'topright' }).addTo(map)
+        L.control.zoom({ position: 'bottomright' }).addTo(map)
         this.map = map
         this.setBasemap(this.basemap)
         this.weatherRenderer = L.svg({ padding: 0.35 })
@@ -1677,7 +1706,7 @@
           })
           this.yuyaoClipPoly = L.polygon(rings, { renderer: this.weatherRenderer, stroke: false, fillOpacity: 0, interactive: false }).addTo(map)
           this.yuyaoBounds = this.yuyaoClipPoly.getBounds()
-          map.fitBounds(this.yuyaoBounds, this.getFitBoundsOpts())
+          map.fitBounds(this.yuyaoBounds, Object.assign({}, this.getFitBoundsOpts(), { animate: false }))
           this.homeZoom = map.getZoom()
         }
 
@@ -2281,9 +2310,8 @@
           <div class="f2-sit-map-pane">
             <div ref="mapCanvas" class="f2-sit-map-canvas"></div>
 
-            <!-- 顶部左侧快捷入口与实况监测状态条 -->
+            <!-- 顶部左侧实况监测状态条 -->
             <div class="f2-sit-top-bar">
-              <a-button size="small" type="primary" class="f2-sit-top-action" @click="goCreateForecast">方案制作</a-button>
               <div class="f2-sit-top-chip">
                 <span class="f2-sit-live-dot"></span>
                 <span>实时监测 · {{ dataset.updatedAt }}</span>
@@ -2443,13 +2471,13 @@
                     <div class="f2-legend-row"><span class="f2-legend-dot" style="background:#86909C;"></span>离线 ({{ legendCounts.flow.offline }})</div>
                   </div>
                   <div v-if="layers.gate" class="f2-legend-group">
-                    <div class="f2-legend-row"><span class="f2-layer-name">全域水闸</span></div>
+                    <div class="f2-legend-row"><span class="f2-layer-name">水闸</span></div>
                     <div class="f2-legend-row"><span class="f2-legend-dot" style="background:#009A29;"></span>开闸 ({{ legendCounts.gate.open }})</div>
                     <div class="f2-legend-row"><span class="f2-legend-dot" style="background:#3491FA;"></span>关闸 ({{ legendCounts.gate.close }})</div>
                     <div class="f2-legend-row"><span class="f2-legend-dot" style="background:#86909C;"></span>离线 ({{ legendCounts.gate.offline }})</div>
                   </div>
                   <div v-if="layers.allPumps" class="f2-legend-group">
-                    <div class="f2-legend-row"><span class="f2-layer-name">全域泵站</span></div>
+                    <div class="f2-legend-row"><span class="f2-layer-name">泵站</span></div>
                     <div class="f2-legend-row"><span class="f2-legend-dot" style="background:#009A29;"></span>运行 ({{ legendCounts.pump.run }})</div>
                     <div class="f2-legend-row"><span class="f2-legend-dot" style="background:#3491FA;"></span>停运 ({{ legendCounts.pump.stop }})</div>
                     <div class="f2-legend-row"><span class="f2-legend-dot" style="background:#86909C;"></span>离线 ({{ legendCounts.pump.offline }})</div>
@@ -2549,43 +2577,8 @@
               </div>
 
               <div class="f2-nonblock-popup-body">
-                <!-- 视频 / 无人机双栏媒体视图 -->
-                <template v-if="popupMeta.kind === 'media'">
-                  <div class="f2-sit-media-split">
-                    <div class="f2-sit-media-list">
-                      <a-radio-group v-model="mediaPopupKind" type="button" size="mini" style="width:100%;margin-bottom:6px;" @change="mediaPopupId = ''">
-                        <a-radio value="video">视频 ({{ dataset.videos.length }})</a-radio>
-                        <a-radio value="drone">无人机 ({{ dataset.drones.length }})</a-radio>
-                      </a-radio-group>
-                      <a-input-search v-model="mediaSearch" size="mini" allow-clear placeholder="筛选点位/航线" style="margin-bottom:6px;" />
-                      <div class="f2-sit-media-items">
-                        <div
-                          v-for="m in popupMeta.list"
-                          :key="m.key"
-                          class="f2-sit-media-item"
-                          :class="{ 'is-on': popupMeta.cur && popupMeta.cur.key === m.key }"
-                          @click="mediaPopupId = m.key"
-                        >
-                          <span>{{ m.name }}</span>
-                          <a-tag size="mini" :color="m.online ? 'green' : 'gray'">{{ m.status }}</a-tag>
-                        </div>
-                      </div>
-                    </div>
-                    <div class="f2-sit-media-stage">
-                      <div v-html="popupMeta.sceneSvg"></div>
-                      <a-descriptions v-if="popupMeta.cur" :column="2" bordered size="mini" style="margin-top:8px;">
-                        <a-descriptions-item label="所属分组">{{ popupMeta.cur.group }}</a-descriptions-item>
-                        <a-descriptions-item label="设备状态">{{ popupMeta.cur.status }}</a-descriptions-item>
-                        <a-descriptions-item v-if="popupMeta.isDrone" label="航高 / 航速">{{ popupMeta.cur.alt }}m / {{ popupMeta.cur.speed }}m/s</a-descriptions-item>
-                        <a-descriptions-item v-if="popupMeta.isDrone" label="剩余电量">{{ popupMeta.cur.battery }}%</a-descriptions-item>
-                        <a-descriptions-item :span="2" :label="popupMeta.isDrone ? '巡检航线' : '监控场景'">{{ popupMeta.cur.route || popupMeta.cur.scene }}</a-descriptions-item>
-                      </a-descriptions>
-                    </div>
-                  </div>
-                </template>
-
                 <!-- 台风路径弹窗 -->
-                <template v-else-if="popupMeta.kind === 'typhoon'">
+                <template v-if="popupMeta.kind === 'typhoon'">
                   <div class="f2-popup-kpis">
                     <div v-for="(k, ki) in popupMeta.kpis" :key="ki" class="f2-popup-kpi">
                       <div class="f2-popup-kpi-label">{{ k.label }}</div>
@@ -2684,9 +2677,9 @@
                           <span>数据来源于关联水库主测站：<strong>{{ popupMeta.primarySourceNote.name }}（{{ popupMeta.primarySourceNote.code }}）</strong></span>
                           <a-link @click="focusAndOpenStationCode(popupMeta.primarySourceNote.code)">查看主测站详情 &gt;</a-link>
                         </div>
-                        <div class="f2-sub-meta" style="margin-bottom:4px;">水库实测降雨—出入库流量—库水位三联同步过程</div>
+                        <div class="f2-sub-meta" style="margin-bottom:4px;">水库实测降雨—出库流量—库水位三联同步过程</div>
                         <forecast2-g2-chart v-if="popupMeta.triadSpecs.rainSpec" :key="'res-r-' + popup.key + '-' + popupWindow + '-' + popupStep" :spec="popupMeta.triadSpecs.rainSpec" :height="112" aria-label="水库面雨量过程" />
-                        <forecast2-g2-chart v-if="popupMeta.triadSpecs.flowSpec" :key="'res-f-' + popup.key + '-' + popupWindow + '-' + popupStep" :spec="popupMeta.triadSpecs.flowSpec" :height="152" aria-label="水库出入库流量过程" />
+                        <forecast2-g2-chart v-if="popupMeta.triadSpecs.flowSpec" :key="'res-f-' + popup.key + '-' + popupWindow + '-' + popupStep" :spec="popupMeta.triadSpecs.flowSpec" :height="152" aria-label="水库出库流量过程" />
                         <forecast2-g2-chart v-if="popupMeta.triadSpecs.levelSpec" :key="'res-l-' + popup.key + '-' + popupWindow + '-' + popupStep" :spec="popupMeta.triadSpecs.levelSpec" :height="168" aria-label="水库实测水位过程" />
                       </template>
                       <template v-else-if="popupMeta.processCharts && popupMeta.processCharts.length">
@@ -2837,17 +2830,20 @@
                   <!-- Tab D: 现场视频监控 -->
                   <template v-else-if="popupTab === 'video'">
                     <template v-if="popupMeta.cams && popupMeta.cams.length">
-                      <a-space wrap style="margin-bottom:8px;">
-                        <a-button
-                          v-for="(cam, idx) in popupMeta.cams"
-                          :key="cam.id"
-                          size="mini"
-                          :type="resCamIdx === idx ? 'primary' : 'outline'"
-                          @click="resCamIdx = idx"
-                        >
-                          {{ cam.shortName }}（{{ cam.stateLabel }}）
-                        </a-button>
-                      </a-space>
+                      <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px;margin-bottom:8px;">
+                        <a-space wrap>
+                          <a-button
+                            v-for="(cam, idx) in popupMeta.cams"
+                            :key="cam.id"
+                            size="mini"
+                            :type="resCamIdx === idx ? 'primary' : 'outline'"
+                            @click="resCamIdx = idx"
+                          >
+                            {{ cam.shortName }}（{{ cam.stateLabel }}）
+                          </a-button>
+                        </a-space>
+                        <a-button size="mini" type="primary" @click="openMediaWall('cam', popupMeta.curCam && popupMeta.curCam.id)">多画面查看</a-button>
+                      </div>
                       <div v-if="popupMeta.curCam" v-html="videoSceneSvg(popupMeta.curCam.name, popupMeta.curCam.ptz, popupMeta.curCam.state !== 'off', false)"></div>
                     </template>
                     <div v-else-if="['river', 'section', 'flow', 'rain', 'tide', 'station'].includes(popupMeta.kind)" class="f2-popup-empty">
@@ -2874,7 +2870,7 @@
           <aside v-show="drawerOpen" class="f2-sit-drawer" aria-label="实时风险监测与运行态势抽屉" @wheel.stop>
             <div class="f2-sit-drawer-body">
               <a-tabs v-model:active-key="drawerTab" size="medium" class="f2-sit-drawer-tabs">
-                <!-- Tab 1: 概览（聚焦 降雨 / 风险 / 运行 / 潮位 四大主题） -->
+                <!-- Tab 1: 概览（聚焦 降雨 / 水库 / 河道 / 运行 / 潮位） -->
                 <a-tab-pane key="overview" title="概览">
                   <!-- 1. 降雨 -->
                   <section class="f2-sit-stat-block" aria-label="概览-雨量实况">
@@ -2882,14 +2878,24 @@
                       <span class="f2-sit-sec-label"><i class="f2-sit-sec-dot" style="background:#165DFF;"></i>降雨</span>
                       <a-link size="mini" @click="drawerTab = 'rain'">明细 &gt;</a-link>
                     </div>
-                    <div class="f2-sit-tab-stats" v-if="analytics.rain" style="margin-bottom:4px;">
-                      <div class="f2-sit-mini-stat"><span>24h面雨量</span><strong>{{ analytics.rain.avg24h }} mm</strong><small>最大 {{ analytics.rain.topZone }}</small></div>
-                      <div class="f2-sit-mini-stat" style="cursor:pointer;" @click="focusAndOpen('rain', dataset.rains.reduce((a,b)=>b.rain24h>a.rain24h?b:a, dataset.rains[0]).key, true)">
-                        <span>极值测站</span><strong style="color:#F53F3F;">{{ analytics.rain.max24Val }} mm</strong><small>{{ analytics.rain.max24Name }}</small>
+                    <div class="f2-sit-stat-strip is-3" v-if="analytics.rain" style="margin-bottom:4px;">
+                      <div class="f2-sit-strip-item" :title="'最大片区：' + analytics.rain.topZone">
+                        <span class="f2-sit-strip-lbl">24h面雨量</span>
+                        <strong class="f2-sit-strip-val">{{ analytics.rain.avg24h }}<small>mm</small></strong>
+                        <span class="f2-sit-strip-sub">{{ analytics.rain.topZone }}</span>
                       </div>
-                      <div class="f2-sit-mini-stat"><span>强降雨站</span><strong>{{ analytics.rain.h24Cnt }} / {{ analytics.rain.h3Cnt }} / {{ analytics.rain.h1Cnt }}</strong><small>24h / 3h / 1h</small></div>
+                      <div class="f2-sit-strip-item is-click" :title="analytics.rain.max24Name" @click="focusAndOpen('rain', dataset.rains.reduce((a,b)=>b.rain24h>a.rain24h?b:a, dataset.rains[0]).key, true)">
+                        <span class="f2-sit-strip-lbl">极值测站</span>
+                        <strong class="f2-sit-strip-val" style="color:#F53F3F;">{{ analytics.rain.max24Val }}<small>mm</small></strong>
+                        <span class="f2-sit-strip-sub">{{ analytics.rain.max24Name }}</span>
+                      </div>
+                      <div class="f2-sit-strip-item" title="24h>100mm / 3h>50mm / 1h>30mm">
+                        <span class="f2-sit-strip-lbl">强雨站(24/3/1h)</span>
+                        <strong class="f2-sit-strip-val">{{ analytics.rain.h24Cnt }}/{{ analytics.rain.h3Cnt }}/{{ analytics.rain.h1Cnt }}</strong>
+                        <span class="f2-sit-strip-sub">超阈值站数</span>
+                      </div>
                     </div>
-                    <forecast2-g2-chart v-if="cityRainProcessSpec" :spec="cityRainProcessSpec" :height="118" aria-label="近24h降雨分布" />
+                    <forecast2-g2-chart v-if="cityRainProcessSpec" :spec="cityRainProcessSpec" :height="156" aria-label="近24h降雨分布" />
                     <div class="f2-sub-meta" style="text-align:center;margin-top:0;line-height:1.2;">近24h降雨分布</div>
                   </section>
 
@@ -2899,10 +2905,22 @@
                       <span class="f2-sit-sec-label"><i class="f2-sit-sec-dot" style="background:#F7BA1E;"></i>水库水情</span>
                       <a-link size="mini" @click="drawerTab = 'reservoir'">明细 &gt;</a-link>
                     </div>
-                    <div class="f2-sit-tab-stats" v-if="analytics.reservoir">
-                      <div class="f2-sit-mini-stat"><span>超汛限 / 总数</span><strong :style="{ color: analytics.reservoir.overLimit ? '#F7BA1E' : '#009A29' }">{{ analytics.reservoir.overLimit }} / {{ analytics.reservoir.total }} 座</strong><small>超设计 {{ analytics.reservoir.overDesign }} 座</small></div>
-                      <div class="f2-sit-mini-stat"><span>总蓄量 / 蓄水率</span><strong>{{ analytics.reservoir.totalStorage }}万m³</strong><small>蓄水率 {{ analytics.reservoir.storagePct }}%</small></div>
-                      <div class="f2-sit-mini-stat"><span>总入 / 出库</span><strong>{{ analytics.reservoir.totalInflow }}/{{ analytics.reservoir.totalOutflow }}</strong><small>净入 {{ analytics.reservoir.netInflow >= 0 ? '+' : '' }}{{ analytics.reservoir.netInflow }} m³/s</small></div>
+                    <div class="f2-sit-stat-strip is-3" v-if="analytics.reservoir">
+                      <div class="f2-sit-strip-item">
+                        <span class="f2-sit-strip-lbl">超汛限/总数</span>
+                        <strong class="f2-sit-strip-val" :style="{ color: analytics.reservoir.overLimit ? '#F7BA1E' : '#009A29' }">{{ analytics.reservoir.overLimit }}/{{ analytics.reservoir.total }}<small>座</small></strong>
+                        <span class="f2-sit-strip-sub">超设计 {{ analytics.reservoir.overDesign }} 座</span>
+                      </div>
+                      <div class="f2-sit-strip-item">
+                        <span class="f2-sit-strip-lbl">总蓄/蓄水率</span>
+                        <strong class="f2-sit-strip-val">{{ analytics.reservoir.storagePct }}<small>%</small></strong>
+                        <span class="f2-sit-strip-sub">{{ analytics.reservoir.totalStorage }}万m³</span>
+                      </div>
+                      <div class="f2-sit-strip-item">
+                        <span class="f2-sit-strip-lbl">总出库流量</span>
+                        <strong class="f2-sit-strip-val">{{ analytics.reservoir.totalOutflow }}<small>m³/s</small></strong>
+                        <span class="f2-sit-strip-sub">实时下泄合计</span>
+                      </div>
                     </div>
                   </section>
 
@@ -2912,14 +2930,26 @@
                       <span class="f2-sit-sec-label"><i class="f2-sit-sec-dot" style="background:#F53F3F;"></i>河道水情</span>
                       <a-link size="mini" @click="drawerTab = 'river'; drawerSubTab.river = 'station'">明细 &gt;</a-link>
                     </div>
-                    <div class="f2-sit-tab-stats" v-if="analytics.river">
-                      <div class="f2-sit-mini-stat"><span>超保 / 超警</span><strong style="color:#F53F3F;">{{ analytics.river.overEnsure }} / {{ analytics.river.overWarn }} 站</strong><small>共监测 {{ analytics.river.total }} 站</small></div>
-                      <div class="f2-sit-mini-stat"><span>最高水位站</span><strong>{{ analytics.river.maxLevel }} m</strong><small>{{ analytics.river.maxName }}站</small></div>
-                      <div class="f2-sit-mini-stat"><span>最小超高</span><strong>{{ analytics.river.minFree }} m</strong><small>{{ analytics.river.minFreeName }}站</small></div>
+                    <div class="f2-sit-stat-strip is-3" v-if="analytics.river">
+                      <div class="f2-sit-strip-item">
+                        <span class="f2-sit-strip-lbl">超保/超警</span>
+                        <strong class="f2-sit-strip-val" style="color:#F53F3F;">{{ analytics.river.overEnsure }}/{{ analytics.river.overWarn }}<small>站</small></strong>
+                        <span class="f2-sit-strip-sub">监测 {{ analytics.river.total }} 站</span>
+                      </div>
+                      <div class="f2-sit-strip-item">
+                        <span class="f2-sit-strip-lbl">最高水位</span>
+                        <strong class="f2-sit-strip-val">{{ analytics.river.maxLevel }}<small>m</small></strong>
+                        <span class="f2-sit-strip-sub">{{ analytics.river.maxName }}站</span>
+                      </div>
+                      <div class="f2-sit-strip-item">
+                        <span class="f2-sit-strip-lbl">最小超高</span>
+                        <strong class="f2-sit-strip-val">{{ analytics.river.minFree }}<small>m</small></strong>
+                        <span class="f2-sit-strip-sub">{{ analytics.river.minFreeName }}站</span>
+                      </div>
                     </div>
                   </section>
 
-                  <!-- 3. 运行（闸泵站外排运行） -->
+                  <!-- 4. 运行（闸泵站外排运行） -->
                   <section class="f2-sit-stat-block" aria-label="概览-闸泵站运行">
                     <div class="f2-sit-sec-title">
                       <span class="f2-sit-sec-label"><i class="f2-sit-sec-dot" style="background:#009A29;"></i>运行</span>
@@ -2928,38 +2958,77 @@
                         <a-link size="mini" @click="drawerTab = 'works'; drawerSubTab.works = 'pump'">泵站 &gt;</a-link>
                       </a-space>
                     </div>
-                    <div class="f2-sit-tab-stats" v-if="analytics.gate && analytics.pump" style="grid-template-columns:repeat(2,minmax(0,1fr));">
-                      <div class="f2-sit-mini-stat"><span>水闸开启</span><strong style="color:#009A29;">{{ analytics.gate.openCnt }} / {{ analytics.gate.total }} 座</strong><small>过闸 {{ analytics.gate.totalFlow }} m³/s · 离线 {{ analytics.gate.offlineCnt }}</small></div>
-                      <div class="f2-sit-mini-stat"><span>泵站运行</span><strong style="color:#009A29;">{{ analytics.pump.allRunCnt }} / {{ analytics.pump.allTotal }} 座</strong><small>边界站抽排 {{ analytics.pump.boundaryFlow }} m³/s</small></div>
+                    <div class="f2-sit-stat-strip is-2" v-if="analytics.gate && analytics.pump">
+                      <div class="f2-sit-strip-item">
+                        <span class="f2-sit-strip-lbl">水闸开启</span>
+                        <strong class="f2-sit-strip-val" style="color:#009A29;">{{ analytics.gate.openCnt }}/{{ analytics.gate.total }}<small>座</small></strong>
+                        <span class="f2-sit-strip-sub">过闸 {{ analytics.gate.totalFlow }}m³/s · 离线 {{ analytics.gate.offlineCnt }}</span>
+                      </div>
+                      <div class="f2-sit-strip-item">
+                        <span class="f2-sit-strip-lbl">泵站运行</span>
+                        <strong class="f2-sit-strip-val" style="color:#009A29;">{{ analytics.pump.allRunCnt }}/{{ analytics.pump.allTotal }}<small>座</small></strong>
+                        <span class="f2-sit-strip-sub">边界抽排 {{ analytics.pump.boundaryFlow }}m³/s</span>
+                      </div>
                     </div>
                   </section>
 
-                  <!-- 4. 潮位 -->
+                  <!-- 5. 潮位 -->
                   <section class="f2-sit-stat-block" aria-label="概览-外江潮位" style="margin-bottom:0;">
                     <div class="f2-sit-sec-title">
                       <span class="f2-sit-sec-label"><i class="f2-sit-sec-dot" style="background:#FF7D00;"></i>潮位</span>
                       <a-link size="mini" @click="drawerTab = 'works'; drawerSubTab.works = 'tide'">明细 &gt;</a-link>
                     </div>
-                    <div class="f2-sit-tab-stats" v-if="analytics.tide">
-                      <div class="f2-sit-mini-stat"><span>自排 / 顶托</span><strong>{{ analytics.tide.canDrain }} / {{ analytics.tide.blocked }} 站</strong><small>离线 {{ analytics.tide.offlineCnt }} · 共 {{ analytics.tide.total }} 站</small></div>
-                      <div class="f2-sit-mini-stat"><span>最高潮位</span><strong style="color:#FF7D00;">{{ analytics.tide.maxTide }} m</strong><small>{{ analytics.tide.maxName }}</small></div>
-                      <div class="f2-sit-mini-stat"><span>最大水头差</span><strong>{{ analytics.tide.bestDiff >= 0 ? '+' : '' }}{{ analytics.tide.bestDiff }} m</strong><small>{{ analytics.tide.bestDiffName }}</small></div>
+                    <div class="f2-sit-stat-strip is-3" v-if="analytics.tide">
+                      <div class="f2-sit-strip-item">
+                        <span class="f2-sit-strip-lbl">自排/顶托</span>
+                        <strong class="f2-sit-strip-val">{{ analytics.tide.canDrain }}/{{ analytics.tide.blocked }}<small>站</small></strong>
+                        <span class="f2-sit-strip-sub">离线 {{ analytics.tide.offlineCnt }} · 共 {{ analytics.tide.total }}</span>
+                      </div>
+                      <div class="f2-sit-strip-item">
+                        <span class="f2-sit-strip-lbl">最高潮位</span>
+                        <strong class="f2-sit-strip-val" style="color:#FF7D00;">{{ analytics.tide.maxTide }}<small>m</small></strong>
+                        <span class="f2-sit-strip-sub">{{ analytics.tide.maxName }}</span>
+                      </div>
+                      <div class="f2-sit-strip-item">
+                        <span class="f2-sit-strip-lbl">最大水头差</span>
+                        <strong class="f2-sit-strip-val">{{ analytics.tide.bestDiff >= 0 ? '+' : '' }}{{ analytics.tide.bestDiff }}<small>m</small></strong>
+                        <span class="f2-sit-strip-sub">{{ analytics.tide.bestDiffName }}</span>
+                      </div>
                     </div>
                   </section>
                 </a-tab-pane>
 
-                <!-- Tab 2: 水库（全量在册水库 + 蓄水/泄流统计分析） -->
+                <!-- Tab 2: 水库（全量在册水库 + 精简统计条 + 分页列表） -->
                 <a-tab-pane key="reservoir" title="水库">
-                  <div class="f2-sit-tab-stats" v-if="analytics.reservoir">
-                    <div class="f2-sit-mini-stat"><span>总蓄水量 / 蓄水率</span><strong>{{ analytics.reservoir.totalStorage }}万m³</strong><small>占总库容 {{ analytics.reservoir.storagePct }}%</small></div>
-                    <div class="f2-sit-mini-stat"><span>超汛限 / 正常</span><strong :style="{ color: analytics.reservoir.overLimit ? '#F7BA1E' : '#009A29' }">{{ analytics.reservoir.overLimit }} / {{ analytics.reservoir.normal }} 座</strong><small>超设计 {{ analytics.reservoir.overDesign }} 座</small></div>
-                    <div class="f2-sit-mini-stat"><span>入库 / 出库合计</span><strong>{{ analytics.reservoir.totalInflow }} / {{ analytics.reservoir.totalOutflow }}</strong><small>净入 {{ analytics.reservoir.netInflow >= 0 ? '+' : '' }}{{ analytics.reservoir.netInflow }} m³/s</small></div>
+                  <div class="f2-sit-stat-strip is-3" v-if="analytics.reservoir" style="margin-bottom:6px;">
+                    <div class="f2-sit-strip-item">
+                      <span class="f2-sit-strip-lbl">超汛限/正常</span>
+                      <strong class="f2-sit-strip-val" :style="{ color: analytics.reservoir.overLimit ? '#F7BA1E' : '#009A29' }">{{ analytics.reservoir.overLimit }}/{{ analytics.reservoir.normal }}<small>座</small></strong>
+                      <span class="f2-sit-strip-sub">超设计 {{ analytics.reservoir.overDesign }} 座</span>
+                    </div>
+                    <div class="f2-sit-strip-item">
+                      <span class="f2-sit-strip-lbl">蓄水率</span>
+                      <strong class="f2-sit-strip-val">{{ analytics.reservoir.storagePct }}<small>%</small></strong>
+                      <span class="f2-sit-strip-sub">{{ analytics.reservoir.totalStorage }}万m³</span>
+                    </div>
+                    <div class="f2-sit-strip-item">
+                      <span class="f2-sit-strip-lbl">出库合计</span>
+                      <strong class="f2-sit-strip-val">{{ analytics.reservoir.totalOutflow }}<small>m³/s</small></strong>
+                      <span class="f2-sit-strip-sub">实时下泄合计</span>
+                    </div>
                   </div>
                   <div class="f2-sit-drawer-filter" style="margin-bottom:6px;">
                     <a-input-search v-model="drawerSearch" size="mini" allow-clear placeholder="检索水库名称/水系" style="flex:1;" />
                     <a-space size="mini"><span class="f2-sub-meta">仅看超限</span><a-switch v-model="drawerOnlyAlert" size="small" /></a-space>
                   </div>
-                  <a-table :data="drawerReservoirs" :pagination="false" size="mini" :bordered="false" @row-click="(r) => focusAndOpen('reservoir', r.key, r.coord)">
+                  <a-table
+                    key="tbl-reservoir"
+                    :data="drawerReservoirs"
+                    :pagination="{ pageSize: 8, simple: true, showTotal: true, size: 'mini' }"
+                    size="mini"
+                    :bordered="false"
+                    @row-click="(r) => focusAndOpen('reservoir', r.key, r.coord)"
+                  >
                     <template #columns>
                       <a-table-column title="水库" :width="84">
                         <template #cell="{ record }">
@@ -2976,8 +3045,8 @@
                       <a-table-column title="蓄水率" :width="60">
                         <template #cell="{ record }">{{ record.storagePct }}%</template>
                       </a-table-column>
-                      <a-table-column title="入/出库" :width="72">
-                        <template #cell="{ record }">{{ record.inflow }}/{{ record.outflow }}</template>
+                      <a-table-column title="出库(m³/s)" :width="76">
+                        <template #cell="{ record }">{{ record.outflow }}</template>
                       </a-table-column>
                       <a-table-column title="状态" :width="62">
                         <template #cell="{ record }"><a-tag size="mini" :color="record.online === false ? 'gray' : (record.status === '超设计' ? 'red' : (record.status === '超汛限' ? 'orange' : 'green'))">{{ record.status }}</a-tag></template>
@@ -2986,7 +3055,7 @@
                   </a-table>
                 </a-tab-pane>
 
-                <!-- Tab 3: 河道（水位站 / 断面 / 流量站 / 堤防 + 分项统计分析） -->
+                <!-- Tab 3: 河道（水位站 / 断面 / 流量站 / 堤防 + 精简统计条 + 分页列表） -->
                 <a-tab-pane key="river" title="河道">
                   <a-radio-group v-model="drawerSubTab.river" type="button" size="mini" style="margin-bottom:6px;width:100%;">
                     <a-radio value="station">水位({{ dataset.rivers.length }})</a-radio>
@@ -2995,22 +3064,58 @@
                     <a-radio value="levee">堤防({{ dataset.levees.length }})</a-radio>
                   </a-radio-group>
 
-                  <div class="f2-sit-tab-stats" v-if="drawerSubTab.river === 'station' && analytics.river">
-                    <div class="f2-sit-mini-stat"><span>超保 / 超警 / 正常</span><strong style="color:#FF7D00;">{{ analytics.river.overEnsure }} / {{ analytics.river.overWarn }} / {{ analytics.river.normal }}</strong><small>共 {{ analytics.river.total }} 个监测站</small></div>
-                    <div class="f2-sit-mini-stat"><span>当前最高水位站</span><strong>{{ analytics.river.maxLevel }} m</strong><small>{{ analytics.river.maxName }}站</small></div>
-                    <div class="f2-sit-mini-stat"><span>最小堤顶超高</span><strong>{{ analytics.river.minFree }} m</strong><small>{{ analytics.river.minFreeName }}站</small></div>
+                  <div class="f2-sit-stat-strip is-3" v-if="drawerSubTab.river === 'station' && analytics.river" style="margin-bottom:6px;">
+                    <div class="f2-sit-strip-item">
+                      <span class="f2-sit-strip-lbl">超保/超警</span>
+                      <strong class="f2-sit-strip-val" style="color:#FF7D00;">{{ analytics.river.overEnsure }}/{{ analytics.river.overWarn }}<small>站</small></strong>
+                      <span class="f2-sit-strip-sub">正常 {{ analytics.river.normal }} 站</span>
+                    </div>
+                    <div class="f2-sit-strip-item">
+                      <span class="f2-sit-strip-lbl">最高水位</span>
+                      <strong class="f2-sit-strip-val">{{ analytics.river.maxLevel }}<small>m</small></strong>
+                      <span class="f2-sit-strip-sub">{{ analytics.river.maxName }}站</span>
+                    </div>
+                    <div class="f2-sit-strip-item">
+                      <span class="f2-sit-strip-lbl">最小超高</span>
+                      <strong class="f2-sit-strip-val">{{ analytics.river.minFree }}<small>m</small></strong>
+                      <span class="f2-sit-strip-sub">{{ analytics.river.minFreeName }}站</span>
+                    </div>
                   </div>
-                  <div class="f2-sit-tab-stats" v-else-if="drawerSubTab.river === 'section' && analytics.section">
-                    <div class="f2-sit-mini-stat"><span>超保 / 超警 / 正常</span><strong style="color:#FF7D00;">{{ analytics.section.overEnsure }} / {{ analytics.section.overWarn }} / {{ analytics.section.normal }}</strong><small>共 {{ analytics.section.total }} 个断面</small></div>
-                    <div class="f2-sit-mini-stat"><span>最薄弱超高断面</span><strong>{{ analytics.section.minFree }} m</strong><small>{{ analytics.section.minFreeName }}</small></div>
+                  <div class="f2-sit-stat-strip is-2" v-else-if="drawerSubTab.river === 'section' && analytics.section" style="margin-bottom:6px;">
+                    <div class="f2-sit-strip-item">
+                      <span class="f2-sit-strip-lbl">超保/超警/正常</span>
+                      <strong class="f2-sit-strip-val" style="color:#FF7D00;">{{ analytics.section.overEnsure }}/{{ analytics.section.overWarn }}/{{ analytics.section.normal }}</strong>
+                      <span class="f2-sit-strip-sub">共 {{ analytics.section.total }} 断面</span>
+                    </div>
+                    <div class="f2-sit-strip-item">
+                      <span class="f2-sit-strip-lbl">最薄弱超高</span>
+                      <strong class="f2-sit-strip-val">{{ analytics.section.minFree }}<small>m</small></strong>
+                      <span class="f2-sit-strip-sub">{{ analytics.section.minFreeName }}</span>
+                    </div>
                   </div>
-                  <div class="f2-sit-tab-stats" v-else-if="drawerSubTab.river === 'flow' && analytics.flow">
-                    <div class="f2-sit-mini-stat"><span>监测流量合计</span><strong>{{ analytics.flow.totalFlow }} m³/s</strong><small>共 {{ analytics.flow.total }} 处测流站</small></div>
-                    <div class="f2-sit-mini-stat"><span>预警站 / 最大测站</span><strong>{{ analytics.flow.warnCnt }} 站 · {{ analytics.flow.maxFlow }}</strong><small>{{ analytics.flow.maxName }}</small></div>
+                  <div class="f2-sit-stat-strip is-2" v-else-if="drawerSubTab.river === 'flow' && analytics.flow" style="margin-bottom:6px;">
+                    <div class="f2-sit-strip-item">
+                      <span class="f2-sit-strip-lbl">监测流量合计</span>
+                      <strong class="f2-sit-strip-val">{{ analytics.flow.totalFlow }}<small>m³/s</small></strong>
+                      <span class="f2-sit-strip-sub">预警 {{ analytics.flow.warnCnt }} 站</span>
+                    </div>
+                    <div class="f2-sit-strip-item">
+                      <span class="f2-sit-strip-lbl">最大实测流量</span>
+                      <strong class="f2-sit-strip-val">{{ analytics.flow.maxFlow }}<small>m³/s</small></strong>
+                      <span class="f2-sit-strip-sub">{{ analytics.flow.maxName }}</span>
+                    </div>
                   </div>
-                  <div class="f2-sit-tab-stats" v-else-if="drawerSubTab.river === 'levee' && analytics.levee">
-                    <div class="f2-sit-mini-stat"><span>堤防总里程</span><strong>{{ analytics.levee.totalKm }} km</strong><small>共 {{ analytics.levee.total }} 段重点堤防</small></div>
-                    <div class="f2-sit-mini-stat"><span>一般及以上风险段</span><strong style="color:#FF7D00;">{{ analytics.levee.riskCnt }} / {{ analytics.levee.total }} 段</strong><small>最小超高 {{ analytics.levee.minFree }}m</small></div>
+                  <div class="f2-sit-stat-strip is-2" v-else-if="drawerSubTab.river === 'levee' && analytics.levee" style="margin-bottom:6px;">
+                    <div class="f2-sit-strip-item">
+                      <span class="f2-sit-strip-lbl">堤防总里程</span>
+                      <strong class="f2-sit-strip-val">{{ analytics.levee.totalKm }}<small>km</small></strong>
+                      <span class="f2-sit-strip-sub">重点堤防 {{ analytics.levee.total }} 段</span>
+                    </div>
+                    <div class="f2-sit-strip-item">
+                      <span class="f2-sit-strip-lbl">风险堤段</span>
+                      <strong class="f2-sit-strip-val" style="color:#FF7D00;">{{ analytics.levee.riskCnt }}/{{ analytics.levee.total }}<small>段</small></strong>
+                      <span class="f2-sit-strip-sub">最小超高 {{ analytics.levee.minFree }}m</span>
+                    </div>
                   </div>
 
                   <div class="f2-sit-drawer-filter" style="margin-bottom:6px;">
@@ -3019,8 +3124,9 @@
                   </div>
 
                   <a-table
+                    :key="'tbl-river-' + drawerSubTab.river"
                     :data="drawerRiverList"
-                    :pagination="{ pageSize: 7, simple: true }"
+                    :pagination="{ pageSize: 8, simple: true, showTotal: true, size: 'mini' }"
                     size="mini"
                     :bordered="false"
                     @row-click="(r) => focusAndOpen(drawerSubTab.river === 'station' ? 'river' : drawerSubTab.river, r.key, r.coord)"
@@ -3052,12 +3158,24 @@
                   </a-table>
                 </a-tab-pane>
 
-                <!-- Tab 4: 雨量（骨干代表站 / 全域站 + 统计分析） -->
+                <!-- Tab 4: 雨量（骨干代表站 / 全域站 + 精简统计条 + 分页列表） -->
                 <a-tab-pane key="rain" title="雨量">
-                  <div class="f2-sit-tab-stats" v-if="analytics.rain">
-                    <div class="f2-sit-mini-stat"><span>全市 24h 均雨量</span><strong>{{ analytics.rain.avg24h }} mm</strong><small>最大片区 {{ analytics.rain.topZone }}</small></div>
-                    <div class="f2-sit-mini-stat"><span>24h 极值测站</span><strong style="color:#F53F3F;">{{ analytics.rain.max24Val }} mm</strong><small>{{ analytics.rain.max24Name }}</small></div>
-                    <div class="f2-sit-mini-stat"><span>超阈值站数分布</span><strong>{{ analytics.rain.h24Cnt }} / {{ analytics.rain.h3Cnt }} / {{ analytics.rain.h1Cnt }}</strong><small>24h&gt;100 / 3h&gt;50 / 1h&gt;30</small></div>
+                  <div class="f2-sit-stat-strip is-3" v-if="analytics.rain" style="margin-bottom:6px;">
+                    <div class="f2-sit-strip-item" :title="'最大片区：' + analytics.rain.topZone">
+                      <span class="f2-sit-strip-lbl">24h面雨量</span>
+                      <strong class="f2-sit-strip-val">{{ analytics.rain.avg24h }}<small>mm</small></strong>
+                      <span class="f2-sit-strip-sub">{{ analytics.rain.topZone }}</span>
+                    </div>
+                    <div class="f2-sit-strip-item" :title="analytics.rain.max24Name">
+                      <span class="f2-sit-strip-lbl">24h极值站</span>
+                      <strong class="f2-sit-strip-val" style="color:#F53F3F;">{{ analytics.rain.max24Val }}<small>mm</small></strong>
+                      <span class="f2-sit-strip-sub">{{ analytics.rain.max24Name }}</span>
+                    </div>
+                    <div class="f2-sit-strip-item" title="24h>100mm / 3h>50mm / 1h>30mm">
+                      <span class="f2-sit-strip-lbl">强雨(24/3/1h)</span>
+                      <strong class="f2-sit-strip-val">{{ analytics.rain.h24Cnt }}/{{ analytics.rain.h3Cnt }}/{{ analytics.rain.h1Cnt }}</strong>
+                      <span class="f2-sit-strip-sub">超阈值站数</span>
+                    </div>
                   </div>
                   <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:6px;">
                     <a-radio-group v-model="drawerSubTab.rain" type="button" size="mini">
@@ -3067,7 +3185,14 @@
                     <a-space size="mini"><span class="f2-sub-meta">仅看强雨</span><a-switch v-model="drawerOnlyAlert" size="small" /></a-space>
                   </div>
                   <a-input-search v-model="drawerSearch" size="mini" allow-clear placeholder="检索雨量站/河区/乡镇" style="margin-bottom:6px;" />
-                  <a-table :data="drawerRainList" :pagination="{ pageSize: 7, simple: true }" size="mini" :bordered="false" @row-click="(r) => focusAndOpen('rain', r.key, r.coord)">
+                  <a-table
+                    :key="'tbl-rain-' + drawerSubTab.rain"
+                    :data="drawerRainList"
+                    :pagination="{ pageSize: 8, simple: true, showTotal: true, size: 'mini' }"
+                    size="mini"
+                    :bordered="false"
+                    @row-click="(r) => focusAndOpen('rain', r.key, r.coord)"
+                  >
                     <template #columns>
                       <a-table-column title="测站" :width="106">
                         <template #cell="{ record }">
@@ -3087,25 +3212,49 @@
                   </a-table>
                 </a-tab-pane>
 
-                <!-- Tab 5: 闸泵潮（与图层命名对齐：全域水闸 / 全域泵站 / 潮位站） -->
+                <!-- Tab 5: 闸泵潮（水闸 / 泵站 / 潮位站 + 精简统计条 + 分页列表） -->
                 <a-tab-pane key="works" title="闸泵潮">
                   <a-radio-group v-model="drawerSubTab.works" type="button" size="mini" style="margin-bottom:6px;width:100%;">
-                    <a-radio value="gate">全域水闸({{ dataset.gates.length }})</a-radio>
-                    <a-radio value="pump">全域泵站({{ dataset.allPumps.length }})</a-radio>
+                    <a-radio value="gate">水闸({{ dataset.gates.length }})</a-radio>
+                    <a-radio value="pump">泵站({{ dataset.allPumps.length }})</a-radio>
                     <a-radio value="tide">潮位站({{ dataset.tides.length }})</a-radio>
                   </a-radio-group>
 
-                  <div class="f2-sit-tab-stats" v-if="drawerSubTab.works === 'gate' && analytics.gate">
-                    <div class="f2-sit-mini-stat"><span>开闸 / 总数</span><strong style="color:#009A29;">{{ analytics.gate.openCnt }} / {{ analytics.gate.total }} 座</strong><small>关闸 {{ analytics.gate.closeCnt }} · 离线 {{ analytics.gate.offlineCnt }}</small></div>
-                    <div class="f2-sit-mini-stat"><span>过闸总流量</span><strong>{{ analytics.gate.totalFlow }} m³/s</strong><small>能力利用率 {{ analytics.gate.utilPct }}%</small></div>
+                  <div class="f2-sit-stat-strip is-2" v-if="drawerSubTab.works === 'gate' && analytics.gate" style="margin-bottom:6px;">
+                    <div class="f2-sit-strip-item">
+                      <span class="f2-sit-strip-lbl">开闸/总数</span>
+                      <strong class="f2-sit-strip-val" style="color:#009A29;">{{ analytics.gate.openCnt }}/{{ analytics.gate.total }}<small>座</small></strong>
+                      <span class="f2-sit-strip-sub">关闸 {{ analytics.gate.closeCnt }} · 离线 {{ analytics.gate.offlineCnt }}</span>
+                    </div>
+                    <div class="f2-sit-strip-item">
+                      <span class="f2-sit-strip-lbl">过闸总流量</span>
+                      <strong class="f2-sit-strip-val">{{ analytics.gate.totalFlow }}<small>m³/s</small></strong>
+                      <span class="f2-sit-strip-sub">利用率 {{ analytics.gate.utilPct }}%</span>
+                    </div>
                   </div>
-                  <div class="f2-sit-tab-stats" v-else-if="drawerSubTab.works === 'pump' && analytics.pump">
-                    <div class="f2-sit-mini-stat"><span>运行 / 总数</span><strong style="color:#009A29;">{{ analytics.pump.allRunCnt }} / {{ analytics.pump.allTotal }} 座</strong><small>停运 {{ analytics.pump.allStopCnt }} · 离线 {{ analytics.pump.allOfflineCnt }}</small></div>
-                    <div class="f2-sit-mini-stat"><span>边界站抽排流量</span><strong>{{ analytics.pump.boundaryFlow }} m³/s</strong><small>边界泵站运行 {{ analytics.pump.boundaryRunCnt }}/{{ analytics.pump.boundaryTotal }} 座</small></div>
+                  <div class="f2-sit-stat-strip is-2" v-else-if="drawerSubTab.works === 'pump' && analytics.pump" style="margin-bottom:6px;">
+                    <div class="f2-sit-strip-item">
+                      <span class="f2-sit-strip-lbl">运行/总数</span>
+                      <strong class="f2-sit-strip-val" style="color:#009A29;">{{ analytics.pump.allRunCnt }}/{{ analytics.pump.allTotal }}<small>座</small></strong>
+                      <span class="f2-sit-strip-sub">停运 {{ analytics.pump.allStopCnt }} · 离线 {{ analytics.pump.allOfflineCnt }}</span>
+                    </div>
+                    <div class="f2-sit-strip-item">
+                      <span class="f2-sit-strip-lbl">边界站抽排</span>
+                      <strong class="f2-sit-strip-val">{{ analytics.pump.boundaryFlow }}<small>m³/s</small></strong>
+                      <span class="f2-sit-strip-sub">边界运行 {{ analytics.pump.boundaryRunCnt }}/{{ analytics.pump.boundaryTotal }} 座</span>
+                    </div>
                   </div>
-                  <div class="f2-sit-tab-stats" v-else-if="drawerSubTab.works === 'tide' && analytics.tide">
-                    <div class="f2-sit-mini-stat"><span>可自排 / 外潮顶托</span><strong>{{ analytics.tide.canDrain }} / {{ analytics.tide.blocked }} 站</strong><small>最大水头差 {{ analytics.tide.bestDiff >= 0 ? '+' : '' }}{{ analytics.tide.bestDiff }}m</small></div>
-                    <div class="f2-sit-mini-stat"><span>最高实测潮位</span><strong style="color:#FF7D00;">{{ analytics.tide.maxTide }} m</strong><small>{{ analytics.tide.maxName }}</small></div>
+                  <div class="f2-sit-stat-strip is-2" v-else-if="drawerSubTab.works === 'tide' && analytics.tide" style="margin-bottom:6px;">
+                    <div class="f2-sit-strip-item">
+                      <span class="f2-sit-strip-lbl">自排/顶托</span>
+                      <strong class="f2-sit-strip-val">{{ analytics.tide.canDrain }}/{{ analytics.tide.blocked }}<small>站</small></strong>
+                      <span class="f2-sit-strip-sub">最大差 {{ analytics.tide.bestDiff >= 0 ? '+' : '' }}{{ analytics.tide.bestDiff }}m</span>
+                    </div>
+                    <div class="f2-sit-strip-item">
+                      <span class="f2-sit-strip-lbl">最高潮位</span>
+                      <strong class="f2-sit-strip-val" style="color:#FF7D00;">{{ analytics.tide.maxTide }}<small>m</small></strong>
+                      <span class="f2-sit-strip-sub">{{ analytics.tide.maxName }}</span>
+                    </div>
                   </div>
 
                   <div class="f2-sit-drawer-filter" style="margin-bottom:6px;">
@@ -3115,8 +3264,9 @@
                   </div>
 
                   <a-table
+                    :key="'tbl-works-' + drawerSubTab.works"
                     :data="drawerWorksList"
-                    :pagination="{ pageSize: 7, simple: true }"
+                    :pagination="{ pageSize: 8, simple: true, showTotal: true, size: 'mini' }"
                     size="mini"
                     :bordered="false"
                     @row-click="(r) => focusAndOpen(drawerSubTab.works, r.key, r.coord)"
@@ -3140,20 +3290,39 @@
                   </a-table>
                 </a-tab-pane>
 
-                <!-- Tab 6: 视频（视频监控 / 无人机 + 统计分析） -->
+                <!-- Tab 6: 视频（视频监控 / 无人机 + 精简统计条 + 分页列表） -->
                 <a-tab-pane key="video" title="视频">
-                  <a-radio-group v-model="drawerSubTab.media" type="button" size="mini" style="margin-bottom:6px;width:100%;">
-                    <a-radio value="video">视频({{ dataset.videos.length }})</a-radio>
-                    <a-radio value="drone">无人机({{ dataset.drones.length }})</a-radio>
-                  </a-radio-group>
-
-                  <div class="f2-sit-tab-stats" v-if="drawerSubTab.media !== 'drone' && analytics.media">
-                    <div class="f2-sit-mini-stat"><span>在线 / 总点位</span><strong style="color:#009A29;">{{ analytics.media.videoOnline }} / {{ analytics.media.videoTotal }} 路</strong><small>在线率 {{ analytics.media.videoOnlinePct }}%</small></div>
-                    <div class="f2-sit-mini-stat"><span>离线待查</span><strong :style="{ color: (analytics.media.videoTotal - analytics.media.videoOnline) ? '#FF7D00' : '#009A29' }">{{ analytics.media.videoTotal - analytics.media.videoOnline }} 路</strong><small>支持点击预览</small></div>
+                  <div style="display:flex;align-items:center;gap:6px;margin-bottom:6px;">
+                    <a-radio-group v-model="drawerSubTab.media" type="button" size="mini" style="flex:1;min-width:0;">
+                      <a-radio value="video">视频({{ dataset.videos.length }})</a-radio>
+                      <a-radio value="drone">无人机({{ dataset.drones.length }})</a-radio>
+                    </a-radio-group>
+                    <a-button size="mini" type="primary" @click="openMediaWall(drawerSubTab.media === 'drone' ? 'drone' : 'cam')">多画面墙</a-button>
                   </div>
-                  <div class="f2-sit-tab-stats" v-else-if="analytics.media">
-                    <div class="f2-sit-mini-stat"><span>在飞巡航 / 总机队</span><strong style="color:#0FC6C2;">{{ analytics.media.droneFlying }} / {{ analytics.media.droneTotal }} 架</strong><small>平均电量 {{ analytics.media.droneAvgBat }}%</small></div>
-                    <div class="f2-sit-mini-stat"><span>机库待命与离线</span><strong>{{ analytics.media.droneTotal - analytics.media.droneFlying }} 架</strong><small>随时响应调遣</small></div>
+
+                  <div class="f2-sit-stat-strip is-2" v-if="drawerSubTab.media !== 'drone' && analytics.media" style="margin-bottom:6px;">
+                    <div class="f2-sit-strip-item">
+                      <span class="f2-sit-strip-lbl">在线点位</span>
+                      <strong class="f2-sit-strip-val" style="color:#009A29;">{{ analytics.media.videoOnline }}/{{ analytics.media.videoTotal }}<small>路</small></strong>
+                      <span class="f2-sit-strip-sub">在线率 {{ analytics.media.videoOnlinePct }}%</span>
+                    </div>
+                    <div class="f2-sit-strip-item">
+                      <span class="f2-sit-strip-lbl">离线待查</span>
+                      <strong class="f2-sit-strip-val" :style="{ color: (analytics.media.videoTotal - analytics.media.videoOnline) ? '#FF7D00' : '#009A29' }">{{ analytics.media.videoTotal - analytics.media.videoOnline }}<small>路</small></strong>
+                      <span class="f2-sit-strip-sub">点击行实时预览</span>
+                    </div>
+                  </div>
+                  <div class="f2-sit-stat-strip is-2" v-else-if="analytics.media" style="margin-bottom:6px;">
+                    <div class="f2-sit-strip-item">
+                      <span class="f2-sit-strip-lbl">在飞巡航</span>
+                      <strong class="f2-sit-strip-val" style="color:#0FC6C2;">{{ analytics.media.droneFlying }}/{{ analytics.media.droneTotal }}<small>架</small></strong>
+                      <span class="f2-sit-strip-sub">均值电量 {{ analytics.media.droneAvgBat }}%</span>
+                    </div>
+                    <div class="f2-sit-strip-item">
+                      <span class="f2-sit-strip-lbl">待命/离线</span>
+                      <strong class="f2-sit-strip-val">{{ analytics.media.droneTotal - analytics.media.droneFlying }}<small>架</small></strong>
+                      <span class="f2-sit-strip-sub">机库待命调遣</span>
+                    </div>
                   </div>
 
                   <div class="f2-sit-drawer-filter" style="margin-bottom:6px;">
@@ -3162,8 +3331,9 @@
                   </div>
 
                   <a-table
+                    :key="'tbl-media-' + drawerSubTab.media"
                     :data="drawerVideoList"
-                    :pagination="{ pageSize: 7, simple: true }"
+                    :pagination="{ pageSize: 8, simple: true, showTotal: true, size: 'mini' }"
                     size="mini"
                     :bordered="false"
                     @row-click="(r) => focusAndOpen(drawerSubTab.media === 'drone' ? 'drone' : 'video', r.key, r.coord)"
@@ -3184,11 +3354,19 @@
                   </a-table>
                 </a-tab-pane>
 
-                <!-- Tab 7: 应急（物资仓库 / 避灾点 / 易涝点 / 重点对象 + 统计分析） -->
+                <!-- Tab 7: 应急（物资仓库 / 避灾点 / 易涝点 / 重点对象 + 精简统计条 + 分页列表） -->
                 <a-tab-pane key="emergency" title="应急">
-                  <div class="f2-sit-tab-stats" v-if="analytics.media">
-                    <div class="f2-sit-mini-stat"><span>仓库 / 避灾 / 重点</span><strong>{{ analytics.media.emWh }} / {{ analytics.media.emSh }} / {{ analytics.media.emKo }}</strong><small>10 大类台账全覆盖</small></div>
-                    <div class="f2-sit-mini-stat"><span>高风险易涝 / 低洼点</span><strong style="color:#FF7D00;">{{ analytics.media.emAlert }} 处</strong><small>共 {{ analytics.media.emTotal }} 处台账</small></div>
+                  <div class="f2-sit-stat-strip is-2" v-if="analytics.media" style="margin-bottom:6px;">
+                    <div class="f2-sit-strip-item">
+                      <span class="f2-sit-strip-lbl">仓/避灾/重点</span>
+                      <strong class="f2-sit-strip-val">{{ analytics.media.emWh }}/{{ analytics.media.emSh }}/{{ analytics.media.emKo }}</strong>
+                      <span class="f2-sit-strip-sub">共 {{ analytics.media.emTotal }} 处台账</span>
+                    </div>
+                    <div class="f2-sit-strip-item">
+                      <span class="f2-sit-strip-lbl">高风险/低洼点</span>
+                      <strong class="f2-sit-strip-val" style="color:#FF7D00;">{{ analytics.media.emAlert }}<small>处</small></strong>
+                      <span class="f2-sit-strip-sub">重点布防盯守</span>
+                    </div>
                   </div>
 
                   <div class="f2-sit-drawer-filter" style="margin-bottom:6px;">
@@ -3197,8 +3375,9 @@
                   </div>
 
                   <a-table
+                    :key="'tbl-emergency-' + emergencySubType"
                     :data="drawerEmergencyList"
-                    :pagination="{ pageSize: 7, simple: true }"
+                    :pagination="{ pageSize: 8, simple: true, showTotal: true, size: 'mini' }"
                     size="mini"
                     :bordered="false"
                     @row-click="(r) => focusAndOpen(r.kind, r.key, r.coord)"
@@ -3227,6 +3406,7 @@
             </div>
           </aside>
         </div>
+        <media-viewer-modal ref="mediaViewer" @locate="onMediaLocate" @updated="onMediaUpdated" />
       </div>
     `,
   }

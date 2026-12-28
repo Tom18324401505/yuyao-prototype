@@ -21,6 +21,15 @@
         contentTemplate: FLASH_TEMPLATE,
         seed: [
           {
+            id: 'ff-yh-1',
+            typhoonId: 'ty-5',
+            typhoon: '烟花',
+            content:
+              '受台风「烟花」强降雨影响，08月10日18时发布山洪灾害橙色预警。目前发布山洪预警短信364条，应急广播54次，叫应叫醒山洪灾害防御责任人182人次，重点村落转移安置工作有序推进。',
+            effectiveTime: '2026-08-10 18:00',
+            createdAt: '2026-08-10 18:06:10',
+          },
+          {
             id: 'ff-1',
             typhoonId: 'ty-1',
             typhoon: '30号蔷薇',

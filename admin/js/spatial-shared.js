@@ -60,7 +60,6 @@
       detail: 'engineering-detail.html',
       edit: 'engineering-spatial-edit.html',
     },
-    waterMap: { list: 'water-map.html' },
   }
 
   const PAGE_KEYS = {
@@ -72,7 +71,6 @@
     section: 'spatial/section',
     riverZone: 'spatial/basin',
     spatialZone: 'spatial/zones',
-    waterMap: 'water/map',
   }
 
   const TYPE_LABEL = {

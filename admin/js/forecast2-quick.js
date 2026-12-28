@@ -131,6 +131,78 @@
     { key: 'lb',  wlKey: 'wl-lb',  name: '陆埠水库',   sizeTag: '中型',   defaultLevel: 45.90, currentFlow: 25, rainCoef: 1.08 },
     { key: 'sxk', wlKey: 'wl-sxk', name: '双溪口水库', sizeTag: '中型',   defaultLevel: 59.60, currentFlow: 18, rainCoef: 1.15 },
   ]
+  const FORECAST_CAPABLE_RES_NAMES = new Set(['四明湖水库', '梁辉水库', '陆埠水库', '双溪口水库', '四明湖', '梁辉', '陆埠', '双溪口'])
+  const EXTRA_RESERVOIR_STATION_DEFS = [
+    { code: '70309040', name: '前溪湖水库', fallback: [30.02694, 121.08434] },
+    { code: '70309060', name: '向家弄水库', fallback: [29.98955, 121.12125] },
+    { code: '70310650', name: '黄明水库',   fallback: [29.93012, 121.12514] },
+    { code: '70311515', name: '姚岭水库',   fallback: [30.04769, 121.29898] },
+    { code: '70302135', name: '外牌楼水库', fallback: [29.76754, 121.293758] },
+    { code: '70302165', name: '卖柴岙水库', fallback: [29.743642, 121.351115] },
+    { code: '70311920', name: '英雄水库',   fallback: [30.0287237, 121.4282477] },
+    { code: '70302500', name: '横山水库',   fallback: [29.573527, 121.35548] },
+  ]
+  const DEV_TYPE_LABELS = { rain: '雨量', level: '水位', flow: '流量' }
+  function getNonForecastReservoirs() {
+    const out = []
+    const seen = new Set()
+    const resolveAsset = M.resolveAssetCoord || ((_, fb) => fb)
+    const arcApi = window.EngineeringArchive
+    const arcList = (arcApi && typeof arcApi.loadActive === 'function')
+      ? arcApi.loadActive().filter((x) => x && x.type === 'reservoir')
+      : []
+    arcList.forEach((rec) => {
+      const name = String(rec.name || '').trim()
+      if (!name || FORECAST_CAPABLE_RES_NAMES.has(name)) return
+      const bare = name.replace(/水库$/, '')
+      if (FORECAST_CAPABLE_RES_NAMES.has(bare)) return
+      const coord = resolveAsset([name, bare], bare === '车厩' ? [29.9525, 121.278888] : [30.0, 121.18])
+      if (!coord) return
+      seen.add(name)
+      seen.add(bare)
+      out.push({
+        key: 'nf-arc-' + (rec.id || name),
+        name,
+        coord,
+        hasArchive: true,
+        scale: rec.scale || '—',
+        river: rec.river || '—',
+        floodLimitLevel: rec.floodLimitLevel != null ? rec.floodLimitLevel : null,
+        code: rec.code || '',
+        devText: '',
+      })
+    })
+    const impStations = (window.WaterAssetImport && Array.isArray(window.WaterAssetImport.stations))
+      ? window.WaterAssetImport.stations
+      : []
+    EXTRA_RESERVOIR_STATION_DEFS.forEach((def) => {
+      const bare = def.name.replace(/水库$/, '')
+      if (seen.has(def.name) || seen.has(bare)) return
+      const hit = impStations.find((s) => s && String(s.code) === def.code)
+      const lat = hit ? Number(hit.lat) : NaN
+      const lng = hit ? Number(hit.lng) : NaN
+      const coord = (Number.isFinite(lat) && Number.isFinite(lng) && lat > 29 && lat < 31 && lng > 120 && lng < 122)
+        ? [lat, lng]
+        : def.fallback
+      const devTypes = (hit && Array.isArray(hit.devices))
+        ? Array.from(new Set(hit.devices.map((d) => DEV_TYPE_LABELS[d.type] || d.type).filter(Boolean)))
+        : []
+      seen.add(def.name)
+      seen.add(bare)
+      out.push({
+        key: 'nf-st-' + def.code,
+        name: def.name,
+        coord,
+        hasArchive: false,
+        scale: '',
+        river: '',
+        floodLimitLevel: null,
+        code: def.code,
+        devText: devTypes.length ? devTypes.join('、') : '雨量、水位',
+      })
+    })
+    return out
+  }
   const RAIN_PATTERN_OPTIONS = [
     { value: 'average', label: '平均（均匀分配）', evap: 3.2 },
     { value: 'yanhua',  label: '烟花雨型',        evap: 2.4 },
@@ -1589,6 +1661,9 @@
         if (this.quickDrawer.scope !== sc) {
           this.quickDrawer.scope = sc
           if (sc === 'plain') this.quickDrawer.activeTab = 'reservoir'
+          if (sc === 'reservoir' && (this.quickDrawer.activeTab === 'boundary' || this.quickDrawer.activeTab === 'gatepump')) {
+            this.quickDrawer.activeTab = 'basic'
+          }
         }
         return true
       }
@@ -1612,6 +1687,9 @@
         if (this.quickDrawer && this.quickDrawer.layers) this.quickDrawer.layers.river = false
         if (nextScope === 'plain') this.autoMatchPlainOutflows(false)
         if (S.isReservoirOnlyScope(nextScope) && this.currentStep === 3) this.currentStep = 2
+        if (nextScope === 'reservoir' && (this.quickDrawer.activeTab === 'boundary' || this.quickDrawer.activeTab === 'gatepump')) {
+          this.quickDrawer.activeTab = 'basic'
+        }
         if (this.workMode === 'expert') this.markStepDirty(1)
         try {
           const u = new URL(location.href)
@@ -2503,9 +2581,10 @@
       focusQuickPin(kind, key, panMap) {
         this.quickDrawer.selectedPin = { kind, key }
         if (kind === 'reservoir') this.quickDrawer.activeTab = 'reservoir'
-        else if (kind === 'gate' || kind === 'pump') this.quickDrawer.activeTab = 'gatepump'
-        else if (kind === 'tide') {
-          this.quickDrawer.activeTab = 'boundary'
+        else if (kind === 'gate' || kind === 'pump') {
+          if (this.quickDrawer.scope !== 'reservoir') this.quickDrawer.activeTab = 'gatepump'
+        } else if (kind === 'tide') {
+          if (this.quickDrawer.scope !== 'reservoir') this.quickDrawer.activeTab = 'boundary'
           if (this.quickDrawer.layers) this.quickDrawer.layers.tide = true
         }
         if (panMap && this._quickMap) {
@@ -2749,6 +2828,43 @@
             })
             mk.addTo(this._quickOverlay)
           })
+          // 水库预报调度视图：除一大三中外，其余无预报能力水库以灰显点位呈现，默认不显示小面板，鼠标移入后展示并标记「暂无预报能力」
+          if (q.scope === 'reservoir') {
+            getNonForecastReservoirs().forEach((item) => {
+              const lines = item.hasArchive
+                ? [
+                  `工程规模：${item.scale}${item.river && item.river !== '—' ? ' · ' + item.river : ''}`,
+                  item.floodLimitLevel != null ? `汛限水位：${Number(item.floodLimitLevel).toFixed(2)} m` : `工程编码：${item.code || '—'}`,
+                  '能力说明：暂无预报能力（仅支持监测）',
+                ]
+                : [
+                  `测站编码：${item.code}`,
+                  `监测要素：${item.devText}`,
+                  '能力说明：暂无预报能力（未接入预报模型）',
+                ]
+              const html = stationMarkerHtml('reservoir', {
+                name: item.name,
+                badge: '暂无预报能力',
+                color: '#86909C',
+                offline: true,
+                showPanel: false,
+                lines,
+              })
+              const mk = L.marker(item.coord, {
+                zIndexOffset: -50,
+                icon: L.divIcon({
+                  className: 'f2-leaflet-pin-wrap f2-pin-no-forecast',
+                  html,
+                  iconSize: [0, 0],
+                  iconAnchor: [0, 0],
+                }),
+              })
+              mk.on('click', () => {
+                ArcoVue.Message.info(`${item.name} 暂无预报能力，暂不支持参数配置`)
+              })
+              mk.addTo(this._quickOverlay)
+            })
+          }
         }
 
         if (q.layers.gate && S.scopeHasPlain(q.scope)) {
@@ -4407,8 +4523,8 @@
                         <div style="width:100%;">
                           <a-radio-group v-model="quickDrawer.scope" type="button" size="small" class="f2-scope-radio-4">
                             <a-radio value="coupled">联合预报调度</a-radio>
-                            <a-radio value="reservoir">水库群</a-radio>
-                            <a-radio value="plain">平原河网</a-radio>
+                            <a-radio value="reservoir">水库预报调度</a-radio>
+                            <a-radio value="plain">姚江流域</a-radio>
                             <a-radio value="watershed">小流域预报</a-radio>
                           </a-radio-group>
                           <div v-if="quickDrawer.scope === 'watershed'" style="margin-top:6px;font-size:12px;color:#86909C;line-height:1.4;">
@@ -4648,7 +4764,7 @@
                   </a-tab-pane>
 
                   <!-- Tab 3: 边界潮位（5座潮位站，支持定位及各自详细设置弹窗；水位tab初始水位已由模型内置默认，不向用户展示） -->
-                  <a-tab-pane key="boundary" title="边界潮位">
+                  <a-tab-pane v-if="quickDrawer.scope !== 'reservoir'" key="boundary" title="边界潮位">
                     <div class="f2-tide-station-list">
                       <div
                         v-for="t in quickDrawer.tides"
@@ -4674,7 +4790,7 @@
                   </a-tab-pane>
 
                   <!-- Tab 5: 重点闸泵（附件顺序混排；工况水位/流量；关则隐藏可设参数） -->
-                  <a-tab-pane key="gatepump" title="重点闸泵">
+                  <a-tab-pane v-if="quickDrawer.scope !== 'reservoir'" key="gatepump" title="重点闸泵">
                     <div
                       v-for="item in gatePumpList"
                       :key="item.kind + '-' + item.row.key"
@@ -4746,8 +4862,8 @@
                             <div style="width:100%;">
                               <a-radio-group v-model="quickDrawer.scope" type="button" size="small" class="f2-scope-radio-4">
                                 <a-radio value="coupled">联合预报调度</a-radio>
-                                <a-radio value="reservoir">水库群</a-radio>
-                                <a-radio value="plain">平原河网</a-radio>
+                                <a-radio value="reservoir">水库预报调度</a-radio>
+                                <a-radio value="plain">姚江流域</a-radio>
                                 <a-radio value="watershed">小流域预报</a-radio>
                               </a-radio-group>
                               <div v-if="quickDrawer.scope === 'watershed'" style="margin-top:6px;font-size:12px;color:#86909C;line-height:1.4;">
@@ -4961,7 +5077,7 @@
                     </a-alert>
 
                     <a-tabs v-model:active-key="step3Tab" size="small">
-                      <a-tab-pane key="gatepump" title="重点闸泵">
+                      <a-tab-pane v-if="quickDrawer.scope !== 'reservoir'" key="gatepump" title="重点闸泵">
                         <div v-for="item in gatePumpList" :key="'ex-' + item.kind + '-' + item.row.key" class="f2-quick-gp-card">
                           <div class="f2-quick-gp-head">
                             <strong class="f2-quick-gp-name">{{ item.row.name }}</strong>
@@ -5554,8 +5670,8 @@
                 <a-form-item label="默认预报调度范围">
                   <a-select v-model="rollPolicyDraft.defaultScope">
                     <a-option value="coupled">联合预报调度</a-option>
-                    <a-option value="reservoir">水库群</a-option>
-                    <a-option value="plain">平原河网</a-option>
+                    <a-option value="reservoir">水库预报调度</a-option>
+                    <a-option value="plain">姚江流域</a-option>
                   </a-select>
                 </a-form-item>
               </a-col>

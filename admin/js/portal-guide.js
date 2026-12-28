@@ -478,8 +478,8 @@
   }
 
   function syncDismissChoice() {
-    if (dismissEl && dismissEl.checked) {
-      AdminAuth.setGuideDismissed(true)
+    if (dismissEl) {
+      AdminAuth.setGuideDismissed(Boolean(dismissEl.checked))
     }
   }
 
@@ -498,7 +498,10 @@
       return
     }
     AdminAuth.setGuideDismissed(true)
-    window.location.href = visibleApps[0].href || AdminAuth.getFirstAuthorizedApp()
+    const target = (AdminAuth && typeof AdminAuth.getBusinessAppUrl === 'function')
+      ? AdminAuth.getBusinessAppUrl()
+      : (visibleApps[0].href || AdminAuth.getFirstAuthorizedApp())
+    window.location.href = target
   }
 
   function closeGuide() {
@@ -517,6 +520,7 @@
   }
 
   shellEl.hidden = false
+  if (dismissEl) dismissEl.checked = !AdminAuth.isGuideEnabled()
   initTimeline()
   applyCountLimit()
 

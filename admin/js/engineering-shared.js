@@ -332,6 +332,7 @@
 
   // 多对多「工程 ↔ 业务角色 ↔ 水雨情站点」统一口径注册表
   const MONITOR_ROLES = [
+    { value: 'primary-station', label: '主站' },
     { value: 'reservoir-main', label: '水库主站' },
     { value: 'reservoir-level', label: '坝前水位' },
     { value: 'reservoir-outflow', label: '出库流量' },
@@ -934,6 +935,268 @@
     return hits
   }
 
+  // 工程级工情物联网点位目录（仅工程级：整个工程启闭状态 + 开启孔洞/闸门/机组数量，不精确到单孔/单机）
+  const IOT_POINT_TYPES = [
+    { value: 'switch-status', label: '工程启闭状态（开启/关闭）' },
+    { value: 'open-count', label: '开启闸门/孔洞/机组数量' },
+  ]
+
+  function iotPointTypeLabel(pointType, projectType) {
+    if (pointType === 'switch-status') {
+      return projectType === 'pump' ? '泵站启停状态' : '工程启闭状态'
+    }
+    if (pointType === 'open-count') {
+      if (projectType === 'reservoir') return '开启泄洪孔数'
+      if (projectType === 'sluice') return '开启闸门/孔数'
+      if (projectType === 'pump') return '运行机组台数'
+      return '开启数量'
+    }
+    return pointType || '—'
+  }
+
+  function makeIotPair(projectId, projectType, codePrefix, namePrefix, statusVal, countVal, updatedAt, comm, realtimeEvents) {
+    const isPump = projectType === 'pump'
+    const unit = isPump ? '台' : '孔'
+    const online = comm !== 'offline'
+    const swId = `IOT-${codePrefix}-SW`
+    const cntId = `IOT-${codePrefix}-CNT`
+    return [
+      {
+        pointId: swId,
+        sid: `SCADA-${codePrefix}-RUN`,
+        name: `${namePrefix}·${isPump ? '启停总状态' : '启闭总状态'}`,
+        pointType: 'switch-status',
+        projectType,
+        recommendedProjectId: String(projectId),
+        unit: '',
+        comm: online ? 'online' : 'offline',
+        latestValue: online ? statusVal : null,
+        updatedAt: online ? updatedAt : '2026-08-10 08:30',
+        realtimeEvents: online ? (realtimeEvents || []) : [],
+      },
+      {
+        pointId: cntId,
+        sid: `SCADA-${codePrefix}-CNT`,
+        name: `${namePrefix}·${isPump ? '运行机组台数' : (projectType === 'reservoir' ? '开启泄洪孔数' : '开启闸孔数')}`,
+        pointType: 'open-count',
+        projectType,
+        recommendedProjectId: String(projectId),
+        unit,
+        comm: online ? 'online' : 'offline',
+        latestValue: online ? countVal : null,
+        updatedAt: online ? updatedAt : '2026-08-10 08:30',
+        realtimeEvents: online ? (realtimeEvents || []) : [],
+      },
+    ]
+  }
+
+  const IOT_POINT_CATALOG = [
+    ...makeIotPair('1', 'reservoir', 'SMH', '四明湖水库', '开启', 2, '2026-08-10 19:30', 'online', [
+      { opTime: '2026-08-10 10:00', opType: '开启', openCount: 1 },
+      { opTime: '2026-08-10 13:00', opType: '加大流量', openCount: 2 },
+      { opTime: '2026-08-10 16:00', opType: '关闭', openCount: 0 },
+      { opTime: '2026-08-10 18:00', opType: '开启', openCount: 1 },
+      { opTime: '2026-08-10 19:30', opType: '加大流量', openCount: 2 },
+    ]),
+    ...makeIotPair('2', 'reservoir', 'LH', '梁辉水库', '开启', 1, '2026-08-10 18:30', 'online', [
+      { opTime: '2026-08-10 09:30', opType: '开启', openCount: 1 },
+      { opTime: '2026-08-10 15:30', opType: '关闭', openCount: 0 },
+      { opTime: '2026-08-10 18:30', opType: '开启', openCount: 1 },
+    ]),
+    ...makeIotPair('4', 'reservoir', 'LB', '陆埠水库', '关闭', 0, '2026-08-10 19:00', 'online', [
+      { opTime: '2026-08-10 10:30', opType: '开启', openCount: 1 },
+      { opTime: '2026-08-10 14:30', opType: '关闭', openCount: 0 },
+    ]),
+    // 备选未绑定点位（供演示在工程档案中手动关联）
+    ...makeIotPair('3', 'reservoir', 'CJ', '车厩水库', '关闭', 0, '2026-08-10 19:00', 'online', [
+      { opTime: '2026-08-10 11:00', opType: '开启', openCount: 1 },
+      { opTime: '2026-08-10 15:00', opType: '关闭', openCount: 0 },
+    ]),
+    ...makeIotPair('15', 'sluice', 'TJLZ', '陶家路闸', '开启', 3, '2026-08-10 19:20', 'online', [
+      { opTime: '2026-08-10 09:00', opType: '开启', openCount: 3 },
+      { opTime: '2026-08-10 12:00', opType: '减少流量', openCount: 2 },
+      { opTime: '2026-08-10 14:30', opType: '关闭', openCount: 0 },
+      { opTime: '2026-08-10 17:30', opType: '开启', openCount: 3 },
+    ]),
+    ...makeIotPair('16', 'sluice', 'LHPZ', '临海浦闸', '开启', 2, '2026-08-10 19:20', 'online', [
+      { opTime: '2026-08-10 09:30', opType: '开启', openCount: 2 },
+      { opTime: '2026-08-10 14:00', opType: '关闭', openCount: 0 },
+      { opTime: '2026-08-10 17:30', opType: '开启', openCount: 2 },
+    ]),
+    ...makeIotPair('5', 'sluice', 'SSZ', '蜀山大闸', '开启', 2, '2026-08-10 19:15', 'online', [
+      { opTime: '2026-08-10 10:00', opType: '开启', openCount: 2 },
+      { opTime: '2026-08-10 15:00', opType: '关闭', openCount: 0 },
+      { opTime: '2026-08-10 17:00', opType: '开启', openCount: 1 },
+      { opTime: '2026-08-10 19:15', opType: '加大流量', openCount: 2 },
+    ]),
+    ...makeIotPair('22', 'sluice', 'TMZ', '通明闸', '开启', 3, '2026-08-10 18:30', 'online', [
+      { opTime: '2026-08-10 13:00', opType: '开启', openCount: 2 },
+      { opTime: '2026-08-10 18:30', opType: '加大流量', openCount: 3 },
+    ]),
+    ...makeIotPair('14', 'sluice', 'YJZ', '姚江大闸', '开启', 12, '2026-08-10 19:00', 'online', [
+      { opTime: '2026-08-10 10:00', opType: '开启', openCount: 12 },
+      { opTime: '2026-08-10 15:00', opType: '关闭', openCount: 0 },
+      { opTime: '2026-08-10 17:30', opType: '开启', openCount: 10 },
+      { opTime: '2026-08-10 19:00', opType: '加大流量', openCount: 12 },
+    ]),
+    ...makeIotPair('17', 'sluice', 'HHSZ', '后海舍节制闸', '关闭', 0, '2026-08-10 19:00', 'online', [
+      { opTime: '2026-08-10 11:00', opType: '开启', openCount: 2 },
+      { opTime: '2026-08-10 16:00', opType: '关闭', openCount: 0 },
+    ]),
+    ...makeIotPair('19', 'sluice', 'CJZ', '慈江大闸', '开启', 2, '2026-08-10 18:45', 'online', [
+      { opTime: '2026-08-10 11:30', opType: '开启', openCount: 2 },
+    ]),
+    ...makeIotPair('21', 'sluice', 'SYZ', '上虞枢纽闸', '关闭', 0, '2026-08-10 08:30', 'offline', []),
+    // 备选未绑定点位
+    ...makeIotPair('18', 'sluice', 'HQJZ', '侯青江节制闸', '开启', 2, '2026-08-10 18:50', 'online', [
+      { opTime: '2026-08-10 12:00', opType: '开启', openCount: 2 },
+    ]),
+    ...makeIotPair('25', 'pump', 'LAHB', '乐安湖泵站', '开启', 3, '2026-08-10 19:20', 'online', [
+      { opTime: '2026-08-10 09:00', opType: '开启', openCount: 2 },
+      { opTime: '2026-08-10 11:00', opType: '加大流量', openCount: 3 },
+      { opTime: '2026-08-10 14:00', opType: '关闭', openCount: 0 },
+      { opTime: '2026-08-10 15:30', opType: '开启', openCount: 2 },
+      { opTime: '2026-08-10 17:00', opType: '加大流量', openCount: 3 },
+    ]),
+    ...makeIotPair('24', 'pump', 'SMB', '泗门泵站', '开启', 3, '2026-08-10 18:40', 'online', [
+      { opTime: '2026-08-10 11:30', opType: '开启', openCount: 2 },
+      { opTime: '2026-08-10 18:40', opType: '加大流量', openCount: 3 },
+    ]),
+    ...makeIotPair('26', 'pump', 'HQJB', '侯青江泵站', '关闭', 0, '2026-08-10 19:10', 'online', [
+      { opTime: '2026-08-10 10:00', opType: '开启', openCount: 2 },
+      { opTime: '2026-08-10 15:00', opType: '关闭', openCount: 0 },
+    ]),
+    ...makeIotPair('28', 'pump', 'CJB', '慈江泵站', '开启', 2, '2026-08-10 19:05', 'online', [
+      { opTime: '2026-08-10 12:00', opType: '开启', openCount: 2 },
+    ]),
+    ...makeIotPair('23', 'pump', 'TJLB', '陶家路泵站', '开启', 3, '2026-08-10 19:15', 'online', [
+      { opTime: '2026-08-10 10:00', opType: '开启', openCount: 2 },
+      { opTime: '2026-08-10 16:00', opType: '加大流量', openCount: 3 },
+    ]),
+  ]
+
+  // 默认已配置工情点位的骨干工程；其余工程（如车厩水库、双溪口水库、丈亭闸、斗门闸、侯青江节制闸、梁辉泵站、牟山湖泵站等）未关联实时点位，只能人工录入
+  const IOT_BINDINGS_SEED = {
+    '1':  [{ pointId: 'IOT-SMH-SW', pointType: 'switch-status' }, { pointId: 'IOT-SMH-CNT', pointType: 'open-count' }],
+    '2':  [{ pointId: 'IOT-LH-SW', pointType: 'switch-status' }, { pointId: 'IOT-LH-CNT', pointType: 'open-count' }],
+    '4':  [{ pointId: 'IOT-LB-SW', pointType: 'switch-status' }, { pointId: 'IOT-LB-CNT', pointType: 'open-count' }],
+    '5':  [{ pointId: 'IOT-SSZ-SW', pointType: 'switch-status' }, { pointId: 'IOT-SSZ-CNT', pointType: 'open-count' }],
+    '14': [{ pointId: 'IOT-YJZ-SW', pointType: 'switch-status' }, { pointId: 'IOT-YJZ-CNT', pointType: 'open-count' }],
+    '15': [{ pointId: 'IOT-TJLZ-SW', pointType: 'switch-status' }, { pointId: 'IOT-TJLZ-CNT', pointType: 'open-count' }],
+    '16': [{ pointId: 'IOT-LHPZ-SW', pointType: 'switch-status' }, { pointId: 'IOT-LHPZ-CNT', pointType: 'open-count' }],
+    '17': [{ pointId: 'IOT-HHSZ-SW', pointType: 'switch-status' }, { pointId: 'IOT-HHSZ-CNT', pointType: 'open-count' }],
+    '19': [{ pointId: 'IOT-CJZ-SW', pointType: 'switch-status' }, { pointId: 'IOT-CJZ-CNT', pointType: 'open-count' }],
+    '21': [{ pointId: 'IOT-SYZ-SW', pointType: 'switch-status' }, { pointId: 'IOT-SYZ-CNT', pointType: 'open-count' }],
+    '22': [{ pointId: 'IOT-TMZ-SW', pointType: 'switch-status' }, { pointId: 'IOT-TMZ-CNT', pointType: 'open-count' }],
+    '23': [{ pointId: 'IOT-TJLB-SW', pointType: 'switch-status' }, { pointId: 'IOT-TJLB-CNT', pointType: 'open-count' }],
+    '24': [{ pointId: 'IOT-SMB-SW', pointType: 'switch-status' }, { pointId: 'IOT-SMB-CNT', pointType: 'open-count' }],
+    '25': [{ pointId: 'IOT-LAHB-SW', pointType: 'switch-status' }, { pointId: 'IOT-LAHB-CNT', pointType: 'open-count' }],
+    '26': [{ pointId: 'IOT-HQJB-SW', pointType: 'switch-status' }, { pointId: 'IOT-HQJB-CNT', pointType: 'open-count' }],
+    '28': [{ pointId: 'IOT-CJB-SW', pointType: 'switch-status' }, { pointId: 'IOT-CJB-CNT', pointType: 'open-count' }],
+  }
+
+  function iotPointById(pointId) {
+    const id = String(pointId || '')
+    const hit = IOT_POINT_CATALOG.find((item) => item.pointId === id)
+    return hit ? clone(hit) : null
+  }
+
+  function iotBindingsOf(recordOrId) {
+    const id = typeof recordOrId === 'object' && recordOrId ? String(recordOrId.id || '') : String(recordOrId || '')
+    if (!id) return []
+    try {
+      const all = JSON.parse(window.localStorage.getItem('yy.engineering.archiveExtra.v1') || '{}') || {}
+      const extra = all[id] && all[id].monitor
+      if (extra && Array.isArray(extra.iotBindings)) {
+        return clone(extra.iotBindings)
+      }
+    } catch (_) { /* ignore */ }
+    return clone(IOT_BINDINGS_SEED[id] || [])
+  }
+
+  function saveIotBindings(recordOrId, bindings) {
+    const id = typeof recordOrId === 'object' && recordOrId ? String(recordOrId.id || '') : String(recordOrId || '')
+    if (!id) return
+    let all = {}
+    try {
+      all = JSON.parse(window.localStorage.getItem('yy.engineering.archiveExtra.v1') || '{}') || {}
+    } catch (_) { all = {} }
+    const prev = all[id] || {}
+    const prevMon = prev.monitor || {}
+    all[id] = Object.assign({}, prev, {
+      monitor: Object.assign({}, prevMon, { iotBindings: clone(bindings || []) }),
+    })
+    try {
+      window.localStorage.setItem('yy.engineering.archiveExtra.v1', JSON.stringify(all))
+    } catch (_) { /* ignore */ }
+  }
+
+  function resolveLiveDispatchMonitor(recordOrId) {
+    const id = typeof recordOrId === 'object' && recordOrId ? String(recordOrId.id || '') : String(recordOrId || '')
+    const bindings = iotBindingsOf(id)
+    const statusBind = bindings.find((b) => b && b.pointType === 'switch-status' && b.pointId)
+    const countBind = bindings.find((b) => b && b.pointType === 'open-count' && b.pointId)
+    const statusPoint = statusBind ? iotPointById(statusBind.pointId) : null
+    const countPoint = countBind ? iotPointById(countBind.pointId) : null
+    const hasIot = Boolean(statusPoint || countPoint)
+    if (!hasIot) {
+      return {
+        hasIot: false,
+        commOnline: false,
+        statusPoint: null,
+        countPoint: null,
+        liveRunning: null,
+        liveStatusText: '未接入',
+        liveOpenCount: null,
+        updatedAt: '',
+        realtimeEvents: [],
+      }
+    }
+    const onlinePoints = [statusPoint, countPoint].filter((p) => p && p.comm === 'online')
+    const commOnline = onlinePoints.length > 0
+    if (!commOnline) {
+      return {
+        hasIot: true,
+        commOnline: false,
+        statusPoint,
+        countPoint,
+        liveRunning: null,
+        liveStatusText: '通信中断',
+        liveOpenCount: null,
+        updatedAt: (statusPoint && statusPoint.updatedAt) || (countPoint && countPoint.updatedAt) || '',
+        realtimeEvents: [],
+      }
+    }
+    const liveOpenCount = (countPoint && countPoint.comm === 'online' && countPoint.latestValue !== null && countPoint.latestValue !== undefined)
+      ? Math.max(0, Math.round(Number(countPoint.latestValue) || 0))
+      : null
+    let liveRunning = null
+    if (statusPoint && statusPoint.comm === 'online' && statusPoint.latestValue) {
+      liveRunning = statusPoint.latestValue === '开启'
+    } else if (liveOpenCount !== null) {
+      liveRunning = liveOpenCount > 0
+    }
+    const liveStatusText = liveRunning === null ? '无数据' : (liveRunning ? '开启' : '关闭')
+    const updatedAt = (statusPoint && statusPoint.comm === 'online' && statusPoint.updatedAt)
+      || (countPoint && countPoint.comm === 'online' && countPoint.updatedAt)
+      || ''
+    const primarySrc = (statusPoint && statusPoint.comm === 'online' && statusPoint.realtimeEvents && statusPoint.realtimeEvents.length)
+      ? statusPoint
+      : ((countPoint && countPoint.comm === 'online') ? countPoint : null)
+    const realtimeEvents = primarySrc && Array.isArray(primarySrc.realtimeEvents) ? clone(primarySrc.realtimeEvents) : []
+    return {
+      hasIot: true,
+      commOnline: true,
+      statusPoint,
+      countPoint,
+      liveRunning,
+      liveStatusText,
+      liveOpenCount,
+      updatedAt,
+      realtimeEvents,
+    }
+  }
+
   window.EngineeringArchive = {
     STORAGE_KEY,
     typeConfig,
@@ -949,6 +1212,14 @@
     monitorBindingsOf,
     primaryStationBindingOf,
     engineeringsForStation,
+    IOT_POINT_TYPES,
+    IOT_POINT_CATALOG,
+    IOT_BINDINGS_SEED,
+    iotPointTypeLabel,
+    iotPointById,
+    iotBindingsOf,
+    saveIotBindings,
+    resolveLiveDispatchMonitor,
     currentType,
     clone,
     load,

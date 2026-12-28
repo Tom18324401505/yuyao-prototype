@@ -6,6 +6,692 @@
 
   const LAYOUT_STORAGE_KEY = arcoProStorageKey('arco-pro-layout-mode')
   const MENU_COLLAPSE_STORAGE_KEY = arcoProStorageKey('arco-pro-menu-collapsed')
+  const MSG_STORAGE_KEY = arcoProStorageKey('yuyao-msg-center-v1')
+  const MSG_PREF_STORAGE_KEY = arcoProStorageKey('yuyao-msg-prefs-v1')
+  const MSG_TOAST_SESSION_KEY = arcoProStorageKey('yuyao-msg-toast-init-v1')
+
+  const MSG_CATEGORIES = [
+    {
+      code: 'forecast_warning',
+      label: '预报任务预警',
+      shortLabel: '预报预警',
+      icon: 'icon-field-forecast',
+      tagColor: 'orangered',
+      mandatoryUrgent: true,
+      desc: '预报任务计算完成后触及超汛限、超警戒、超保证等风险预警',
+    },
+    {
+      code: 'warning_release',
+      label: '预警发布消息',
+      shortLabel: '预警发布',
+      icon: 'icon-field-warning',
+      tagColor: 'red',
+      mandatoryUrgent: true,
+      desc: '预警单拟制审批、正式发布、升级/降级与预警解除通知',
+    },
+    {
+      code: 'realtime_alarm',
+      label: '实时监测告警',
+      shortLabel: '监测告警',
+      icon: 'icon-field-response',
+      tagColor: 'orange',
+      mandatoryUrgent: true,
+      desc: '水雨工情实时超阈值、设备/视频离线与监测异常告警（支持连续折叠）',
+    },
+    {
+      code: 'business',
+      label: '业务消息',
+      shortLabel: '业务',
+      icon: 'icon-clipboard',
+      tagColor: 'arcoblue',
+      mandatoryUrgent: false,
+      desc: '应急响应启动、工程调度指令、会商通知、工程巡查隐患上报等',
+    },
+    {
+      code: 'system',
+      label: '系统消息',
+      shortLabel: '系统',
+      icon: 'icon-settings',
+      tagColor: 'gray',
+      mandatoryUrgent: false,
+      desc: '计算引擎/数据接口异常、账号权限变更、密码提醒与平台维护公告',
+    },
+    {
+      code: 'agent_task',
+      label: '智能体任务提醒',
+      shortLabel: '智能体',
+      icon: 'icon-robot',
+      tagColor: 'purple',
+      mandatoryUrgent: false,
+      desc: 'AI 智能体长耗时分析、推演报告生成、文档解析完成或异常介入提醒',
+    },
+  ]
+
+  const MSG_LEVELS = {
+    urgent: { label: '紧急', color: 'red', tone: 'danger', priority: 4 },
+    important: { label: '重要', color: 'orangered', tone: 'warning', priority: 3 },
+    normal: { label: '一般', color: 'arcoblue', tone: 'primary', priority: 2 },
+    info: { label: '通知', color: 'gray', tone: 'success', priority: 1 },
+  }
+
+  function defaultPreferences() {
+    return {
+      forecast_warning: { receiveEnabled: true, popupEnabled: true, soundEnabled: true, lockReceive: true, lockTip: '含核心防汛预报预警，系统强制接收' },
+      warning_release: { receiveEnabled: true, popupEnabled: true, soundEnabled: true, lockReceive: true, lockTip: '含防汛预警发布与审批，系统强制接收' },
+      realtime_alarm: { receiveEnabled: true, popupEnabled: true, soundEnabled: true, lockReceive: true, lockTip: '含超保/超设计监测红线告警，系统强制接收' },
+      business: { receiveEnabled: true, popupEnabled: true, soundEnabled: false, lockReceive: false },
+      system: { receiveEnabled: true, popupEnabled: false, soundEnabled: false, lockReceive: false },
+      agent_task: { receiveEnabled: true, popupEnabled: true, soundEnabled: true, lockReceive: false },
+    }
+  }
+
+  function pad2(n) {
+    return String(n).padStart(2, '0')
+  }
+
+  function formatMsgDateTime(ts) {
+    const d = ts instanceof Date ? ts : new Date(ts)
+    return (
+      d.getFullYear() +
+      '-' +
+      pad2(d.getMonth() + 1) +
+      '-' +
+      pad2(d.getDate()) +
+      ' ' +
+      pad2(d.getHours()) +
+      ':' +
+      pad2(d.getMinutes()) +
+      ':' +
+      pad2(d.getSeconds())
+    )
+  }
+
+  function createSeedFloodMessages() {
+    const now = Date.now()
+    const min = 60 * 1000
+    const hour = 60 * min
+    const day = 24 * hour
+    const seeds = [
+      {
+        id: 'MSG2026122301',
+        category: 'realtime_alarm',
+        subType: 'exceed_guarantee_water',
+        level: 'urgent',
+        title: '姚江大闸上游站水位超保证阈值（4.18m）',
+        summary: '当前水位 4.18m，超保证水位（4.00m）0.18m，近 10 分钟持续上涨，请立即核查监测断面与闸门启闭工况。',
+        sender: '实时水雨工情监测',
+        bizType: 'realtime_station',
+        bizId: 'ST-YJDZ-01',
+        jumpRoute: 'realtime-monitoring.html?station=ST-YJDZ-01',
+        jumpLabel: '查看实时监测',
+        collapseKey: 'realtime_alarm:ST-YJDZ-01:urgent',
+        triggerCount: 4,
+        firstTriggerAt: now - 18 * min,
+        lastTriggerAt: now - 3 * min,
+        unread: true,
+        collapseLogs: [
+          { time: now - 18 * min, detail: '水位 4.02m（超保证 0.02m），触发紧急告警' },
+          { time: now - 13 * min, detail: '水位 4.09m（超保证 0.09m），较前次 +0.07m' },
+          { time: now - 8 * min, detail: '水位 4.14m（超保证 0.14m），较前次 +0.05m' },
+          { time: now - 3 * min, detail: '水位 4.18m（超保证 0.18m），较前次 +0.04m' },
+        ],
+      },
+      {
+        id: 'MSG2026122302',
+        category: 'forecast_warning',
+        subType: 'plain_forecast_warning',
+        level: 'urgent',
+        title: '平原河网滚动预报任务 #YB-20261223-06 触发超警戒预警',
+        summary: '未来 6 小时余姚站最高预报水位 3.62m（超警戒 0.32m），覆盖 3 个沿江排涝片区，建议尽快开展会商与预泄。',
+        sender: '预报调度计算引擎',
+        bizType: 'forecast_task',
+        bizId: 'YB-20261223-06',
+        jumpRoute: 'forecast2-tasks.html?taskId=YB-20261223-06',
+        jumpLabel: '查看预报任务',
+        collapseKey: 'forecast_warning:YB-20261223-06:urgent',
+        triggerCount: 1,
+        firstTriggerAt: now - 12 * min,
+        lastTriggerAt: now - 12 * min,
+        unread: true,
+        collapseLogs: [],
+      },
+      {
+        id: 'MSG2026122303',
+        category: 'warning_release',
+        subType: 'warning_pending_approve',
+        level: 'important',
+        title: '余姚市暴雨洪水橙色预警待审批签发',
+        summary: '防办值班员已拟制《余姚市姚江干流洪水橙色预警（2026第14期）》，请于 30 分钟内完成签批发布。',
+        sender: '预警发布管理模块',
+        bizType: 'warning_order',
+        bizId: 'YJ-20261223-14',
+        jumpRoute: 'field-warning-release.html?warningId=YJ-20261223-14',
+        jumpLabel: '前往预警发布',
+        collapseKey: '',
+        triggerCount: 1,
+        firstTriggerAt: now - 25 * min,
+        lastTriggerAt: now - 25 * min,
+        unread: true,
+        collapseLogs: [],
+      },
+      {
+        id: 'MSG2026122304',
+        category: 'agent_task',
+        subType: 'agent_diagnosis_done',
+        level: 'important',
+        title: '智能体已完成《姚江流域洪涝态势综合研判报告》生成',
+        summary: '已自动融合近 24 小时实测雨情与 3 组预报方案结果，生成 6 项调度建议与风险点位清单，请查阅确认。',
+        sender: '防洪调度智能体',
+        bizType: 'agent_task',
+        bizId: 'AGT-20261223-09',
+        jumpRoute: 'forecast2-diagnosis.html?agentTaskId=AGT-20261223-09',
+        jumpLabel: '查看研判报告',
+        collapseKey: '',
+        triggerCount: 1,
+        firstTriggerAt: now - 32 * min,
+        lastTriggerAt: now - 32 * min,
+        unread: true,
+        collapseLogs: [],
+      },
+      {
+        id: 'MSG2026122305',
+        category: 'realtime_alarm',
+        subType: 'rainfall_exceed_50',
+        level: 'important',
+        title: '四明山雨量站 1 小时降雨量达 56.4mm（超 50mm 阈值）',
+        summary: '强降雨中心位于南部山区，累计 3 小时雨量 108.2mm，请注意山洪灾害防范与水库入库流量突变。',
+        sender: '实时水雨工情监测',
+        bizType: 'realtime_station',
+        bizId: 'RN-SMS-08',
+        jumpRoute: 'realtime-monitoring.html?station=RN-SMS-08',
+        jumpLabel: '查看雨情监测',
+        collapseKey: 'realtime_alarm:RN-SMS-08:important',
+        triggerCount: 2,
+        firstTriggerAt: now - 48 * min,
+        lastTriggerAt: now - 40 * min,
+        unread: true,
+        collapseLogs: [
+          { time: now - 48 * min, detail: '1小时雨量 51.2mm（超 50mm 阈值）' },
+          { time: now - 40 * min, detail: '1小时雨量 56.4mm（持续强降雨）' },
+        ],
+      },
+      {
+        id: 'MSG2026122306',
+        category: 'business',
+        subType: 'emergency_response_start',
+        level: 'important',
+        title: '防汛Ⅲ级应急响应启动通知',
+        summary: '市防指决定自今日 16:30 起启动防汛Ⅲ级应急响应，请各水利工程管理单位严格落实 24 小时领导带班与值守。',
+        sender: '应急响应协同',
+        bizType: 'emergency_response',
+        bizId: 'ER-20261223-03',
+        jumpRoute: 'field-emergency-response.html?responseId=ER-20261223-03',
+        jumpLabel: '查看应急响应',
+        collapseKey: '',
+        triggerCount: 1,
+        firstTriggerAt: now - 55 * min,
+        lastTriggerAt: now - 55 * min,
+        unread: true,
+        collapseLogs: [],
+      },
+      {
+        id: 'MSG2026122307',
+        category: 'forecast_warning',
+        subType: 'reservoir_forecast_warning',
+        level: 'important',
+        title: '四明湖水库入库洪水预报超汛限预警',
+        summary: '水库群耦合预报显示今日 22:00 库水位将达 16.45m（超汛限 0.25m），建议提前核定泄洪预案。',
+        sender: '水库预报模型',
+        bizType: 'reservoir_forecast',
+        bizId: 'SK-20261223-02',
+        jumpRoute: 'reservoir-forecast-task-detail.html?taskId=SK-20261223-02',
+        jumpLabel: '查看水库预报',
+        collapseKey: '',
+        triggerCount: 1,
+        firstTriggerAt: now - 1.4 * hour,
+        lastTriggerAt: now - 1.4 * hour,
+        unread: true,
+        collapseLogs: [],
+      },
+      {
+        id: 'MSG2026122308',
+        category: 'business',
+        subType: 'dispatch_order_issued',
+        level: 'normal',
+        title: '梁辉水库预泄调度指令（#DD-20261223-11）已下发',
+        summary: '指令要求 17:00 起开闸预泄，控制下泄流量 35m³/s，请闸站值守人员按时回传执行照片与开度记录。',
+        sender: '工程调度指令',
+        bizType: 'dispatch_order',
+        bizId: 'DD-20261223-11',
+        jumpRoute: 'forecast2-orders.html?orderId=DD-20261223-11',
+        jumpLabel: '查看调令详情',
+        collapseKey: '',
+        triggerCount: 1,
+        firstTriggerAt: now - 2.1 * hour,
+        lastTriggerAt: now - 2.1 * hour,
+        unread: true,
+        collapseLogs: [],
+      },
+      {
+        id: 'MSG2026122309',
+        category: 'system',
+        subType: 'interface_timeout_warn',
+        level: 'important',
+        title: '气象雷达降雨数据同步接口短暂超时（已自动重连）',
+        summary: '15:10–15:14 省气象局雷达外推接口响应超时，系统已自动切换备用链路补采缺失时段格点数据。',
+        sender: '数据接入监控',
+        bizType: 'operation_log',
+        bizId: 'LOG-20261223-88',
+        jumpRoute: 'portal-operation-logs.html',
+        jumpLabel: '查看运行日志',
+        collapseKey: 'system:radar_sync:important',
+        triggerCount: 2,
+        firstTriggerAt: now - 2.6 * hour,
+        lastTriggerAt: now - 2.3 * hour,
+        unread: true,
+        collapseLogs: [
+          { time: now - 2.6 * hour, detail: '主链路请求超时（HTTP 504），触发第 1 次重试' },
+          { time: now - 2.3 * hour, detail: '备用链路补采完成，已恢复正常同步' },
+        ],
+      },
+      {
+        id: 'MSG2026122310',
+        category: 'agent_task',
+        subType: 'agent_kb_ingest_fail',
+        level: 'important',
+        title: '知识库文档《余姚市防洪调度规程（2026修订）》解析需人工核验',
+        summary: '智能体切片解析完成，识别到 4 条水闸控制水位表条款存在跨页合并歧义，请人工确认后正式入库。',
+        sender: '知识加工智能体',
+        bizType: 'kb_ingest',
+        bizId: 'KB-20261223-04',
+        jumpRoute: 'kb-clause-review.html',
+        jumpLabel: '进入条款核验',
+        collapseKey: '',
+        triggerCount: 1,
+        firstTriggerAt: now - 3.5 * hour,
+        lastTriggerAt: now - 3.5 * hour,
+        unread: false,
+        collapseLogs: [],
+      },
+      {
+        id: 'MSG2026122311',
+        category: 'warning_release',
+        subType: 'warning_published',
+        level: 'info',
+        title: '姚江流域洪水蓝色预警（2026第13期）已正式发布',
+        summary: '预警信息已同步推送至门户、大屏与相关防汛责任人，发布渠道状态全部正常。',
+        sender: '预警发布管理模块',
+        bizType: 'warning_order',
+        bizId: 'YJ-20261223-13',
+        jumpRoute: 'field-warning-release.html?warningId=YJ-20261223-13',
+        jumpLabel: '查看发布记录',
+        collapseKey: '',
+        triggerCount: 1,
+        firstTriggerAt: now - 5 * hour,
+        lastTriggerAt: now - 5 * hour,
+        unread: false,
+        collapseLogs: [],
+      },
+      {
+        id: 'MSG2026122312',
+        category: 'realtime_alarm',
+        subType: 'video_offline',
+        level: 'normal',
+        title: '西横河闸下游视频监控站点信号中断',
+        summary: '监测设备离线已超过 15 分钟，已同步通知运维人员核查供电与光纤链路。',
+        sender: '视频监控服务',
+        bizType: 'video_device',
+        bizId: 'CAM-XHH-04',
+        jumpRoute: 'video-management.html',
+        jumpLabel: '查看视频设备',
+        collapseKey: '',
+        triggerCount: 1,
+        firstTriggerAt: now - 6 * hour,
+        lastTriggerAt: now - 6 * hour,
+        unread: false,
+        collapseLogs: [],
+      },
+      {
+        id: 'MSG2026122313',
+        category: 'business',
+        subType: 'patrol_hazard',
+        level: 'normal',
+        title: '在建堤防加固工程巡查隐患上报待复核',
+        summary: '巡查员上报「候青门段围堰渗水点」隐患记录，请工程科责任人在线复核处置建议。',
+        sender: '工程巡查协同',
+        bizType: 'construction_hazard',
+        bizId: 'HZ-20261222-05',
+        jumpRoute: 'field-construction.html',
+        jumpLabel: '查看工程隐患',
+        collapseKey: '',
+        triggerCount: 1,
+        firstTriggerAt: now - day,
+        lastTriggerAt: now - day,
+        unread: false,
+        collapseLogs: [],
+      },
+      {
+        id: 'MSG2026122314',
+        category: 'system',
+        subType: 'role_permission_change',
+        level: 'info',
+        title: '账号角色组权限已更新',
+        summary: '统一门户管理员已为您授权「调度运行组」及「预报调度业务平台」访问权限。',
+        sender: '统一门户权限中心',
+        bizType: 'user_setting',
+        bizId: 'PERM-20261221',
+        jumpRoute: 'user-setting.html',
+        jumpLabel: '查看个人设置',
+        collapseKey: '',
+        triggerCount: 1,
+        firstTriggerAt: now - 2 * day,
+        lastTriggerAt: now - 2 * day,
+        unread: false,
+        collapseLogs: [],
+      },
+    ]
+    return seeds
+  }
+
+  window.ArcoProMessageStore = (function () {
+    let messages = null
+    let preferences = null
+    let toastQueue = []
+
+    function loadMessages() {
+      if (messages) return messages
+      try {
+        const raw = localStorage.getItem(MSG_STORAGE_KEY)
+        if (raw) {
+          const parsed = JSON.parse(raw)
+          if (Array.isArray(parsed) && parsed.length) {
+            messages = parsed
+            return messages
+          }
+        }
+      } catch (e) {
+        /* ignore */
+      }
+      messages = createSeedFloodMessages()
+      saveMessages()
+      return messages
+    }
+
+    function saveMessages() {
+      try {
+        localStorage.setItem(MSG_STORAGE_KEY, JSON.stringify(messages || []))
+      } catch (e) {
+        /* ignore */
+      }
+    }
+
+    function loadPreferences() {
+      if (preferences) return preferences
+      const base = defaultPreferences()
+      try {
+        const raw = localStorage.getItem(MSG_PREF_STORAGE_KEY)
+        if (raw) {
+          const parsed = JSON.parse(raw)
+          if (parsed && typeof parsed === 'object') {
+            Object.keys(base).forEach((k) => {
+              if (parsed[k]) {
+                base[k] = {
+                  ...base[k],
+                  receiveEnabled: base[k].lockReceive ? true : parsed[k].receiveEnabled !== false,
+                  popupEnabled: !!parsed[k].popupEnabled,
+                  soundEnabled: !!parsed[k].soundEnabled,
+                }
+              }
+            })
+          }
+        }
+      } catch (e) {
+        /* ignore */
+      }
+      preferences = base
+      return preferences
+    }
+
+    function savePreferences() {
+      try {
+        localStorage.setItem(MSG_PREF_STORAGE_KEY, JSON.stringify(preferences || defaultPreferences()))
+      } catch (e) {
+        /* ignore */
+      }
+    }
+
+    function emitChange() {
+      try {
+        window.dispatchEvent(new CustomEvent('arco-pro-messages-change'))
+      } catch (e) {
+        /* ignore */
+      }
+    }
+
+    function enqueueToast(msg) {
+      const prefs = loadPreferences()
+      const pref = prefs[msg.category] || {}
+      const isUrgent = msg.level === 'urgent'
+      const isImportant = msg.level === 'important'
+      if (!isUrgent && !(isImportant && pref.popupEnabled)) return
+      const next = toastQueue.filter((item) => item.id !== msg.id)
+      next.unshift({
+        id: msg.id,
+        category: msg.category,
+        level: msg.level,
+        title: msg.title,
+        summary: msg.summary,
+        triggerCount: msg.triggerCount || 1,
+        jumpRoute: msg.jumpRoute,
+        jumpLabel: msg.jumpLabel || '立即处理',
+        lastTriggerAt: msg.lastTriggerAt,
+      })
+      toastQueue = next.slice(0, 3)
+      emitChange()
+    }
+
+    // 首次会话加载时，如有未读紧急告警且尚未展示过开屏强提醒，则触发 1 条最新紧急告警浮窗
+    function initSessionToastOnce() {
+      try {
+        if (sessionStorage.getItem(MSG_TOAST_SESSION_KEY) === '1') return
+        sessionStorage.setItem(MSG_TOAST_SESSION_KEY, '1')
+      } catch (e) {
+        /* ignore */
+      }
+      const list = loadMessages()
+      const urgent = list.find((m) => m.unread && m.level === 'urgent')
+      if (urgent) enqueueToast(urgent)
+    }
+
+    initSessionToastOnce()
+
+    return {
+      categories: MSG_CATEGORIES,
+      levels: MSG_LEVELS,
+      formatDateTime: formatMsgDateTime,
+      getCategoryMeta(code) {
+        return MSG_CATEGORIES.find((c) => c.code === code) || MSG_CATEGORIES[0]
+      },
+      getLevelMeta(level) {
+        return MSG_LEVELS[level] || MSG_LEVELS.info
+      },
+      getMessages() {
+        return loadMessages()
+          .slice()
+          .sort((a, b) => (b.lastTriggerAt || 0) - (a.lastTriggerAt || 0))
+      },
+      getPreferences() {
+        return JSON.parse(JSON.stringify(loadPreferences()))
+      },
+      setPreference(category, patch) {
+        const prefs = loadPreferences()
+        if (!prefs[category]) return
+        const next = { ...prefs[category], ...patch }
+        if (prefs[category].lockReceive) next.receiveEnabled = true
+        prefs[category] = next
+        savePreferences()
+        emitChange()
+      },
+      resetPreferences() {
+        preferences = defaultPreferences()
+        savePreferences()
+        emitChange()
+      },
+      getUnreadCount(category) {
+        const list = loadMessages()
+        const prefs = loadPreferences()
+        return list.filter((m) => {
+          if (!m.unread) return false
+          const pref = prefs[m.category]
+          if (pref && !pref.receiveEnabled && m.level !== 'urgent') return false
+          if (!category || category === 'all') return true
+          return m.category === category
+        }).length
+      },
+      hasUrgentUnread() {
+        return loadMessages().some((m) => m.unread && m.level === 'urgent')
+      },
+      markRead(ids) {
+        const set = new Set(Array.isArray(ids) ? ids : [ids])
+        const list = loadMessages()
+        let changed = 0
+        list.forEach((m) => {
+          if (set.has(m.id) && m.unread) {
+            m.unread = false
+            changed += 1
+          }
+        })
+        toastQueue = toastQueue.filter((t) => !set.has(t.id))
+        if (changed) {
+          saveMessages()
+        }
+        emitChange()
+        return changed
+      },
+      markUnread(ids) {
+        const set = new Set(Array.isArray(ids) ? ids : [ids])
+        const list = loadMessages()
+        let changed = 0
+        list.forEach((m) => {
+          if (set.has(m.id) && !m.unread) {
+            m.unread = true
+            changed += 1
+          }
+        })
+        if (changed) {
+          saveMessages()
+          emitChange()
+        }
+        return changed
+      },
+      markAllRead(category) {
+        const list = loadMessages()
+        let changed = 0
+        list.forEach((m) => {
+          if ((!category || category === 'all' || m.category === category) && m.unread) {
+            m.unread = false
+            changed += 1
+          }
+        })
+        if (!category || category === 'all') toastQueue = []
+        else toastQueue = toastQueue.filter((t) => t.category !== category)
+        if (changed) {
+          saveMessages()
+        }
+        emitChange()
+        return changed
+      },
+      remove(ids) {
+        const set = new Set(Array.isArray(ids) ? ids : [ids])
+        const list = loadMessages()
+        const next = list.filter((m) => !set.has(m.id))
+        const removed = list.length - next.length
+        messages = next
+        toastQueue = toastQueue.filter((t) => !set.has(t.id))
+        if (removed) {
+          saveMessages()
+          emitChange()
+        }
+        return removed
+      },
+      getActiveToasts() {
+        return toastQueue.slice()
+      },
+      dismissToast(id) {
+        toastQueue = toastQueue.filter((t) => t.id !== id)
+        emitChange()
+      },
+      pushMessage(event) {
+        const list = loadMessages()
+        const prefs = loadPreferences()
+        const pref = prefs[event.category] || { receiveEnabled: true }
+        // 若用户关闭了该类非紧急消息的接收，则拦截投递
+        if (!pref.receiveEnabled && event.level !== 'urgent') {
+          return { delivered: false, reason: 'muted' }
+        }
+        const now = Date.now()
+        const windowMs = (event.collapseWindowSec != null ? event.collapseWindowSec : 600) * 1000
+        if (event.collapseKey && windowMs > 0) {
+          const existing = list.find(
+            (m) =>
+              m.collapseKey === event.collapseKey &&
+              m.level === event.level &&
+              now - (m.lastTriggerAt || 0) <= windowMs
+          )
+          if (existing) {
+            existing.triggerCount = (existing.triggerCount || 1) + 1
+            existing.lastTriggerAt = now
+            existing.summary = event.summary || existing.summary
+            existing.title = event.title || existing.title
+            existing.unread = true
+            existing.collapseLogs = Array.isArray(existing.collapseLogs) ? existing.collapseLogs : []
+            existing.collapseLogs.push({
+              time: now,
+              detail: event.collapseDetail || event.summary,
+            })
+            saveMessages()
+            enqueueToast(existing)
+            emitChange()
+            return { delivered: true, collapsed: true, message: existing }
+          }
+        }
+        const created = {
+          id: 'MSG' + now + Math.floor(Math.random() * 90 + 10),
+          category: event.category || 'business',
+          subType: event.subType || 'custom',
+          level: event.level || 'normal',
+          title: event.title,
+          summary: event.summary,
+          sender: event.sender || '系统服务',
+          bizType: event.bizType || '',
+          bizId: event.bizId || '',
+          jumpRoute: event.jumpRoute || '',
+          jumpLabel: event.jumpLabel || '查看详情',
+          collapseKey: event.collapseKey || '',
+          triggerCount: 1,
+          firstTriggerAt: now,
+          lastTriggerAt: now,
+          unread: true,
+          collapseLogs: event.collapseKey
+            ? [{ time: now, detail: event.collapseDetail || event.summary }]
+            : [],
+        }
+        list.unshift(created)
+        saveMessages()
+        enqueueToast(created)
+        emitChange()
+        return { delivered: true, collapsed: false, message: created }
+      },
+      resetDemoData() {
+        messages = createSeedFloodMessages()
+        toastQueue = []
+        saveMessages()
+        const urgent = messages.find((m) => m.unread && m.level === 'urgent')
+        if (urgent) enqueueToast(urgent)
+        emitChange()
+      },
+    }
+  })()
 
   window.ArcoProMenuCollapse = {
     storageKey: MENU_COLLAPSE_STORAGE_KEY,
@@ -161,94 +847,10 @@
         agentMessages: [
           { role: 'agent', text: '我是防洪调度助手（原型）。可询问预报任务、调度方案与工程档案。' },
         ],
-        messageTab: 'message',
-        messageItems: [
-          {
-            id: 'm1',
-            icon: 'icon-message',
-            tone: 'primary',
-            title: '郑曦月 回复了你',
-            content: '此处内容需要有一定长度，方便看效果。',
-            time: '今天 12:30:01',
-            unread: true,
-          },
-          {
-            id: 'm2',
-            icon: 'icon-message',
-            tone: 'success',
-            title: '宁波 关注了你',
-            content: '此处内容需要有一定长度，方便看效果。',
-            time: '今天 10:00:15',
-            unread: true,
-          },
-          {
-            id: 'm3',
-            icon: 'icon-message',
-            tone: 'warning',
-            title: '内容中心 催更提醒',
-            content: '你的内容还未更新，请及时更新。',
-            time: '昨天 20:15:00',
-            unread: true,
-          },
-        ],
-        noticeItems: [
-          {
-            id: 'n1',
-            icon: 'icon-notification',
-            tone: 'primary',
-            title: '内容发布审核通过',
-            content: '你提交的《每日推荐视频集》已通过审核。',
-            time: '今天 09:12:00',
-            unread: true,
-          },
-          {
-            id: 'n2',
-            icon: 'icon-exclamation-circle',
-            tone: 'danger',
-            title: '系统维护通知',
-            content: '本周六 02:00–04:00 进行例行维护。',
-            time: '昨天 18:00:00',
-            unread: true,
-          },
-          {
-            id: 'n3',
-            icon: 'icon-info-circle',
-            tone: 'success',
-            title: '新功能上线',
-            content: '消息中心支持批量已读，欢迎体验。',
-            time: '前天 11:20:00',
-            unread: false,
-          },
-        ],
-        todoItems: [
-          {
-            id: 't1',
-            icon: 'icon-calendar',
-            tone: 'warning',
-            title: '质检工单待处理',
-            content: 'WO2026080003 待你受理',
-            time: '今天 08:00:00',
-            unread: true,
-          },
-          {
-            id: 't2',
-            icon: 'icon-check-circle',
-            tone: 'primary',
-            title: '周报待提交',
-            content: '本周工作周报尚未提交',
-            time: '今天 07:30:00',
-            unread: true,
-          },
-          {
-            id: 't3',
-            icon: 'icon-clock-circle',
-            tone: 'danger',
-            title: '合同即将到期',
-            content: '澜海传媒合同将于 3 天后到期',
-            time: '昨天 16:40:00',
-            unread: true,
-          },
-        ],
+        messageTab: 'all',
+        onlyUnreadInPopover: false,
+        msgVersion: 0,
+        activeToasts: [],
       }
     },
     computed: {
@@ -270,22 +872,35 @@
           ? this.navbarLocale.closeMenu
           : this.navbarLocale.openMenu
       },
-      unreadMessageCount() {
-        return this.messageItems.filter((item) => item.unread).length
-      },
-      unreadNoticeCount() {
-        return this.noticeItems.filter((item) => item.unread).length
-      },
-      unreadTodoCount() {
-        return this.todoItems.filter((item) => item.unread).length
+      messageCategories() {
+        const store = window.ArcoProMessageStore
+        void this.msgVersion
+        return [
+          { code: 'all', shortLabel: '全部', unread: store.getUnreadCount('all') },
+          ...store.categories.map((c) => ({
+            ...c,
+            unread: store.getUnreadCount(c.code),
+          })),
+        ]
       },
       unreadTotal() {
-        return this.unreadMessageCount + this.unreadNoticeCount + this.unreadTodoCount
+        void this.msgVersion
+        return window.ArcoProMessageStore ? window.ArcoProMessageStore.getUnreadCount('all') : 0
+      },
+      hasUrgentUnread() {
+        void this.msgVersion
+        return window.ArcoProMessageStore ? window.ArcoProMessageStore.hasUrgentUnread() : false
       },
       activeMessageList() {
-        if (this.messageTab === 'notice') return this.noticeItems
-        if (this.messageTab === 'todo') return this.todoItems
-        return this.messageItems
+        void this.msgVersion
+        const store = window.ArcoProMessageStore
+        if (!store) return []
+        const list = store.getMessages().filter((m) => {
+          if (this.messageTab !== 'all' && m.category !== this.messageTab) return false
+          if (this.onlyUnreadInPopover && !m.unread) return false
+          return true
+        })
+        return list.slice(0, 12)
       },
       systems() {
         return window.ArcoProSystems || []
@@ -396,6 +1011,9 @@
       this._onChartPalette = () => this.syncChartPalettes()
       window.addEventListener('arco-pro-chart-palette-change', this._onChartPalette)
       window.addEventListener('arco-pro-theme-change', this._onChartPalette)
+      this.syncMessagesFromStore()
+      this._onMessagesChange = () => this.syncMessagesFromStore()
+      window.addEventListener('arco-pro-messages-change', this._onMessagesChange)
       this._onGlobalPageSearchKeydown = (event) => {
         if (!(event.metaKey || event.ctrlKey)) return
         if (String(event.key || '').toLowerCase() !== 'k') return
@@ -410,6 +1028,10 @@
         window.removeEventListener('arco-pro-chart-palette-change', this._onChartPalette)
         window.removeEventListener('arco-pro-theme-change', this._onChartPalette)
         this._onChartPalette = null
+      }
+      if (this._onMessagesChange) {
+        window.removeEventListener('arco-pro-messages-change', this._onMessagesChange)
+        this._onMessagesChange = null
       }
       if (this._onGlobalPageSearchKeydown) {
         window.removeEventListener('keydown', this._onGlobalPageSearchKeydown)
@@ -456,24 +1078,54 @@
       switchLayoutMode() {
         this.$emit('toggleLayout')
       },
-      markItemRead(item) {
-        item.unread = false
+      syncMessagesFromStore() {
+        this.msgVersion += 1
+        if (window.ArcoProMessageStore) {
+          this.activeToasts = window.ArcoProMessageStore.getActiveToasts()
+        }
+      },
+      msgCategoryMeta(code) {
+        return window.ArcoProMessageStore.getCategoryMeta(code)
+      },
+      msgLevelMeta(level) {
+        return window.ArcoProMessageStore.getLevelMeta(level)
+      },
+      formatMsgTime(ts) {
+        return window.ArcoProMessageStore.formatDateTime(ts)
+      },
+      toggleItemRead(item) {
+        if (!item) return
+        if (item.unread) window.ArcoProMessageStore.markRead([item.id])
+        else window.ArcoProMessageStore.markUnread([item.id])
+      },
+      handleJumpMessage(item) {
+        if (!item) return
+        window.ArcoProMessageStore.markRead([item.id])
+        if (item.jumpRoute) {
+          if (window.ArcoProPageProgress) ArcoProPageProgress.navigate(item.jumpRoute)
+          else window.location.href = item.jumpRoute
+        }
+      },
+      dismissToast(id) {
+        window.ArcoProMessageStore.dismissToast(id)
       },
       clearUnread() {
-        ;[this.messageItems, this.noticeItems, this.todoItems].forEach((list) => {
-          list.forEach((item) => {
-            item.unread = false
-          })
-        })
+        const count = window.ArcoProMessageStore.markAllRead(this.messageTab)
         if (window.ArcoVue && ArcoVue.Message) {
-          ArcoVue.Message.success(this.navbarLocale.messageCleared)
+          ArcoVue.Message.success(count ? `已将 ${count} 条消息标为已读` : '当前暂无未读消息')
         }
       },
+      openMessageSettings() {
+        const target = 'message-list.html?tab=settings'
+        if (window.ArcoProPageProgress) ArcoProPageProgress.navigate(target)
+        else window.location.href = target
+      },
       viewMoreMessages() {
-        // 消息与接口异常中心（第 30 屏）尚未交付，避免跳转到不存在的 message-list.html
-        if (window.ArcoVue && ArcoVue.Message) {
-          ArcoVue.Message.info(this.navbarLocale.messageViewMoreTip)
-        }
+        const target = this.messageTab && this.messageTab !== 'all'
+          ? 'message-list.html?category=' + encodeURIComponent(this.messageTab)
+          : 'message-list.html'
+        if (window.ArcoProPageProgress) ArcoProPageProgress.navigate(target)
+        else window.location.href = target
       },
       switchSystem(key) {
         if (!key || key === this.currentSystemKey) return
@@ -713,75 +1365,125 @@
         </li>
         <li class="pro-navbar-item">
           <a-popover
-            trigger="hover"
+            trigger="click"
             position="br"
             content-class="pro-message-popover"
             :content-style="{ padding: 0 }"
             :arrow-style="{ display: 'none' }"
           >
-            <a-badge :count="unreadTotal" :offset="[2, 2]" :max-count="99">
+            <a-badge :count="unreadTotal" :offset="[2, 2]" :max-count="99" :class="{ 'is-urgent-pulse': hasUrgentUnread }">
               <a-button type="text" class="pro-nav-icon-btn" :aria-label="navbarLocale.message">
                 <template #icon><icon-notification class="pro-nav-icon" /></template>
               </a-button>
             </a-badge>
             <template #content>
               <div class="pro-message-panel">
-                <a-tabs v-model:active-key="messageTab" size="large" class="pro-message-tabs" :header-padding="false" :animation="false">
-                  <a-tab-pane key="message">
-                    <template #title>
-                      <span class="pro-message-tab-title">
-                        <span class="pro-message-tab-label">{{ navbarLocale.tabMessage }}</span>
-                        <span class="pro-message-tab-count" :class="{ 'is-empty': !unreadMessageCount }">{{ unreadMessageCount || 0 }}</span>
-                      </span>
-                    </template>
-                  </a-tab-pane>
-                  <a-tab-pane key="notice">
-                    <template #title>
-                      <span class="pro-message-tab-title">
-                        <span class="pro-message-tab-label">{{ navbarLocale.tabNotice }}</span>
-                        <span class="pro-message-tab-count" :class="{ 'is-empty': !unreadNoticeCount }">{{ unreadNoticeCount || 0 }}</span>
-                      </span>
-                    </template>
-                  </a-tab-pane>
-                  <a-tab-pane key="todo">
-                    <template #title>
-                      <span class="pro-message-tab-title">
-                        <span class="pro-message-tab-label">{{ navbarLocale.tabTodo }}</span>
-                        <span class="pro-message-tab-count" :class="{ 'is-empty': !unreadTodoCount }">{{ unreadTodoCount || 0 }}</span>
-                      </span>
-                    </template>
-                  </a-tab-pane>
-                </a-tabs>
-                <div class="pro-message-list">
+                <div class="pro-message-header">
+                  <div class="pro-message-header-title">
+                    <span>消息中心</span>
+                    <a-tag v-if="unreadTotal" size="small" color="red">{{ unreadTotal }} 未读</a-tag>
+                  </div>
+                  <div class="pro-message-header-ops">
+                    <label class="pro-message-unread-switch">
+                      <a-switch v-model="onlyUnreadInPopover" size="small" />
+                      <span>{{ navbarLocale.messageOnlyUnread || '仅看未读' }}</span>
+                    </label>
+                    <a-tooltip :content="navbarLocale.messageSettings || '接收设置'">
+                      <a-button type="text" size="mini" class="pro-message-setting-btn" @click="openMessageSettings">
+                        <template #icon><icon-settings /></template>
+                      </a-button>
+                    </a-tooltip>
+                  </div>
+                </div>
+                <div class="pro-message-cat-tabs" role="tablist">
                   <button
+                    v-for="cat in messageCategories"
+                    :key="cat.code"
+                    type="button"
+                    class="pro-message-cat-tab"
+                    :class="{ 'is-active': messageTab === cat.code }"
+                    @click="messageTab = cat.code"
+                  >
+                    <span>{{ cat.shortLabel }}</span>
+                    <span v-if="cat.unread" class="pro-message-cat-count">{{ cat.unread > 99 ? '99+' : cat.unread }}</span>
+                  </button>
+                </div>
+                <div class="pro-message-list">
+                  <div
                     v-for="item in activeMessageList"
                     :key="item.id"
-                    type="button"
                     class="pro-message-item"
                     :class="{ 'is-unread': item.unread }"
-                    @click="markItemRead(item)"
                   >
-                    <a-avatar :size="36" class="pro-message-avatar" :class="'is-' + item.tone">
-                      <component :is="item.icon" />
+                    <a-avatar :size="34" class="pro-message-avatar" :class="'is-' + msgLevelMeta(item.level).tone">
+                      <component :is="msgCategoryMeta(item.category).icon" />
                     </a-avatar>
                     <div class="pro-message-body">
-                      <div class="pro-message-title">{{ item.title }}</div>
-                      <div class="pro-message-content">{{ item.content }}</div>
-                      <div class="pro-message-time">{{ item.time }}</div>
+                      <div class="pro-message-meta-row">
+                        <a-tag size="small" :color="msgLevelMeta(item.level).color">{{ msgLevelMeta(item.level).label }}</a-tag>
+                        <a-tag size="small" :color="msgCategoryMeta(item.category).tagColor">{{ msgCategoryMeta(item.category).shortLabel }}</a-tag>
+                        <a-tag v-if="item.triggerCount > 1" size="small" color="gold">累计 {{ item.triggerCount }} 次</a-tag>
+                      </div>
+                      <div class="pro-message-title" :title="item.title">{{ item.title }}</div>
+                      <div class="pro-message-content" :title="item.summary">{{ item.summary }}</div>
+                      <div class="pro-message-bottom">
+                        <span class="pro-message-time">{{ formatMsgTime(item.lastTriggerAt) }}</span>
+                        <div class="pro-message-item-actions">
+                          <a-button type="text" size="mini" @click.stop="toggleItemRead(item)">
+                            {{ item.unread ? '标已读' : '标未读' }}
+                          </a-button>
+                          <a-button v-if="item.jumpRoute" type="text" size="mini" @click.stop="handleJumpMessage(item)">
+                            {{ item.jumpLabel || '去处理' }}
+                          </a-button>
+                        </div>
+                      </div>
                     </div>
                     <span v-if="item.unread" class="pro-message-dot" aria-hidden="true"></span>
-                  </button>
+                  </div>
                   <div v-if="!activeMessageList.length" class="pro-message-empty">
                     {{ navbarLocale.messageEmpty }}
                   </div>
                 </div>
                 <div class="pro-message-footer">
                   <a-link @click="clearUnread">{{ navbarLocale.messageClear }}</a-link>
-                  <a-link @click="viewMoreMessages">{{ navbarLocale.messageViewMore }}</a-link>
+                  <a-link @click="openMessageSettings">{{ navbarLocale.messageSettings || '接收设置' }}</a-link>
+                  <a-link @click="viewMoreMessages">{{ navbarLocale.messageViewMore }} →</a-link>
                 </div>
               </div>
             </template>
           </a-popover>
+          <Teleport to="body">
+            <div v-if="activeToasts.length" class="pro-alert-toast-stack" role="region" aria-label="强提醒告警">
+              <div
+                v-for="toast in activeToasts"
+                :key="toast.id"
+                class="pro-alert-toast"
+                :class="'is-' + toast.level"
+              >
+                <div class="pro-alert-toast-head">
+                  <div class="pro-alert-toast-tags">
+                    <a-tag size="small" :color="msgLevelMeta(toast.level).color">{{ msgLevelMeta(toast.level).label }}</a-tag>
+                    <a-tag size="small" :color="msgCategoryMeta(toast.category).tagColor">{{ msgCategoryMeta(toast.category).shortLabel }}</a-tag>
+                    <a-tag v-if="toast.triggerCount > 1" size="small" color="gold">累计 {{ toast.triggerCount }} 次</a-tag>
+                  </div>
+                  <button type="button" class="pro-alert-toast-close" aria-label="关闭提醒" @click="dismissToast(toast.id)">
+                    <icon-close />
+                  </button>
+                </div>
+                <div class="pro-alert-toast-title">{{ toast.title }}</div>
+                <div class="pro-alert-toast-summary">{{ toast.summary }}</div>
+                <div class="pro-alert-toast-foot">
+                  <span class="pro-alert-toast-time">{{ formatMsgTime(toast.lastTriggerAt) }}</span>
+                  <div class="pro-alert-toast-ops">
+                    <a-button size="mini" @click="dismissToast(toast.id)">稍后查看</a-button>
+                    <a-button v-if="toast.jumpRoute" type="primary" size="mini" @click="handleJumpMessage(toast)">
+                      {{ toast.jumpLabel || '立即处理' }}
+                    </a-button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </Teleport>
         </li>
         <li class="pro-navbar-item pro-navbar-item--user">
           <a-dropdown :trigger="['hover', 'click']" position="br" content-class="pro-user-dropdown">
@@ -810,6 +1512,9 @@
                   </a-doption>
                   <a-doption @click="$emit('userMenuClick', 'password')">
                     <icon-lock class="pro-dropdown-icon" /> {{ navbarLocale.changePassword }}
+                  </a-doption>
+                  <a-doption @click="$emit('userMenuClick', 'deprecated')">
+                    <icon-file class="pro-dropdown-icon" /> {{ navbarLocale.deprecatedPages || '废弃页面' }}
                   </a-doption>
                 </div>
                 <div class="pro-user-panel-footer">
@@ -864,19 +1569,23 @@
     emits: ['select'],
     data() {
       return {
-        visibleCount: 0,
+        visibleCount: null,
         itemWidths: [],
       }
     },
     computed: {
       visibleMenus() {
         if (!this.menus.length) return []
-        const count = Math.max(1, Math.min(this.visibleCount || this.menus.length, this.menus.length))
+        const count = this.visibleCount === null
+          ? this.menus.length
+          : Math.max(0, Math.min(this.visibleCount, this.menus.length))
         return this.menus.slice(0, count)
       },
       overflowMenus() {
         if (!this.menus.length) return []
-        const count = Math.max(1, Math.min(this.visibleCount || this.menus.length, this.menus.length))
+        const count = this.visibleCount === null
+          ? this.menus.length
+          : Math.max(0, Math.min(this.visibleCount, this.menus.length))
         return this.menus.slice(count)
       },
       overflowActive() {
@@ -918,7 +1627,7 @@
         const gap = 4
         const available = Math.floor(host.getBoundingClientRect().width)
         if (!widths.length || available <= 0) {
-          this.visibleCount = this.menus.length
+          this.visibleCount = available <= 0 ? 0 : this.menus.length
           return
         }
         let used = 0
@@ -928,7 +1637,7 @@
           const remain = widths.length - i - 1
           const needMore = remain > 0 ? moreWidth + gap : 0
           if (next + needMore > available) {
-            count = Math.max(1, i)
+            count = i
             break
           }
           used = next

@@ -79,6 +79,9 @@
       const warnings = Store.read()
       const qs = new URLSearchParams(location.search)
       const reqGroup = qs.get('group') || ''
+      const initEventId = TyphoonStore && typeof TyphoonStore.resolvePageEventId === 'function'
+        ? TyphoonStore.resolvePageEventId({ allowAll: true })
+        : ''
       const initActive = Store.activeEmergency(warnings)
       const initGroup = reqGroup || (initActive ? Store.responseGroupOf(initActive) : '')
       return {
@@ -86,9 +89,8 @@
         actionOptions: ACTION_OPTIONS,
         warnings,
         typhoons: TyphoonStore ? TyphoonStore.read() : [],
+        selectedEventId: initEventId,
         selectedGroupKey: initGroup,
-        levelModalVisible: false,
-        levelForm: { level: 'Ⅲ', basis: '', time: '', typhoonId: undefined, attachment: '', fileList: [] },
         unitModalVisible: false,
         unitForm: { name: '' },
         unitEditName: '',
@@ -108,46 +110,118 @@
       emergencyList() {
         return Store.emergencyRows(this.warnings)
       },
-      /** 按「预警发布」关联的响应主题/单条发布信息分组，供左上角切换，并严格联动下方响应历程 */
+      /** 按预警发布记录 + 同一场台风分组，供最上方下拉切换并与下方各单位应急响应记录严格联动 */
       responseGroups() {
-        const order = []
-        const map = {}
-        this.emergencyList.forEach((row) => {
-          const gKey = Store.responseGroupOf(row)
-          if (!map[gKey]) {
-            map[gKey] = []
-            order.push(gKey)
-          }
-          map[gKey].push(row)
+        const warningList = Store.warningRows(this.warnings)
+        const emList = this.emergencyList
+        const absorbedIds = new Set()
+        const groups = []
+        const pickLatest = (arr) => arr.slice().sort((a, b) => String(b.startTime).localeCompare(String(a.startTime)))[0]
+
+        warningList.forEach((w) => {
+          const gKey = w.responseGroupId || ('grp-warn-' + w.id)
+          const matchedRows = emList.filter((r) => {
+            if (r.sourceWarningId && r.sourceWarningId === w.id) return true
+            if (w.responseGroupId && r.responseGroupId === w.responseGroupId) return true
+            if (
+              w.typhoonTrackId
+              && r.typhoonTrackId === w.typhoonTrackId
+              && !r.sourceWarningId
+              && (!r.responseGroupId || r.responseGroupId.indexOf('grp-warn-') !== 0)
+            ) return true
+            if (
+              !w.typhoonTrackId
+              && w.typhoonId
+              && r.typhoonId === w.typhoonId
+              && !r.sourceWarningId
+              && (!r.responseGroupId || r.responseGroupId.indexOf('grp-warn-') !== 0)
+            ) return true
+            return false
+          }).sort((a, b) => String(a.startTime).localeCompare(String(b.startTime)))
+          matchedRows.forEach((r) => absorbedIds.add(r.id))
+          const activeRows = matchedRows.filter((r) => r.active)
+          const localActive = activeRows.filter((r) => r.publisher === Store.LOCAL_PUBLISHER)
+          const localAll = matchedRows.filter((r) => r.publisher === Store.LOCAL_PUBLISHER)
+          const primary = pickLatest(localActive) || pickLatest(activeRows) || pickLatest(localAll) || pickLatest(matchedRows) || null
+          const isActive = Boolean(w.active || activeRows.length > 0)
+          const pub = w.publisher || (primary && primary.publisher) || '未填写单位'
+          const lvl = primary ? shortLevelText(Store.shortLevel(primary.level)) : '—'
+          const tyTrackId = w.typhoonTrackId || (primary && primary.typhoonTrackId) || ''
+          const tyTrackName = w.typhoonTrackName || (primary && primary.typhoonTrackName) || ''
+          const tyId = w.typhoonId || (primary && primary.typhoonId) || ''
+          const tyName = w.typhoonName || (primary && primary.typhoonName) || ''
+          const titleCore = w.level ? `${w.category}·${w.level}` : w.category
+          const statusLabel = w.active ? '预警中' : (activeRows.length ? '响应中' : '已结束')
+          const suffixParts = [w.publisher, tyTrackName || tyName, statusLabel].filter(Boolean)
+          groups.push({
+            key: gKey,
+            rows: matchedRows,
+            primary,
+            warning: w,
+            warningTitle: w.level ? `${w.category} · ${w.level}` : w.category,
+            warningPublisher: w.publisher || pub,
+            warningActive: Boolean(w.active),
+            publisher: pub,
+            levelText: lvl,
+            typhoonTrackId: tyTrackId,
+            typhoonTrackName: tyTrackName,
+            typhoonId: tyId,
+            typhoonName: tyName,
+            isActive,
+            latestTime: String(w.startTime || (primary && primary.startTime) || '').slice(0, 16),
+            label: `${titleCore}（${suffixParts.join(' · ')}）`,
+          })
         })
-        const groups = order.map((key) => {
-          const rows = map[key].slice().sort((a, b) => String(a.startTime).localeCompare(String(b.startTime)))
+
+        // 兜底：未挂靠任何预警发布记录的独立应急响应分组
+        const orphanOrder = []
+        const orphanMap = {}
+        emList.forEach((row) => {
+          if (absorbedIds.has(row.id)) return
+          const gKey = Store.responseGroupOf(row)
+          if (!orphanMap[gKey]) {
+            orphanMap[gKey] = []
+            orphanOrder.push(gKey)
+          }
+          orphanMap[gKey].push(row)
+        })
+        orphanOrder.forEach((key) => {
+          const rows = orphanMap[key].slice().sort((a, b) => String(a.startTime).localeCompare(String(b.startTime)))
           const activeRows = rows.filter((r) => r.active)
           const localActive = activeRows.filter((r) => r.publisher === Store.LOCAL_PUBLISHER)
           const localAll = rows.filter((r) => r.publisher === Store.LOCAL_PUBLISHER)
-          const pickLatest = (arr) => arr.slice().sort((a, b) => String(b.startTime).localeCompare(String(a.startTime)))[0]
           const primary = pickLatest(localActive) || pickLatest(activeRows) || pickLatest(localAll) || pickLatest(rows)
           const isActive = activeRows.length > 0
           const pub = (primary && primary.publisher) || '未填写单位'
           const lvl = primary ? shortLevelText(Store.shortLevel(primary.level)) : '—'
-          const tyName = (primary && primary.typhoonName) || (rows.find((r) => r.typhoonName) || {}).typhoonName || ''
+          const tyTrackId = (primary && primary.typhoonTrackId) || (rows.find((r) => r.typhoonTrackId) || {}).typhoonTrackId || ''
+          const tyTrackName = (primary && primary.typhoonTrackName) || (rows.find((r) => r.typhoonTrackName) || {}).typhoonTrackName || ''
           const tyId = (primary && primary.typhoonId) || (rows.find((r) => r.typhoonId) || {}).typhoonId || ''
-          const tagSuffix = [tyName, isActive ? '生效中' : '已结束'].filter(Boolean).join(' · ')
-          return {
+          const tyName = (primary && primary.typhoonName) || (rows.find((r) => r.typhoonName) || {}).typhoonName || ''
+          const labelSuffix = [lvl, isActive ? '生效中' : '已结束'].filter(Boolean).join(' · ')
+          groups.push({
             key,
             rows,
             primary,
+            warning: null,
+            warningTitle: `${pub} · ${lvl}`,
+            warningPublisher: pub,
+            warningActive: isActive,
             publisher: pub,
             levelText: lvl,
+            typhoonTrackId: tyTrackId,
+            typhoonTrackName: tyTrackName,
             typhoonId: tyId,
             typhoonName: tyName,
             isActive,
             latestTime: (primary && String(primary.startTime || '').slice(0, 16)) || '',
-            label: `${pub} · ${lvl}（${tagSuffix}）`,
-          }
+            label: `未关联预警 · ${pub}（${labelSuffix}）`,
+          })
         })
+
         groups.sort((a, b) => {
           if (a.isActive !== b.isActive) return a.isActive ? -1 : 1
+          if (Boolean(a.warning) !== Boolean(b.warning)) return a.warning ? -1 : 1
           if ((a.publisher === Store.LOCAL_PUBLISHER) !== (b.publisher === Store.LOCAL_PUBLISHER)) {
             return a.publisher === Store.LOCAL_PUBLISHER ? -1 : 1
           }
@@ -155,12 +229,24 @@
         })
         return groups
       },
+      filteredResponseGroups() {
+        const evId = String(this.selectedEventId || '').trim()
+        if (!evId) return this.responseGroups
+        const ev = (this.typhoons || []).find((item) => item && item.id === evId) || null
+        const evTrackId = ev ? (ev.typhoonTrackId || (ev.type === 'typhoon' ? ev.code : '')) : ''
+        return this.responseGroups.filter((g) => {
+          if (evTrackId && g.typhoonTrackId && g.typhoonTrackId === evTrackId) return true
+          if (g.typhoonId && g.typhoonId === evId) return true
+          if (g.warning && g.warning.typhoonId && g.warning.typhoonId === evId) return true
+          return false
+        })
+      },
       activeGroup() {
-        if (!this.responseGroups.length) return null
-        return this.responseGroups.find((g) => g.key === this.selectedGroupKey) || this.responseGroups[0]
+        if (!this.filteredResponseGroups.length) return null
+        return this.filteredResponseGroups.find((g) => g.key === this.selectedGroupKey) || this.filteredResponseGroups[0]
       },
       responseSwitchOptions() {
-        return this.responseGroups.map((g) => ({
+        return this.filteredResponseGroups.map((g) => ({
           value: g.key,
           label: g.label,
         }))
@@ -196,6 +282,9 @@
               rawBasis: row.basis || '',
               typhoonId: row.typhoonId || '',
               typhoonName: row.typhoonName || '',
+              sourceWarningText: (row.sourceWarningCategory && row.sourceWarningLevel)
+                ? (row.sourceWarningCategory + '·' + row.sourceWarningLevel)
+                : '',
               attachment: row.attachment || '',
               active: !!row.active,
             }
@@ -234,6 +323,7 @@
             typhoonId: '',
             typhoonName: '—',
             basis: '预警发布中暂无生效的应急响应记录',
+            sourceWarningText: '',
             attachment: '',
           }
         }
@@ -246,12 +336,50 @@
           typhoonId: row.typhoonId || '',
           typhoonName: row.typhoonName || '—',
           basis: row.basis || row.text || '—',
+          sourceWarningText: (row.sourceWarningCategory && row.sourceWarningLevel)
+            ? (row.sourceWarningCategory + '·' + row.sourceWarningLevel)
+            : '',
           attachment: row.attachment || '',
         }
       },
       durationHours() {
         if (!this.activeWarning || !this.active) return 0
         return D.hoursBetween(this.activeWarning.startTime)
+      },
+      linkedWarningInfo() {
+        const g = this.activeGroup
+        const w = g ? g.warning : null
+        const activeUnits = this.unitCards.filter((u) => u.isActive)
+        let maxRank = 0
+        let maxLevel = ''
+        activeUnits.forEach((u) => {
+          const r = Store.levelRank(u.currentLevel)
+          if (r > maxRank) {
+            maxRank = r
+            maxLevel = u.currentLevel
+          }
+        })
+        const responseSummary = activeUnits.length
+          ? `生效中 · ${activeUnits.length} 个单位响应（最高 ${shortLevelText(maxLevel)}）`
+          : `已结束（共 ${this.unitCards.length} 个响应单位）`
+        return {
+          hasWarning: Boolean(w),
+          category: (w && w.category) || '未关联预警',
+          level: (w && w.level) || (w ? w.category : (this.active ? shortLevelText(this.current.level) : '已结束')),
+          levelClass: w ? (w.level ? this.warningLevelClass(w.level) : 'is-2') : (this.active ? this.levelClass(this.current.level) : 'is-none'),
+          publisher: (w && w.publisher) || this.current.publisher,
+          active: w ? Boolean(w.active) : this.active,
+          startTime: w ? String(w.startTime || '').slice(0, 16) : this.current.startTime,
+          endTime: w && w.endTime ? String(w.endTime).slice(0, 16) : this.current.endTime,
+          durationHours: w && w.active ? D.hoursBetween(w.startTime) : this.durationHours,
+          typhoonName: (w && (w.typhoonTrackName || w.typhoonName)) || (g && (g.typhoonTrackName || g.typhoonName)) || this.current.typhoonName || '—',
+          attachment: (w && w.attachment) || this.current.attachment || '',
+          basis: (w && (w.basis || w.text)) || (this.activeWarning ? (this.activeWarning.basis || this.activeWarning.text || '—') : '暂无关联预警发布信息'),
+          responseSummary,
+        }
+      },
+      canCloseWarning() {
+        return Boolean(this.linkedWarningInfo.active || this.active)
       },
       briefingText() {
         if (!this.unitCards.length) return '当前所选预警发布信息暂无应急响应历程记录。'
@@ -265,7 +393,7 @@
       },
     },
     watch: {
-      responseGroups(groups) {
+      filteredResponseGroups(groups) {
         if (!groups.length) {
           this.selectedGroupKey = ''
           return
@@ -300,6 +428,24 @@
         if (level === 'Ⅲ') return 'is-3'
         if (level === 'Ⅳ') return 'is-4'
         return 'is-none'
+      },
+      warningLevelClass(levelText) {
+        const text = String(levelText || '')
+        if (text.indexOf('红色') !== -1) return 'is-1'
+        if (text.indexOf('橙色') !== -1) return 'is-2'
+        if (text.indexOf('黄色') !== -1) return 'is-3'
+        if (text.indexOf('蓝色') !== -1) return 'is-4'
+        return 'is-none'
+      },
+      onSelectEvent(val) {
+        const nextId = val || ''
+        this.selectedEventId = nextId
+        if (TyphoonStore && typeof TyphoonStore.setActiveEventId === 'function') {
+          TyphoonStore.setActiveEventId(nextId)
+        }
+        this.$nextTick(() => {
+          this.selectedGroupKey = this.filteredResponseGroups[0] ? this.filteredResponseGroups[0].key : ''
+        })
       },
       onSelectGroup(val) {
         this.selectedGroupKey = val
@@ -347,15 +493,6 @@
         if (!name) return
         ArcoVue.Message.info('查看附件：' + name)
       },
-      beforeLevelUpload(file) {
-        this.levelForm.attachment = file.name
-        this.levelForm.fileList = [{ uid: String(Date.now()), name: file.name, status: 'done' }]
-        return false
-      },
-      removeLevelAttachment() {
-        this.levelForm.attachment = ''
-        this.levelForm.fileList = []
-      },
       beforeNodeUpload(file) {
         this.nodeForm.attachment = file.name
         this.nodeForm.fileList = [{ uid: String(Date.now()), name: file.name, status: 'done' }]
@@ -365,74 +502,34 @@
         this.nodeForm.attachment = ''
         this.nodeForm.fileList = []
       },
-      openLevelModal() {
-        this.levelForm = {
-          level: this.active && this.current.level !== '—' ? this.current.level : 'Ⅳ',
-          basis: this.active && this.current.basis !== '—' ? this.current.basis : '',
-          time: D.nowStamp(),
-          typhoonId: this.current.typhoonId || undefined,
-          attachment: this.current.attachment || '',
-          fileList: this.current.attachment ? [{ uid: 'init', name: this.current.attachment, status: 'done' }] : [],
-        }
-        this.levelModalVisible = true
-      },
-      saveLevel() {
-        const form = this.levelForm
-        if (!form.level || !String(form.basis || '').trim() || !form.time) {
-          ArcoVue.Message.warning('请填写响应等级、依据和开始时间')
-          return
-        }
-        const groupKey = (this.activeGroup && this.activeGroup.key) || ('grp-pub-' + Store.LOCAL_PUBLISHER)
-        const publisher = this.current.publisher || Store.LOCAL_PUBLISHER
-        const timeText = toStamp(form.time)
-        const previous = this.scopedEmergencyRows
-          .filter((row) => (row.publisher || '未填写单位') === publisher)
-          .sort((a, b) => String(a.startTime).localeCompare(String(b.startTime)))
-        const last = previous[previous.length - 1]
-        const prevLevel = last ? Store.shortLevel(last.level) : ''
-        const delta = Store.levelRank(form.level) - Store.levelRank(prevLevel)
-        const action = !last || !last.active ? 'start' : (delta > 0 ? 'upgrade' : delta < 0 ? 'downgrade' : 'adjust')
-        Store.closePublisherActive(this.warnings, publisher, '', timeText, groupKey)
-        const typhoon = (this.typhoons || []).find((item) => item.id === form.typhoonId)
-        this.warnings.unshift({
-          id: 'wr-' + Date.now(),
-          category: '应急响应',
-          publisher,
-          level: Store.fullResponseLevel(form.level),
-          action,
-          active: true,
-          startTime: timeText,
-          endTime: '',
-          attachment: form.attachment || '',
-          command: '',
-          commander: '',
-          dutyUnit: '',
-          basis: String(form.basis).trim(),
-          text: defaultText(action, form.level),
-          typhoonId: form.typhoonId || (this.activeGroup && this.activeGroup.typhoonId) || '',
-          typhoonName: typhoon ? typhoonLabel(typhoon) : ((this.activeGroup && this.activeGroup.typhoonName) || ''),
-          responseGroupId: groupKey,
-        })
-        this.persist()
-        this.levelModalVisible = false
-        ArcoVue.Message.success('已同步预警发布：' + publisher + ' · ' + Store.fullResponseLevel(form.level))
-      },
-      endResponse() {
-        const row = this.activeWarning
-        if (!row || !row.active) return
+      closeLinkedWarning() {
+        if (!this.canCloseWarning) return
+        const w = this.activeGroup && this.activeGroup.warning
+        const content = w
+          ? '确定关闭「' + w.category + ' · ' + w.level + '（' + (w.publisher || '') + '）」？关闭后预警发布中对应记录将设为已结束，并同步结束关联的生效中应急响应。'
+          : '确定关闭当前关联记录？关联的生效中应急响应将同步设为已结束。'
         ArcoVue.Modal.confirm({
           simple: true,
           titleAlign: 'start',
           modalClass: 'pro-confirm-modal',
-          width: 400,
-          title: '结束应急响应',
-          content: '确定结束「' + (row.publisher || '') + '」当前应急响应？预警发布中对应记录将同步改为已结束。',
+          width: 420,
+          title: '关闭预警',
+          content,
           okButtonProps: { status: 'danger' },
           onOk: () => {
-            row.active = false
-            row.endTime = D.nowStamp() + ':00'
+            const now = D.nowStamp() + ':00'
+            if (w && w.active) {
+              w.active = false
+              w.endTime = now
+            }
+            this.scopedEmergencyRows.forEach((row) => {
+              if (row.active) {
+                row.active = false
+                if (!row.endTime) row.endTime = now
+              }
+            })
             this.persist()
-            ArcoVue.Message.success('已结束并同步预警发布')
+            ArcoVue.Message.success('已关闭预警并同步结束关联应急响应')
           },
         })
       },
@@ -477,20 +574,22 @@
           action: 'start',
           text: '',
           basis: '',
-          typhoonId: (this.activeGroup && this.activeGroup.typhoonId) || undefined,
+          typhoonId: this.selectedEventId
+            || (this.activeGroup && this.activeGroup.typhoonId)
+            || (TyphoonStore && TyphoonStore.getActiveEventId ? TyphoonStore.getActiveEventId({ allowAll: false }) : undefined),
           attachment: '',
           fileList: [],
         }
         this.nodeModalVisible = true
       },
       removeUnit(unit) {
-        const groupKey = (this.activeGroup && this.activeGroup.key) || ''
+        const nodeIds = new Set((unit.nodes || []).map((n) => n.id))
         ArcoVue.Modal.confirm({
           title: '删除发布单位',
           content: '将同时删除当前响应中「' + unit.name + '」对应的预警发布记录。',
           okButtonProps: { status: 'danger' },
           onOk: () => {
-            this.warnings = this.warnings.filter((row) => !(row.category === '应急响应' && Store.responseGroupOf(row) === groupKey && (row.publisher || '未填写单位') === unit.name))
+            this.warnings = this.warnings.filter((row) => !nodeIds.has(row.id))
             this.persist()
             ArcoVue.Message.success('已从预警发布中删除')
           },
@@ -506,7 +605,10 @@
           action: unit.isActive ? 'upgrade' : 'start',
           text: '',
           basis: '',
-          typhoonId: (last && last.typhoonId) || undefined,
+          typhoonId: (last && last.typhoonId)
+            || this.selectedEventId
+            || (this.activeGroup && this.activeGroup.typhoonId)
+            || (TyphoonStore && TyphoonStore.getActiveEventId ? TyphoonStore.getActiveEventId({ allowAll: false }) : undefined),
           attachment: '',
           fileList: [],
         }
@@ -537,7 +639,8 @@
         const text = String(form.text || '').trim() || defaultText(form.action, form.level)
         const basis = String(form.basis || '').trim()
         const isEnd = form.action === 'end'
-        const typhoon = (this.typhoons || []).find((item) => item.id === form.typhoonId)
+        const fallbackTyphoonId = (this.activeGroup && this.activeGroup.typhoonId) || this.selectedEventId || ''
+        const typhoon = (this.typhoons || []).find((item) => item.id === fallbackTyphoonId)
         if (this.nodeEditId) {
           const target = this.warnings.find((row) => row.id === this.nodeEditId)
           if (!target) return
@@ -546,15 +649,15 @@
           target.action = form.action
           target.text = text
           target.basis = basis
-          target.typhoonId = form.typhoonId || ''
-          target.typhoonName = typhoon ? typhoonLabel(typhoon) : ''
           target.attachment = form.attachment || ''
           if (isEnd) {
             target.active = false
             if (!target.endTime) target.endTime = timeText
           }
         } else {
-          const groupKey = (this.activeGroup && this.activeGroup.key) || ('grp-pub-' + this.nodePublisher)
+          const g = this.activeGroup
+          const w = g && g.warning
+          const groupKey = (g && g.key) || ('grp-pub-' + this.nodePublisher)
           if (!isEnd) Store.closePublisherActive(this.warnings, this.nodePublisher, '', timeText, groupKey)
           this.warnings.unshift({
             id: 'wr-' + Date.now(),
@@ -571,9 +674,14 @@
             command: '',
             commander: '',
             dutyUnit: '',
-            typhoonId: form.typhoonId || (this.activeGroup && this.activeGroup.typhoonId) || '',
-            typhoonName: typhoon ? typhoonLabel(typhoon) : ((this.activeGroup && this.activeGroup.typhoonName) || ''),
+            typhoonId: (g && g.typhoonId) || fallbackTyphoonId,
+            typhoonName: (g && g.typhoonName) || (typhoon ? typhoonLabel(typhoon) : ''),
+            typhoonTrackId: (g && g.typhoonTrackId) || (typhoon && typhoon.typhoonTrackId) || '',
+            typhoonTrackName: (g && g.typhoonTrackName) || '',
             responseGroupId: groupKey,
+            sourceWarningId: w ? w.id : '',
+            sourceWarningCategory: w ? w.category : '',
+            sourceWarningLevel: w ? (w.level || '') : '',
           })
           this.selectedGroupKey = groupKey
         }
@@ -596,61 +704,88 @@
     },
     template: `
       <div class="fw-page fw-response">
-        <!-- 顶部双卡：当前响应（严格对齐预警发布） + 简报段落预览 -->
+        <a-card class="general-card pro-page-card" :body-style="{ padding: '12px 16px' }">
+          <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;">
+            <div style="display:flex;align-items:center;flex-wrap:wrap;gap:12px;flex:1;min-width:0;">
+              <div style="display:flex;align-items:center;gap:8px;flex:none;">
+                <span style="font-size:13px;color:var(--color-text-2);white-space:nowrap;">洪水场次：</span>
+                <a-select
+                  v-model="selectedEventId"
+                  :options="typhoonOptions"
+                  placeholder="全部场次"
+                  allow-clear
+                  allow-search
+                  style="width:220px;"
+                  @change="onSelectEvent"
+                />
+              </div>
+              <div style="display:flex;align-items:center;gap:8px;flex:1;min-width:260px;">
+                <span style="font-size:13px;color:var(--color-text-2);white-space:nowrap;">关联预警：</span>
+                <a-select
+                  :model-value="activeGroup ? activeGroup.key : ''"
+                  :options="responseSwitchOptions"
+                  :placeholder="filteredResponseGroups.length ? '选择关联预警' : '当前场次暂无关联预警'"
+                  allow-search
+                  style="flex:1;min-width:0;"
+                  @change="onSelectGroup"
+                />
+              </div>
+            </div>
+            <span style="font-size:12.5px;color:var(--color-text-3);white-space:nowrap;">共 {{ filteredResponseGroups.length }} 条关联预警</span>
+          </div>
+        </a-card>
+
+        <!-- 顶部双卡：关联预警发布信息 + 简报段落预览 -->
         <div class="fw-head-grid">
           <section class="fw-head-card fw-head-card--resp">
-            <div class="fw-head-top">
-              <span class="fw-kicker" style="margin:0;flex:none;">当前响应</span>
-              <a-select
-                :model-value="activeGroup ? activeGroup.key : ''"
-                :options="responseSwitchOptions"
-                size="small"
-                style="flex:1;min-width:0;"
-                allow-search
-                @change="onSelectGroup"
-              />
+            <div class="fw-head-top" style="justify-content:space-between;">
+              <span class="fw-kicker" style="margin:0;">预警发布信息</span>
             </div>
 
-            <div class="fw-resp-hero" :class="active ? levelClass(current.level) : 'is-none'">
-              <span class="fw-level fw-level--lg" :class="active ? levelClass(current.level) : 'is-none'">
-                {{ active ? shortLevelText(current.level) : '已结束' }}
+            <div class="fw-resp-hero" :class="linkedWarningInfo.levelClass">
+              <span class="fw-level fw-level--lg" :class="linkedWarningInfo.levelClass" style="white-space:nowrap;">
+                {{ linkedWarningInfo.level }}
               </span>
               <div class="fw-head-facts">
-                <div class="fw-head-facts-title">
-                  <span class="fw-resp-pill" :class="active ? 'is-active' : 'is-ended'">
-                    <i></i>{{ active ? '生效中' : '已结束' }}
+                <div class="fw-head-facts-title" style="flex-wrap:wrap;">
+                  <strong style="font-size:13.5px;color:var(--color-text-1);">{{ linkedWarningInfo.category }} · {{ linkedWarningInfo.publisher }}</strong>
+                  <span class="fw-resp-pill" :class="linkedWarningInfo.active ? 'is-active' : 'is-ended'">
+                    <i></i>{{ linkedWarningInfo.active ? '生效中' : '已结束' }}
                   </span>
-                  <span v-if="active" class="fw-head-facts-time">已持续 {{ durationHours }} h</span>
+                  <span v-if="linkedWarningInfo.active" class="fw-head-facts-time">已持续 {{ linkedWarningInfo.durationHours }} h</span>
                 </div>
                 <span class="fw-head-facts-time">
-                  {{ current.startTime }}<template v-if="!active && current.endTime"> ~ {{ current.endTime }}</template><template v-else-if="active"> 起</template>
+                  {{ linkedWarningInfo.startTime }}<template v-if="!linkedWarningInfo.active && linkedWarningInfo.endTime"> ~ {{ linkedWarningInfo.endTime }}</template><template v-else-if="linkedWarningInfo.active"> 起</template>
                 </span>
               </div>
             </div>
 
             <dl class="fw-fact-grid fw-fact-grid--compact">
               <div>
-                <dt>关联场次</dt>
-                <dd>{{ current.typhoonName }}</dd>
+                <dt>关联台风</dt>
+                <dd>{{ linkedWarningInfo.typhoonName }}</dd>
               </div>
               <div>
-                <dt>附件</dt>
+                <dt>预警附件</dt>
                 <dd>
-                  <a-button v-if="current.attachment" type="text" size="mini" style="padding:0;height:auto;" @click="viewAttachment(current.attachment)">
-                    <template #icon><icon-attachment /></template>{{ current.attachment }}
+                  <a-button v-if="linkedWarningInfo.attachment" type="text" size="mini" style="padding:0;height:auto;" @click="viewAttachment(linkedWarningInfo.attachment)">
+                    <template #icon><icon-attachment /></template>{{ linkedWarningInfo.attachment }}
                   </a-button>
                   <span v-else class="fw-muted">无</span>
                 </dd>
               </div>
+              <div class="is-wide">
+                <dt>响应概览</dt>
+                <dd>{{ linkedWarningInfo.responseSummary }}</dd>
+              </div>
               <div class="is-wide fw-basis-box">
-                <dt>启动 / 调整依据</dt>
-                <dd>{{ current.basis }}</dd>
+                <dt>预警发布依据</dt>
+                <dd>{{ linkedWarningInfo.basis }}</dd>
               </div>
             </dl>
 
             <div class="fw-resp-card-foot">
-              <a-button size="small" type="primary" @click="openLevelModal">{{ active ? '调整等级' : '启动响应' }}</a-button>
-              <a-button size="small" status="danger" :disabled="!active" @click="endResponse">结束响应</a-button>
+              <a-button size="small" status="danger" :disabled="!canCloseWarning" @click="closeLinkedWarning">关闭预警</a-button>
             </div>
           </section>
 
@@ -669,17 +804,17 @@
             <div class="fw-brief-box">
               <p class="fw-brief-copy">{{ briefingText }}</p>
             </div>
-            <span class="fw-brief-foot">随左上角所选预警发布信息实时汇总响应历程，支持一键复制或下载</span>
+            <span class="fw-brief-foot">随左上角所选预警发布信息实时汇总下方各单位应急响应记录，支持一键复制或下载</span>
           </section>
         </div>
 
-        <!-- 下方响应历程：横向滑动 + 固定高度 + 节点悬停操作 -->
+        <!-- 下方各单位应急响应记录：横向滑动 + 固定高度 + 节点悬停操作 -->
         <a-card class="general-card pro-page-card">
           <div class="pro-toolbar">
             <div class="fw-resp-toolbar-left">
-              <h2 class="pro-menu-title">响应历程</h2>
+              <h2 class="pro-menu-title">各单位应急响应记录</h2>
               <span v-if="activeGroup" class="fw-resp-unit-count">
-                {{ activeGroup.typhoonName || activeGroup.publisher }} · {{ unitCards.length }} 个发布单位
+                {{ activeGroup.warningTitle }} · {{ unitCards.length }} 个响应单位
               </span>
             </div>
             <div class="pro-toolbar-right">
@@ -688,7 +823,7 @@
                 <a-button title="向右滑动" @click="scrollUnits(1)"><template #icon><icon-right /></template></a-button>
               </a-button-group>
               <a-button type="primary" @click="openAddUnit">
-                <template #icon><icon-plus /></template>新增发布单位
+                <template #icon><icon-plus /></template>新增响应单位
               </a-button>
             </div>
           </div>
@@ -734,7 +869,8 @@
                   </div>
                   <p class="fw-col-text">{{ node.text }}</p>
                   <p v-if="node.basis" class="fw-col-basis" :title="node.basis">{{ node.basis }}</p>
-                  <div v-if="node.typhoonName || node.attachment" class="fw-col-node-tags">
+                  <div v-if="node.typhoonName || node.sourceWarningText || node.attachment" class="fw-col-node-tags">
+                    <span v-if="node.sourceWarningText" class="fw-col-tag">{{ node.sourceWarningText }}</span>
                     <span v-if="node.typhoonName" class="fw-col-tag">{{ node.typhoonName }}</span>
                     <span v-if="node.attachment" class="fw-col-tag is-att" @click="viewAttachment(node.attachment)">
                       <icon-attachment style="font-size:11px;" /> {{ node.attachment }}
@@ -747,45 +883,10 @@
           <a-empty v-else description="预警发布中还没有应急响应记录" />
         </a-card>
 
-        <!-- 调整等级 / 启动响应弹窗（字段与预警发布完全一致） -->
-        <a-modal v-model:visible="levelModalVisible" :title="(active ? '调整响应等级' : '启动应急响应') + ' · ' + current.publisher" :width="isNarrow ? '96%' : 520" unmount-on-close :mask-closable="false">
-          <a-form :model="levelForm" layout="vertical">
-            <a-row :gutter="14">
-              <a-col :xs="24" :sm="12">
-                <a-form-item label="响应等级" required asterisk-position="end">
-                  <a-select v-model="levelForm.level" :options="levelOptions" />
-                </a-form-item>
-              </a-col>
-              <a-col :xs="24" :sm="12">
-                <a-form-item label="开始时间" required asterisk-position="end">
-                  <a-date-picker v-model="levelForm.time" show-time value-format="YYYY-MM-DD HH:mm" class="pro-field-block" />
-                </a-form-item>
-              </a-col>
-            </a-row>
-            <a-form-item label="关联场次">
-              <a-select v-model="levelForm.typhoonId" :options="typhoonOptions" placeholder="选择台风/洪水场次" allow-search allow-clear />
-            </a-form-item>
-            <a-form-item label="启动 / 调整依据" required asterisk-position="end">
-              <a-textarea v-model="levelForm.basis" :auto-size="{ minRows: 2, maxRows: 4 }" placeholder="请输入气象水情研判依据" />
-            </a-form-item>
-            <a-form-item label="附件">
-              <a-upload :file-list="levelForm.fileList" :limit="1" :auto-upload="false" @before-upload="beforeLevelUpload" @before-remove="removeLevelAttachment">
-                <template #upload-button>
-                  <a-button size="small" type="outline"><template #icon><icon-upload /></template>选择附件</a-button>
-                </template>
-              </a-upload>
-            </a-form-item>
-          </a-form>
-          <template #footer>
-            <a-button @click="levelModalVisible = false">取消</a-button>
-            <a-button type="primary" @click="saveLevel">确定</a-button>
-          </template>
-        </a-modal>
-
-        <!-- 新增 / 编辑发布单位 -->
-        <a-modal v-model:visible="unitModalVisible" :title="unitEditName ? '编辑发布单位' : '新增发布单位'" :width="isNarrow ? '96%' : 440" unmount-on-close :mask-closable="false">
+        <!-- 新增 / 编辑响应单位 -->
+        <a-modal v-model:visible="unitModalVisible" :title="unitEditName ? '编辑响应单位' : '新增响应单位'" :width="isNarrow ? '96%' : 440" unmount-on-close :mask-closable="false">
           <a-form :model="unitForm" layout="vertical">
-            <a-form-item label="发布单位" required asterisk-position="end">
+            <a-form-item label="响应单位" required asterisk-position="end">
               <a-input v-model="unitForm.name" placeholder="如：省水利厅" allow-clear />
             </a-form-item>
           </a-form>
@@ -810,18 +911,9 @@
                 </a-form-item>
               </a-col>
             </a-row>
-            <a-row :gutter="14">
-              <a-col :xs="24" :sm="12">
-                <a-form-item label="响应等级" :required="nodeForm.action !== 'end'" asterisk-position="end">
-                  <a-select v-model="nodeForm.level" :options="levelOptions" :disabled="nodeForm.action === 'end'" />
-                </a-form-item>
-              </a-col>
-              <a-col :xs="24" :sm="12">
-                <a-form-item label="关联场次">
-                  <a-select v-model="nodeForm.typhoonId" :options="typhoonOptions" placeholder="可选" allow-search allow-clear />
-                </a-form-item>
-              </a-col>
-            </a-row>
+            <a-form-item label="响应等级" :required="nodeForm.action !== 'end'" asterisk-position="end">
+              <a-select v-model="nodeForm.level" :options="levelOptions" :disabled="nodeForm.action === 'end'" />
+            </a-form-item>
             <a-form-item label="启动 / 调整依据">
               <a-textarea v-model="nodeForm.basis" :auto-size="{ minRows: 2, maxRows: 3 }" allow-clear />
             </a-form-item>

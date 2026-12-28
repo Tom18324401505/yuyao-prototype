@@ -5,7 +5,7 @@
     retired: { label: '已停用', color: 'gray' },
   }
 
-  const TAB_KEYS = ['rainfall', 'model', 'inflow', 'outflow']
+  const TAB_KEYS = ['rainfall', 'inflow', 'outflow', 'model']
 
   function readActiveTab() {
     const tab = typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('tab') : ''
@@ -244,9 +244,9 @@
         <a-card class="general-card dpr-tabs-card">
           <a-tabs v-model:active-key="activeTab" class="dpr-main-tabs">
             <a-tab-pane key="rainfall" title="区域雨量站权重"></a-tab-pane>
-            <a-tab-pane key="model" title="数据同步与模型"></a-tab-pane>
             <a-tab-pane key="inflow" title="入库流量"></a-tab-pane>
             <a-tab-pane key="outflow" title="出库流量"></a-tab-pane>
+            <a-tab-pane key="model" title="数据同步与模型"></a-tab-pane>
           </a-tabs>
         </a-card>
 

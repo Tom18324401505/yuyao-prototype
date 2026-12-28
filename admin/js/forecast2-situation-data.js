@@ -238,7 +238,7 @@
         } else {
           primaryDevices.push({
             uid: `res-flow-${live.key}`,
-            name: `${primaryStationName} · 出入库流量（水量平衡）`,
+            name: `${primaryStationName} · 出库流量`,
             sid: '',
             adopted: 'yes',
             role: 'main',
@@ -1028,9 +1028,11 @@
     })
   }
 
-  // 10. 视频监控（全量同步自 VideoStore）+ 无人机（4 架）
+  // 10. 视频监控 / 无人机 / 机场（全量同步自 VideoStore）
   function buildMedia() {
     let videos = []
+    let drones = []
+    let docks = []
     if (global.VideoStore && typeof global.VideoStore.load === 'function') {
       const vStore = global.VideoStore.load()
       const cams = Array.isArray(vStore && vStore.cameras) ? vStore.cameras : []
@@ -1057,6 +1059,33 @@
             color: online ? '#009A29' : '#86909C',
           }
         })
+      const storeDrones = Array.isArray(vStore && vStore.drones) ? vStore.drones : []
+      drones = storeDrones.map((dr) => {
+        const online = dr.online !== false
+        const flying = Boolean(online && dr.flying)
+        return {
+          key: dr.id || dr.key,
+          id: dr.id || dr.key,
+          name: dr.name,
+          group: dr.group || '无人机巡检',
+          online,
+          flying,
+          battery: dr.battery != null ? dr.battery : 0,
+          alt: dr.alt != null ? dr.alt : 0,
+          speed: dr.speed != null ? dr.speed : 0,
+          route: dr.route || dr.task || '',
+          dockId: dr.dockId || '',
+          coord: validYuyaoCoord(dr.latitude, dr.longitude, [30.038, 121.154]),
+          status: dr.status || (flying ? '巡航中' : (online ? '机场待命' : '离线')),
+          color: online ? (flying ? '#0FC6C2' : '#165DFF') : '#86909C',
+        }
+      })
+      const storeDocks = Array.isArray(vStore && vStore.docks) ? vStore.docks : []
+      docks = storeDocks.map((dk) => ({
+        ...dk,
+        key: dk.id,
+        coord: validYuyaoCoord(dk.latitude, dk.longitude, [30.039, 121.156]),
+      }))
     }
     if (!videos.length) {
       videos = (GEO.videos && GEO.videos.length ? GEO.videos : [
@@ -1070,13 +1099,15 @@
         color: v.online ? '#009A29' : '#86909C',
       }))
     }
-    const drones = [
-      { key: 'dr-1', name: '1号无人机 · 姚江城区段巡航', group: '四明山—余姚干流', online: true, flying: true, battery: 78, alt: 112, speed: 9.4, route: '余姚城区 → 蜀山大闸 → 丈亭', coord: [30.041, 121.192], status: '巡航中', color: '#0FC6C2' },
-      { key: 'dr-2', name: '2号无人机 · 四明湖库岸复核', group: '四明湖库区', online: true, flying: true, battery: 64, alt: 135, speed: 8.2, route: '大坝右岸 → 梁弄溢洪道', coord: [29.958, 121.058], status: '巡航中', color: '#0FC6C2' },
-      { key: 'dr-3', name: '3号无人机 · 北排二通道机库', group: '姚西北排涝', online: true, flying: false, battery: 100, alt: 0, speed: 0, route: '陶家路闸 — 临海浦闸备飞', coord: [30.238, 120.976], status: '机场待命', color: '#165DFF' },
-      { key: 'dr-4', name: '4号无人机 · 南岸险段监测', group: '姚江下游堤防', online: false, flying: false, battery: 42, alt: 0, speed: 0, route: '北渡 — 慈江大闸', coord: [29.918, 121.452], status: '离线', color: '#86909C' },
-    ]
-    return { videos, drones }
+    if (!drones.length) {
+      drones = [
+        { key: 'drone-1', id: 'drone-1', name: '1号无人机 · 姚江城区段巡航', group: '四明山—余姚干流', online: true, flying: true, battery: 78, alt: 120, speed: 8.2, route: '余姚城区 → 蜀山大闸 → 丈亭', coord: [30.0376, 121.1542], status: '巡航中', color: '#0FC6C2' },
+        { key: 'drone-smh', id: 'drone-smh', name: '2号无人机 · 四明湖库岸复核', group: '四明湖库区', online: true, flying: true, battery: 64, alt: 86, speed: 6.4, route: '大坝右岸 → 梁弄溢洪道', coord: [29.9682, 121.0784], status: '巡航中', color: '#0FC6C2' },
+        { key: 'drone-standby', id: 'drone-standby', name: '3号无人机 · 北排二通道备勤机', group: '姚西北排涝', online: true, flying: false, battery: 100, alt: 0, speed: 0, route: '陶家路闸 — 临海浦闸备飞', coord: [30.238, 120.976], status: '机场待命', color: '#165DFF' },
+        { key: 'drone-south', id: 'drone-south', name: '4号无人机 · 南岸险段监测机', group: '姚江下游堤防', online: false, flying: false, battery: 42, alt: 0, speed: 0, route: '北渡 — 慈江大闸', coord: [29.918, 121.452], status: '离线', color: '#86909C' },
+      ]
+    }
+    return { videos, drones, docks }
   }
 
   // 11. 应急资源（严格读取 EmergencyObjectStore 真实台账字段，绝不虚构无来源字段）
@@ -1714,6 +1745,7 @@
       levees,
       videos: media.videos,
       drones: media.drones,
+      docks: media.docks,
       warehouses: emergency.warehouses,
       shelters: emergency.shelters,
       floods: emergency.floods,
@@ -1868,13 +1900,12 @@
       scale: {
         x: { domainMin: 0, domainMax: maxI },
         y: { nice: true, domainMin: 0 },
-        color: { domain: ['入库流量(m³/s)', '出库流量(m³/s)'], range: ['#FF7D00', '#165DFF'] },
+        color: { domain: ['出库流量(m³/s)'], range: ['#165DFF'] },
       },
       axis: { x: false, y: { title: '流量(m³/s)', titleFontSize: 10, labelFontSize: 10 } },
       legend: { color: { position: 'top' } },
       interaction: { tooltip: { shared: true } },
       children: [
-        { type: 'line', data: rows.map((p, i) => ({ x: i, time: p.time, value: p.inflow, series: '入库流量(m³/s)' })), encode: { x: 'x', y: 'value', color: 'series' }, style: { lineWidth: 2.2 }, tooltip: { title: (d) => d.time, items: [{ channel: 'y', name: '入库流量', valueFormatter: (v) => `${v} m³/s` }] } },
         { type: 'line', data: rows.map((p, i) => ({ x: i, time: p.time, value: p.outflow, series: '出库流量(m³/s)' })), encode: { x: 'x', y: 'value', color: 'series' }, style: { lineWidth: 2.2 }, tooltip: { title: (d) => d.time, items: [{ channel: 'y', name: '出库流量', valueFormatter: (v) => `${v} m³/s` }] } },
       ],
     }

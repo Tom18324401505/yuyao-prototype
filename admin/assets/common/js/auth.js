@@ -10,11 +10,11 @@
     { key: 'knowledge', name: '水利知识平台', href: './kb-dashboard.html' },
   ],
   isGuideEnabled() {
-    return localStorage.getItem(this.GUIDE_DISMISSED_KEY) !== '1'
+    return localStorage.getItem(this.GUIDE_DISMISSED_KEY) === '0'
   },
   setGuideDismissed(dismissed) {
     if (dismissed) localStorage.setItem(this.GUIDE_DISMISSED_KEY, '1')
-    else localStorage.removeItem(this.GUIDE_DISMISSED_KEY)
+    else localStorage.setItem(this.GUIDE_DISMISSED_KEY, '0')
   },
   /** 仅返回：已授权 + 已配置 + 有跳转地址的应用（无权限入口不出现） */
   getAuthorizedApps() {
@@ -42,11 +42,16 @@
     const first = this.getAuthorizedApps()[0]
     return first && first.href ? first.href : './portal-home.html'
   },
+  getBusinessAppUrl() {
+    const apps = this.getAuthorizedApps()
+    const biz = apps.find((app) => app && app.key === 'business' && app.href)
+    return (biz && biz.href) || this.getFirstAuthorizedApp()
+  },
   resolvePostLoginUrl() {
     const apps = this.getAuthorizedApps()
     // 0/1 个有权应用：不进引导页，直接进入（0 个落到门户首页）
     if (apps.length <= 1) return this.getFirstAuthorizedApp()
-    return this.isGuideEnabled() ? './portal-guide.html' : this.getFirstAuthorizedApp()
+    return this.isGuideEnabled() ? './portal-guide.html' : this.getBusinessAppUrl()
   },
   /** Gallery 预览（缩略 / 弹窗 / srcdoc），不受真实登录态影响 */
   isGalleryPreview() {

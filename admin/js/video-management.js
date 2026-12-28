@@ -53,6 +53,9 @@
 
   const VideoManagementPage = {
     name: 'VideoManagementPage',
+    components: {
+      MediaViewerModal: window.MediaViewerModal,
+    },
     data() {
       const store = VS.load()
       return {
@@ -87,10 +90,6 @@
         // 批量分配分区弹窗
         batchGroupVisible: false,
         batchGroupIds: [],
-        // 单路预览弹窗
-        previewVisible: false,
-        previewCamera: null,
-        previewOverlay: true,
         // 下拉字典
         objectTypes: VS.OBJECT_TYPES,
         deviceTypes: VS.DEVICE_TYPES,
@@ -260,9 +259,6 @@
       editObjectOptions() {
         return VS.engineeringOptionsByType(this.bindDraftType)
       },
-      previewTelemetry() {
-        return this.previewCamera ? VS.telemetryFor(this.previewCamera) : null
-      },
       columns() {
         return [
           { title: '视频名称', dataIndex: 'videoName', minWidth: 230, slotName: 'videoName' },
@@ -411,8 +407,17 @@
         ArcoVue.Message.success(`已为 ${targets.length} 路视频分配分区`)
       },
       openVideoWall(cameraId) {
-        const href = cameraId ? 'video-wall.html?focus=' + encodeURIComponent(cameraId) : 'video-wall.html'
-        window.location.href = href
+        if (this.$refs.mediaViewer) {
+          this.$refs.mediaViewer.open({
+            tab: 'cam',
+            cameraId: cameraId || '',
+            layout: cameraId ? 1 : 4,
+          })
+        }
+      },
+      reloadFromStore() {
+        this.store = VS.load()
+        if (this.viewMode === 'map') this.renderOverviewMarkers()
       },
       // ---------- 分区维护 ----------
       openGroupCreate() {
@@ -609,9 +614,7 @@
       },
       // ---------- 快捷预览 ----------
       openPreview(cam) {
-        this.previewCamera = cam
-        this.previewOverlay = true
-        this.previewVisible = true
+        this.openVideoWall(cam && cam.id ? cam.id : '')
       },
       // ---------- Leaflet 地图（本地矢量底图，离线可用） ----------
       loadLocalYuyaoGeo(map) {
@@ -952,7 +955,7 @@
                     </template>
                   </a-dropdown>
                   <a-button @click="openVideoWall()">
-                    <template #icon><icon-video-camera /></template>打开视频监控墙
+                    <template #icon><icon-video-camera /></template>视频 / 无人机预览
                   </a-button>
                 </a-space>
 
@@ -1295,53 +1298,15 @@
           </a-form>
         </a-modal>
 
-        <!-- 单路视频快捷预览弹窗 -->
-        <a-modal
-          v-if="previewCamera"
-          :visible="previewVisible"
-          :title="previewCamera.videoName + ' · 实时画面预览'"
-          :width="680"
-          @cancel="previewVisible = false"
-        >
-          <div class="vm-preview-stage">
-            <div v-html="sceneSvg(previewCamera)" style="width:100%;height:100%"></div>
-            <div style="position:absolute;top:12px;left:12px;display:flex;gap:6px;align-items:center;">
-              <a-tag size="small" :color="previewCamera.onlineStatus === 'online' ? 'green' : 'red'">
-                {{ previewCamera.onlineStatus === 'online' ? '实时主码流 · 在线' : '设备离线' }}
-              </a-tag>
-              <a-tag size="small" color="arcoblue">{{ previewCamera.sourcePlatform }}</a-tag>
-            </div>
-            <div v-if="previewOverlay && previewTelemetry && previewCamera.onlineStatus === 'online'" class="vm-preview-osd">
-              <div class="vm-preview-osd-title">
-                <span>{{ previewTelemetry.title }} · 实时水雨情叠加</span>
-                <span>{{ previewTelemetry.observedAt }}</span>
-              </div>
-              <div v-for="row in previewTelemetry.items" :key="row.k" class="vm-preview-osd-row">
-                <span style="color:#cbd5e1">{{ row.k }}</span>
-                <span>
-                  <strong :style="{ color: row.tone === 'danger' ? '#f87171' : row.tone === 'warning' ? '#fbbf24' : '#34d399' }">{{ row.v }}</strong>
-                  <span v-if="row.badge" style="margin-left:6px;font-size:11px;color:#fbbf24">{{ row.badge }}</span>
-                </span>
-              </div>
-            </div>
-          </div>
-          <template #footer>
-            <div style="display:flex;justify-content:space-between;align-items:center;width:100%;">
-              <a-checkbox v-model="previewOverlay">叠加关联水雨情要素</a-checkbox>
-              <a-space>
-                <a-button @click="previewVisible = false">关闭</a-button>
-                <a-button type="primary" @click="openVideoWall(previewCamera.id)">进入视频监控墙</a-button>
-              </a-space>
-            </div>
-          </template>
-        </a-modal>
+        <!-- 统一视频与无人机查看弹窗 -->
+        <media-viewer-modal ref="mediaViewer" @updated="reloadFromStore" />
       </div>
     `,
   }
 
   mountProPage({
     pageKey: 'monitoring/videos',
-    title: '视频监控管理',
+    title: '视频监控配置',
     pageComponent: VideoManagementPage,
     breadcrumb: true,
   })

@@ -555,13 +555,58 @@
     return round(Math.min(sp.safeDischarge * 0.8, Math.max(15 * scaleK, inflow * 0.65)), 1)
   }
 
-  // 确定性生成水文/水动力逐小时过程（含 24h 实测预热 + 72h 预报，共 97 点，步长 1h；洪后复盘传 fullObserved=true 生成全过程实测）
+  /**
+   * 按真实系统时钟计算当前预报任务的实测截止时长 obsHorizon（小时）
+   * - 洪后复盘或显式 fullObserved：取满 leadHours（full）
+   * - 历史预报方案（t0 + leadHours <= nowMs）：预见期已走完，自动取满 leadHours（full）
+   * - 进行中实时方案（t0 <= nowMs < t0 + leadHours）：按真实时钟截断至已到报整点小时（partial）
+   * - 未来起报预演方案（nowMs < t0）：obsHorizon = 0，尚无预报期实测（future）
+   */
+  function resolveObservedHorizon(task, leadHours, opts) {
+    const lh = Math.max(1, Number(leadHours || (task && task.leadHours) || 72))
+    const fullObserved = Boolean((opts && opts.fullObserved) || (task && task.replayFullObserved))
+    const t0Str = (task && task.t0) || '2026-08-10 18:00'
+    const t0Ms = Date.parse(String(t0Str).replace(' ', 'T') + '+08:00')
+    const fmtClock = (ms) => {
+      const d = new Date(ms + 8 * 3600000)
+      return d.toISOString().slice(0, 16).replace('T', ' ')
+    }
+    let nowMs = Date.now()
+    if (opts && Number.isFinite(Number(opts.nowMs))) {
+      nowMs = Number(opts.nowMs)
+    } else if (task && task.obsCutoffTime) {
+      const parsed = Date.parse(String(task.obsCutoffTime).replace(' ', 'T') + '+08:00')
+      if (Number.isFinite(parsed)) nowMs = parsed
+    }
+    if (fullObserved || !Number.isFinite(t0Ms)) {
+      const endMs = Number.isFinite(t0Ms) ? t0Ms + lh * 3600000 : nowMs
+      return { obsHorizon: lh, obsMode: 'full', obsCutoffTime: fmtClock(endMs), obsClockNow: fmtClock(nowMs) }
+    }
+    const endMs = t0Ms + lh * 3600000
+    if (nowMs >= endMs) {
+      return { obsHorizon: lh, obsMode: 'full', obsCutoffTime: fmtClock(endMs), obsClockNow: fmtClock(nowMs) }
+    }
+    if (nowMs < t0Ms) {
+      return { obsHorizon: 0, obsMode: 'future', obsCutoffTime: fmtClock(t0Ms), obsClockNow: fmtClock(nowMs) }
+    }
+    const elapsedHrs = Math.max(0, Math.min(lh, Math.floor((nowMs - t0Ms) / 3600000)))
+    return {
+      obsHorizon: elapsedHrs,
+      obsMode: elapsedHrs >= lh ? 'full' : 'partial',
+      obsCutoffTime: fmtClock(t0Ms + elapsedHrs * 3600000),
+      obsClockNow: fmtClock(nowMs),
+    }
+  }
+
+  // 确定性生成水文/水动力逐小时过程（含 24h 实测预热 + 72h 预报，共 97 点，步长 1h；按真实系统时钟截断已到报实测时段）
   function buildSimulationBundle(task, run, opts) {
     const t0Ms = Date.parse((task.t0 || '2026-08-10 18:00').replace(' ', 'T') + '+08:00')
     const leadHours = Number(task.leadHours || 72)
     const preHours = 24
-    const fullObserved = Boolean((opts && opts.fullObserved) || (task && task.replayFullObserved))
-    const obsHorizon = fullObserved ? leadHours : Math.min(leadHours, 36) // 战时取前 36h 已到报；洪后复盘取全预见期完整实测
+    const obsMeta = resolveObservedHorizon(task, leadHours, opts)
+    const obsHorizon = obsMeta.obsHorizon
+    const obsMode = obsMeta.obsMode
+    const obsCutoffTime = obsMeta.obsCutoffTime
     const basinRainList = Array.isArray(task.basinRainfalls) ? task.basinRainfalls : []
     const soilInfo = resolveSoilPreset(task.soilPreset)
     const soilGain = soilInfo.value === 'humid' ? 1.06 : soilInfo.value === 'dry' ? 0.88 : 1.0
@@ -1336,8 +1381,9 @@
       const innerObj = resolveHydraulicSeries(g.innerKey)
       const tideObj = g.hasTide && g.tideKey ? tideStations.find((td) => td.key === g.tideKey) : null
       const inlandOuterObj = !g.hasTide ? resolveHydraulicSeries(g.outerKey) : null
-      let drainHrs = 0, blockCount = 0, totalVol = 0, prevBlocked = false, prevOpen = null, maxQ = 0
+      let drainHrs = 0, blockCount = 0, totalVol = 0, prevBlocked = false, prevOpen = null, prevObsOpen = null, maxQ = 0
       const switchEvents = []
+      const obsSwitchEvents = []
       const series = times.map((t) => {
         const inner = innerObj.series[t.idx].level
         const outer = tideObj ? tideObj.series[t.idx].total : inlandOuterObj.series[t.idx].level
@@ -1349,25 +1395,66 @@
         const flowPerMeter = 1.65 * effOpening * Math.sqrt(Math.max(0.06, Math.abs(inner - outer)))
         const q = (isOpen && effOpening > 0) ? round(Math.min(g.designFlow * 1.15, g.availHoles * g.singleWidth * flowPerMeter * 0.25), 1) : 0
         const stateText = userClosed ? '关闸' : (isOpen ? (g.hasTide ? '自排开启' : '开闸控泄') : (g.hasTide ? '挡潮闭闸' : '关闸蓄控'))
+        const fcOpenHoles = isOpen ? g.availHoles : 0
+        const fcOpening = isOpen ? round(effOpening, 2) : 0
         if (t.relHour >= 0) {
           if (isOpen && q > 0) { drainHrs += 1; totalVol += q * 0.36; maxQ = Math.max(maxQ, q) }
           if (blocked && !prevBlocked) blockCount += 1
           prevBlocked = blocked
           if (prevOpen !== null && isOpen !== prevOpen) {
             switchEvents.push({
+              source: 'forecast',
               relHour: t.relHour,
               short: t.short,
               type: isOpen ? 'open' : 'close',
-              label: isOpen ? `开闸(${t.short.slice(6)})` : `闭闸(${t.short.slice(6)})`,
+              label: isOpen ? `方案开闸(${t.short.slice(6)})` : `方案闭闸(${t.short.slice(6)})`,
+              inner,
+              outer,
+              flow: q,
+              openHoles: fcOpenHoles,
+              opening: fcOpening,
+              state: stateText,
             })
           }
           prevOpen = isOpen
         }
-        const obsInner = innerObj.series[t.idx].observed != null ? innerObj.series[t.idx].observed : (t.relHour <= obsHorizon ? inner : null)
+        const hasObs = t.relHour <= obsHorizon
+        const obsInner = innerObj.series[t.idx].observed != null ? innerObj.series[t.idx].observed : (hasObs ? inner : null)
         const obsOuter = tideObj
-          ? (tideObj.series[t.idx].obsTide != null ? tideObj.series[t.idx].obsTide : null)
-          : (inlandOuterObj.series[t.idx].observed != null ? inlandOuterObj.series[t.idx].observed : null)
-        const obsFlow = t.relHour <= obsHorizon ? round(q > 0 ? Math.max(0, q * (0.95 + 0.05 * Math.sin(t.relHour * 0.4))) : 0, 1) : null
+          ? (tideObj.series[t.idx].obsTide != null ? tideObj.series[t.idx].obsTide : (hasObs ? outer : null))
+          : (inlandOuterObj.series[t.idx].observed != null ? inlandOuterObj.series[t.idx].observed : (hasObs ? outer : null))
+        let obsIsOpen = null
+        let obsOpenHoles = null
+        let obsOpening = null
+        let obsState = ''
+        let obsFlow = null
+        if (hasObs && obsInner != null && obsOuter != null) {
+          const obsHeadOpen = g.hasTide
+            ? (obsInner - obsOuter > g.openDiff + 0.03)
+            : (obsInner >= obsOuter + g.openDiff + 0.02 || obsInner >= g.ctrlLevel - 0.12)
+          obsIsOpen = userClosed ? false : obsHeadOpen
+          obsOpenHoles = obsIsOpen ? g.availHoles : 0
+          obsOpening = obsIsOpen ? round(Math.max(0.2, effOpening * 0.96), 2) : 0
+          obsState = obsIsOpen ? '实测开闸' : '实测闭闸'
+          const obsFlowPerM = 1.65 * obsOpening * Math.sqrt(Math.max(0.06, Math.abs(obsInner - obsOuter)))
+          obsFlow = obsIsOpen ? round(Math.min(g.designFlow * 1.15, obsOpenHoles * g.singleWidth * obsFlowPerM * 0.25), 1) : 0
+          if (prevObsOpen !== null && obsIsOpen !== prevObsOpen) {
+            obsSwitchEvents.push({
+              source: 'observed',
+              relHour: t.relHour,
+              short: t.short,
+              type: obsIsOpen ? 'open' : 'close',
+              label: obsIsOpen ? `实测开闸(${t.short.slice(6)})` : `实测闭闸(${t.short.slice(6)})`,
+              inner: obsInner,
+              outer: obsOuter,
+              flow: obsFlow,
+              openHoles: obsOpenHoles,
+              opening: obsOpening,
+              state: obsState,
+            })
+          }
+          prevObsOpen = obsIsOpen
+        }
         return {
           time: t.time,
           short: t.short,
@@ -1378,8 +1465,13 @@
           obsOuter,
           isOpen,
           state: stateText,
-          openHoles: isOpen ? g.availHoles : 0,
+          openHoles: fcOpenHoles,
+          opening: fcOpening,
           flow: q,
+          obsIsOpen,
+          obsState,
+          obsOpenHoles,
+          obsOpening,
           obsFlow,
         }
       })
@@ -1388,6 +1480,7 @@
         datum: '1985国家高程基准',
         series,
         switchEvents,
+        obsSwitchEvents,
         drainHrs,
         blockCount: g.hasTide ? blockCount : 0,
         maxFlow: round(maxQ, 1),
@@ -1418,8 +1511,9 @@
       } : { ...clone(defP), unitFlow }
       const innerObj = resolveHydraulicSeries(p.inKey)
       const effStart = input ? p.startLevel : round(p.startLevel - pumpEarly, 2)
-      let runHrs = 0, totalVol = 0, peakUnits = 0, maxQ = 0, inPeak = -Infinity, inPeakTime = '', prevRunning = false
+      let runHrs = 0, totalVol = 0, peakUnits = 0, maxQ = 0, inPeak = -Infinity, inPeakTime = '', prevRunning = false, prevObsRunning = null
       const switchEvents = []
+      const obsSwitchEvents = []
       const series = times.map((t) => {
         const lv = innerObj.series[t.idx].level
         const outerLv = round(lv + 0.65 + 0.12 * Math.sin(t.relHour / 5), 2)
@@ -1435,10 +1529,14 @@
           if (lv > inPeak) { inPeak = lv; inPeakTime = t.short }
           if (running !== prevRunning) {
             switchEvents.push({
+              source: 'forecast',
               relHour: t.relHour,
               short: t.short,
               type: running ? 'start' : 'stop',
-              label: running ? `开机(${t.short.slice(6)})` : `停机(${t.short.slice(6)})`,
+              label: running ? `方案开机(${t.short.slice(6)})` : `方案停机(${t.short.slice(6)})`,
+              level: lv,
+              units,
+              flow,
             })
           }
           if (running) {
@@ -1446,9 +1544,37 @@
           }
         }
         prevRunning = running
-        const obsLevel = innerObj.series[t.idx].observed != null ? innerObj.series[t.idx].observed : (t.relHour <= obsHorizon ? lv : null)
-        const obsFlow = t.relHour <= obsHorizon ? round(flow * (flow > 0 ? 0.96 : 1), 1) : null
-        return { time: t.time, short: t.short, relHour: t.relHour, level: lv, obsLevel, outerLevel: outerLv, units, flow, obsFlow }
+        const hasObs = t.relHour <= obsHorizon
+        const obsLevel = innerObj.series[t.idx].observed != null ? innerObj.series[t.idx].observed : (hasObs ? lv : null)
+        let obsUnits = null
+        let obsRunning = null
+        let obsFlow = null
+        let obsState = ''
+        if (hasObs && obsLevel != null) {
+          obsUnits = 0
+          if (p.enabled !== false && availUnits > 0 && designFlow > 0) {
+            if (obsLevel >= effStart + 0.22) obsUnits = availUnits
+            else if (obsLevel >= effStart + 0.02) obsUnits = Math.max(1, Math.ceil(availUnits * 0.65))
+            else if (obsLevel >= p.stopLevel && prevObsRunning) obsUnits = Math.max(1, Math.floor(availUnits * 0.40))
+          }
+          obsRunning = obsUnits > 0
+          obsFlow = obsRunning ? round(Math.min(designFlow, obsUnits * unitFlow * 0.96), 1) : 0
+          obsState = obsRunning ? `实测运行 ${obsUnits}/${availUnits}台` : '实测停机'
+          if (prevObsRunning !== null && obsRunning !== prevObsRunning) {
+            obsSwitchEvents.push({
+              source: 'observed',
+              relHour: t.relHour,
+              short: t.short,
+              type: obsRunning ? 'start' : 'stop',
+              label: obsRunning ? `实测开机(${t.short.slice(6)})` : `实测停机(${t.short.slice(6)})`,
+              level: obsLevel,
+              units: obsUnits,
+              flow: obsFlow,
+            })
+          }
+          prevObsRunning = obsRunning
+        }
+        return { time: t.time, short: t.short, relHour: t.relHour, level: lv, obsLevel, outerLevel: outerLv, units, flow, obsUnits, obsRunning, obsState, obsFlow }
       })
       return {
         ...p,
@@ -1458,6 +1584,7 @@
         inPeakTime: inPeakTime || innerObj.peakTime || '',
         series,
         switchEvents,
+        obsSwitchEvents,
         runHrs,
         peakUnits,
         maxFlow: round(maxQ, 1),
@@ -1695,6 +1822,8 @@
       targetReservoirKey: targetResKey,
       times,
       obsHorizon,
+      obsMode,
+      obsCutoffTime,
       cityRainTotal: cityRainTarget,
       cityRainSeries,
       reservoirs,
@@ -3078,6 +3207,7 @@
     syncBigScreenBridge,
     findTaskAndRun,
     latestDispatchScheme,
+    resolveObservedHorizon,
     buildSimulationBundle,
     evaluateScenarioCell,
     presetHydraulicParams,

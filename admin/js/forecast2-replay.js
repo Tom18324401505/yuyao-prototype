@@ -48,6 +48,81 @@
     setTimeout(() => URL.revokeObjectURL(url), 1000)
   }
 
+  function readSyncedFloodEvents() {
+    if (window.FieldTyphoonStore && typeof window.FieldTyphoonStore.read === 'function') {
+      const list = window.FieldTyphoonStore.read()
+      if (Array.isArray(list) && list.length) return list
+    }
+    return S.getFloodEvents()
+  }
+
+  function isEventEnded(ev) {
+    return Boolean(ev && ev.endTime && String(ev.endTime).trim())
+  }
+
+  function syncReplayMetadata(replays, events) {
+    let dirty = false
+    ;(replays || []).forEach((rep) => {
+      if (!rep) return
+      const ev = (events || []).find((e) => e && (e.id === rep.eventId || (rep.eventName && e.name === rep.eventName)))
+      if (!ev) return
+      if (rep.eventId !== ev.id) { rep.eventId = ev.id; dirty = true }
+      if (rep.eventName !== ev.name) { rep.eventName = ev.name; dirty = true }
+      if ((ev.code || '') !== (rep.eventCode || '')) { rep.eventCode = ev.code || ''; dirty = true }
+      if (ev.type && rep.eventType !== ev.type) { rep.eventType = ev.type; dirty = true }
+    })
+    if (dirty) R.saveReplays(replays)
+  }
+
+  // 仅用于只读预览尚未开始复盘的已结束场次（不写入 localStorage，不自动把「待复盘」改为「复盘中」）
+  function buildVirtualReplay(ev, state) {
+    if (!ev || !ev.id) return null
+    const win = R.resolveEventTimeWindow(ev)
+    const pushed = state && state.pushedPlan ? state.pushedPlan : null
+    const linkedSchemes = []
+    if (state && Array.isArray(state.tasks)) {
+      state.tasks.forEach((t) => {
+        if (!t || t.simulated || t.matrixOnly || t.replayOnly) return
+        if (t.eventId !== ev.id && t.eventName !== ev.name) return
+        ;(t.runs || []).forEach((r) => {
+          if (!r || r.status !== 'success' || r.calcKind === 'reverse-opt') return
+          const isPushed = Boolean(pushed && pushed.taskId === t.id && pushed.runId === r.id)
+          linkedSchemes.push({
+            id: `LS-${Date.now().toString().slice(-4)}-${linkedSchemes.length + 1}`,
+            taskId: t.id,
+            runId: r.id,
+            isPushed,
+            pushedAt: t.t0 || win.startTime,
+            pushedBy: '王立群',
+            excludedMap: {},
+            causeMap: {},
+            confirmedAt: '',
+            confirmedBy: '',
+            confirmedSnapshot: null,
+            reviewSummary: { situation: '', dispatchEffect: '', issues: '', suggestions: '', updatedAt: '', updatedBy: '' },
+          })
+        })
+      })
+    }
+    return {
+      id: 'RPL-' + (ev.code || ev.id || Date.now().toString().slice(-5)),
+      eventId: ev.id,
+      eventName: ev.name,
+      eventCode: ev.code || '',
+      eventType: ev.type || 'typhoon',
+      statStartTime: win.startTime,
+      statEndTime: win.endTime,
+      status: 'pending',
+      _virtual: true,
+      archivedAt: '',
+      archivedBy: '王立群',
+      linkedSchemes,
+      trialAccuracyMap: {},
+      typicalFloodId: '',
+      reportDraft: null,
+    }
+  }
+
   const Page = {
     name: 'Forecast2ReplayPage',
     components: {
@@ -60,38 +135,75 @@
       }
       const replays = R.loadReplays()
       const state = S.loadState()
-      const events = S.getFloodEvents()
+      const events = readSyncedFloodEvents()
+      syncReplayMetadata(replays, events)
+      const endedEvents = events.filter(isEventEnded)
+      const reqEventId = qs.get('eventId') || ''
       const reqReplay = qs.get('replay') || ''
       const reqTask = qs.get('task') || ''
       const reqRun = qs.get('run') || ''
 
       let activeReplayId = ''
-      if (reqReplay && replays.some((x) => x.id === reqReplay)) {
-        activeReplayId = reqReplay
-      } else if (reqTask) {
-        const hit = replays.find((x) => (x.linkedSchemes || []).some((ls) => ls.taskId === reqTask && (!reqRun || ls.runId === reqRun)))
-          || replays.find((x) => `RPLTASK-${x.id}` === reqTask)
-        if (hit) activeReplayId = hit.id
-      }
-      if (!activeReplayId && replays[0]) activeReplayId = replays[0].id
+      let selectedEventId = ''
+      let virtualReplay = null
 
-      const initTab = qs.get('tab') === 'trial' ? 'trial' : 'archive'
+      const selectByEvent = (ev) => {
+        if (!ev) return
+        selectedEventId = ev.id
+        const saved = replays.find((x) => x && (x.eventId === ev.id || (ev.name && x.eventName === ev.name)))
+        if (saved) {
+          activeReplayId = saved.id
+          virtualReplay = null
+        } else {
+          virtualReplay = buildVirtualReplay(ev, state)
+          activeReplayId = virtualReplay ? virtualReplay.id : ''
+        }
+      }
+
+      if (reqEventId) {
+        const hitEv = endedEvents.find((e) => e && e.id === reqEventId)
+        if (hitEv) selectByEvent(hitEv)
+      }
+      if (!selectedEventId && reqReplay) {
+        const hitRep = replays.find((x) => x && x.id === reqReplay)
+        if (hitRep) {
+          const hitEv = endedEvents.find((e) => e && e.id === hitRep.eventId)
+          if (hitEv) selectByEvent(hitEv)
+          else { activeReplayId = hitRep.id; selectedEventId = hitRep.eventId }
+        }
+      }
+      if (!selectedEventId && reqTask) {
+        const hitRep = replays.find((x) => (x.linkedSchemes || []).some((ls) => ls.taskId === reqTask && (!reqRun || ls.runId === reqRun)))
+          || replays.find((x) => `RPLTASK-${x.id}` === reqTask)
+        if (hitRep) {
+          activeReplayId = hitRep.id
+          selectedEventId = hitRep.eventId
+        }
+      }
+      if (!selectedEventId && window.FieldTyphoonStore && typeof window.FieldTyphoonStore.resolvePageEventId === 'function') {
+        const ctxEventId = window.FieldTyphoonStore.resolvePageEventId({ allowAll: false })
+        const ctxEv = ctxEventId && endedEvents.find((e) => e && e.id === ctxEventId)
+        if (ctxEv) selectByEvent(ctxEv)
+      }
+      if (!selectedEventId) {
+        const firstReplayedEv = endedEvents.find((e) => replays.some((r) => r && r.eventId === e.id))
+        if (firstReplayedEv) selectByEvent(firstReplayedEv)
+        else if (endedEvents[0]) selectByEvent(endedEvents[0])
+        else if (replays[0]) { activeReplayId = replays[0].id; selectedEventId = replays[0].eventId }
+      }
+
+      const initTab = qs.get('tab') === 'archive' ? 'archive' : 'trial'
       return {
         state,
         replays,
         events,
+        selectedEventId,
+        virtualReplay,
         statusFilter: 'all',
         activeReplayId,
-        activeTab: initTab, // archive | trial
+        activeTab: initTab, // trial（默认） | archive
         statusMeta: R.STATUS_META,
         causeOptions: R.CAUSE_OPTIONS,
-        // 基础归档可编辑统计时段、雨量口径切换、实况曲线、工程调度分页与调令详情弹窗
-        periodDraft: {
-          start: '',
-          end: '',
-        },
-        rainViewMode: 'basin', // basin（六大河区·平原防洪） | reservoir（四大水库库区·库群调度）
-        obsChartMode: 'rain', // rain | river | reservoir | tide
         dispatchPage: 1,
         dispatchPageSize: 5,
         orderDetailModal: null,
@@ -111,7 +223,7 @@
         accDirty: false,
         ruleModalVisible: false,
         curveModal: null,
-        // 方案评定勾选、展开父行与弹窗
+        // 方案复盘勾选、展开父行与弹窗
         selectedSchemeKeys: [],
         expandedSchemeKeys: [],
         linkModal: {
@@ -121,8 +233,11 @@
         optimizeDrawer: {
           visible: false,
           calculating: false,
+          optMode: 'scheme', // scheme（基于预报调度方案） | observed（基于实况数据）
           baseKey: '',
           baseScope: 'coupled',
+          obsStartTime: '',
+          obsEndTime: '',
           activeTab: 'reservoir',
           runName: '',
           resItems: [],
@@ -183,127 +298,61 @@
         return list.filter((x) => x && x.status === this.statusFilter)
       },
       activeReplay() {
-        return (this.replays || []).find((x) => x.id === this.activeReplayId)
-          || this.filteredReplays[0]
+        if (this.virtualReplay && this.virtualReplay.eventId === this.selectedEventId) {
+          return this.virtualReplay
+        }
+        return (this.replays || []).find((x) => x && x.id === this.activeReplayId)
+          || (this.replays || []).find((x) => x && x.eventId === this.selectedEventId)
           || this.replays[0]
           || null
+      },
+      // 仅允许对「已结束」场次开展洪后复盘
+      floodEventOptions() {
+        return (this.events || [])
+          .filter(isEventEnded)
+          .map((ev) => {
+            const rep = (this.replays || []).find((r) => r && (r.eventId === ev.id || r.eventName === ev.name))
+            let statusLabel = '待复盘'
+            let statusColor = 'gray'
+            if (rep) {
+              if (rep.status === 'archived_typical') { statusLabel = '已入典型库'; statusColor = 'purple' }
+              else if (rep.status === 'confirmed') { statusLabel = '已复盘'; statusColor = 'cyan' }
+              else if (rep.status === 'reviewing') { statusLabel = '复盘中'; statusColor = 'arcoblue' }
+            }
+            return {
+              value: ev.id,
+              label: ev.code ? `${ev.name}（${ev.code}）` : ev.name,
+              statusLabel,
+              statusColor,
+            }
+          })
       },
       archiveSnap() {
         if (!this.activeReplay) return null
         return R.buildArchiveSnapshot(this.activeReplay)
       },
-      // 基础归档：按当前视角展示「全市 + 六大河区」或「全市 + 四大库区」
-      archiveRainCards() {
-        const s = this.archiveSnap
-        if (!s) return []
-        const list = this.rainViewMode === 'reservoir'
-          ? (s.reservoirRainfall || [])
-          : (s.basinRainfall || [])
-        return (s.cityRain ? [s.cityRain] : []).concat(list)
-      },
-      // 基础归档：水雨潮实况过程图（全市逐时雨量 / 余姚&丈亭水位 / 四明湖水库水位 / 外江镇海潮位）
-      archiveObsChartSpec() {
-        const s = this.archiveSnap
-        if (!s) return null
-        const pal = window.Forecast2ChartPalette ? window.Forecast2ChartPalette() : { primary: '#165DFF', secondary: '#0FC6C2', warning: '#FF7D00', danger: '#F53F3F' }
-        if (this.obsChartMode === 'rain') {
-          const arr = s.hourlyRain || []
-          if (!arr.length) return null
-          const stepLabel = arr.length > 48 ? 12 : (arr.length > 24 ? 6 : 2)
-          const timeMap = {}
-          arr.forEach((p) => { timeMap[p.hour] = p.shortTime })
-          return {
-            type: 'view',
-            data: arr,
-            axis: {
-              x: {
-                title: false,
-                labelFormatter: (v) => {
-                  const n = Number(v)
-                  return (n === 1 || n === arr.length || n % stepLabel === 0) ? (timeMap[n] || '') : ''
-                },
-              },
-            },
-            interaction: { tooltip: { shared: true } },
-            children: [
-              {
-                type: 'interval',
-                encode: { x: 'hour', y: 'mm' },
-                scale: { y: { domainMin: 0, nice: true, key: 'rY' } },
-                axis: { y: { title: '时段雨量 (mm)', position: 'left' } },
-                style: { fill: pal.primary, fillOpacity: 0.78, radiusTopLeft: 2, radiusTopRight: 2 },
-                tooltip: { title: (d) => d.time, items: [{ channel: 'y', name: '时段雨量', valueFormatter: (v) => `${v} mm` }] },
-              },
-              {
-                type: 'line',
-                encode: { x: 'hour', y: 'cumMm' },
-                scale: { y: { domainMin: 0, nice: true, independent: true, key: 'cY' } },
-                axis: { y: { title: '累计雨量 (mm)', position: 'right', grid: null } },
-                style: { stroke: pal.warning || '#FF7D00', lineWidth: 2 },
-                tooltip: { items: [{ channel: 'y', name: '累计雨量', valueFormatter: (v) => `${v} mm` }] },
-              },
-            ],
-          }
-        }
-        const oh = s.obsHydro
-        if (!oh) return null
-        if (this.obsChartMode === 'river') {
-          const yy = (oh.yuyao && oh.yuyao.series) || []
-          const zt = (oh.zhangting && oh.zhangting.series) || []
-          if (!yy.length) return null
-          const stepLabel = yy.length > 48 ? 12 : (yy.length > 24 ? 6 : 2)
-          const timeMap = {}
-          const data = []
-          yy.forEach((p, i) => {
-            timeMap[p.hour] = p.shortTime
-            data.push({ hour: p.hour, time: p.time, series: '余姚站', value: p.value })
-            if (zt[i]) data.push({ hour: zt[i].hour, time: zt[i].time, series: '丈亭站', value: zt[i].value })
-          })
-          return {
-            type: 'view',
-            data,
-            scale: {
-              y: { domainMin: 1.0, nice: true },
-              color: { domain: ['余姚站', '丈亭站'], range: [pal.primary, pal.secondary || '#0FC6C2'] },
-            },
-            axis: {
-              x: { title: false, labelFormatter: (v) => { const n = Number(v); return (n === 1 || n === yy.length || n % stepLabel === 0) ? (timeMap[n] || '') : '' } },
-              y: { title: '水位 (m)' },
-            },
-            legend: { color: { position: 'top' } },
-            interaction: { tooltip: { shared: true } },
-            children: [
-              { type: 'line', encode: { x: 'hour', y: 'value', color: 'series' }, style: { lineWidth: 2.2 }, tooltip: { title: (d) => d.time, items: [{ channel: 'y', valueFormatter: (v) => `${v} m` }] } },
-              { type: 'lineY', data: [2.10], style: { stroke: pal.warning || '#FF7D00', lineDash: [5, 4], lineWidth: 1.3 }, labels: [{ text: '余姚警戒 2.10m', position: 'right', dy: -5, style: { fill: pal.warning || '#FF7D00', fontSize: 11, textAlign: 'right' } }], tooltip: false },
-              { type: 'lineY', data: [2.60], style: { stroke: pal.danger || '#F53F3F', lineDash: [5, 4], lineWidth: 1.3 }, labels: [{ text: '余姚保证 2.60m', position: 'right', dy: -5, style: { fill: pal.danger || '#F53F3F', fontSize: 11, textAlign: 'right' } }], tooltip: false },
-            ],
-          }
-        }
-        const isRes = this.obsChartMode === 'reservoir'
-        const src = isRes ? oh.smh : oh.tideZh
-        const arr = (src && src.series) || []
-        if (!arr.length) return null
-        const stepLabel = arr.length > 48 ? 12 : (arr.length > 24 ? 6 : 2)
-        const timeMap = {}
-        arr.forEach((p) => { timeMap[p.hour] = p.shortTime })
-        const warnVal = isRes ? 15.28 : 2.05
-        const ensureVal = isRes ? 17.28 : 2.50
-        const vals = arr.map((p) => p.value).concat([warnVal, ensureVal])
+      optObservedPreview() {
+        const rep = this.activeReplay
+        const d = this.optimizeDrawer
+        if (!rep || !d) return null
+        const st = d.obsStartTime || rep.statStartTime || '2026-08-10 08:00'
+        const et = d.obsEndTime || rep.statEndTime || R.addHoursStamp(st, 96)
+        const ps = R.computePeriodStats({ ...rep, statStartTime: st, statEndTime: et })
+        const obsRainMm = ps.cityRain ? ps.cityRain.obsMm : 0
+        const max1h = ps.cityRain ? ps.cityRain.max1hMm : 0
+        const obsInflowPeak = round(Math.max(45, max1h * 7.8 + obsRainMm * 0.35), 1)
         return {
-          type: 'view',
-          data: arr,
-          scale: { y: { domainMin: round(Math.max(0, Math.min(...vals) - 0.3), 1), domainMax: round(Math.max(...vals) + 0.3, 1) } },
-          axis: {
-            x: { title: false, labelFormatter: (v) => { const n = Number(v); return (n === 1 || n === arr.length || n % stepLabel === 0) ? (timeMap[n] || '') : '' } },
-            y: { title: isRes ? '库水位 (m)' : '外江潮位 (m)' },
-          },
-          interaction: { tooltip: { shared: true } },
-          children: [
-            { type: 'area', encode: { x: 'hour', y: 'value' }, style: { fill: pal.primary, fillOpacity: 0.14 }, tooltip: false },
-            { type: 'line', encode: { x: 'hour', y: 'value' }, style: { stroke: pal.primary, lineWidth: 2.2 }, tooltip: { title: (d) => d.time, items: [{ channel: 'y', name: isRes ? '四明湖实测水位' : '镇海站实测潮位', valueFormatter: (v) => `${v} m` }] } },
-            { type: 'lineY', data: [warnVal], style: { stroke: pal.warning || '#FF7D00', lineDash: [5, 4], lineWidth: 1.3 }, labels: [{ text: isRes ? '汛限 15.28m' : '顶托参考 2.05m', position: 'right', dy: -5, style: { fill: pal.warning || '#FF7D00', fontSize: 11, textAlign: 'right' } }], tooltip: false },
-            { type: 'lineY', data: [ensureVal], style: { stroke: pal.danger || '#F53F3F', lineDash: [5, 4], lineWidth: 1.3 }, labels: [{ text: isRes ? '防洪高 17.28m' : '警戒潮位 2.50m', position: 'right', dy: -5, style: { fill: pal.danger || '#F53F3F', fontSize: 11, textAlign: 'right' } }], tooltip: false },
-          ],
+          startTime: ps.statStartTime,
+          endTime: ps.statEndTime,
+          durationHours: ps.durationHours,
+          obsRainMm,
+          max1hMm: max1h,
+          obsInflowPeak,
+          yyInitLevel: ps.waterStats.yyInitLevel,
+          yyObsMax: ps.waterStats.yyObsMax,
+          ztObsMax: ps.waterStats.ztObsMax,
+          smhInitLevel: ps.waterStats.smhInitLevel,
+          smhObsMax: ps.waterStats.smhObsMax,
         }
       },
       createSelectedEventMeta() {
@@ -346,11 +395,22 @@
         if (!rep) return null
         return (this.state.tasks || []).find((t) => t && t.id === `RPLTASK-${rep.id}`) || null
       },
-      // 统一呈现在「调度试算」中的全量方案列表（已关联的多个已推送方案 + 复盘试算方案）
+      // 统一呈现在「方案复盘」中的全量方案列表（关联已推送方案 + 复盘试算方案 + 实况优化方案）
       unifiedSchemeRows() {
         const rep = this.activeReplay
         if (!rep) return []
         const rows = []
+        const calcSeriesMax = (series, field, maxH) => {
+          const pts = (series || []).filter((p) => p && p.relHour >= 0 && p.relHour <= maxH && p[field] != null)
+          if (!pts.length) return null
+          return round(Math.max(...pts.map((p) => Number(p[field]))), 2)
+        }
+        const rainBiasOf = (taskId) => {
+          if (taskId === 'T-20260810-1800') return 0.94
+          if (taskId === 'T-20260811-0800-UNIFIED') return 0.96
+          if (taskId === 'T-20260810-1200') return 0.91
+          return 0.95
+        }
 
         // 1. 关联的已推送预报调度方案
         ;(rep.linkedSchemes || []).forEach((ls) => {
@@ -358,13 +418,31 @@
           const found = S.findTaskAndRun(this.state, ls.taskId, ls.runId)
           if (!found.task || !found.run) return
           const b = S.buildSimulationBundle(found.task, found.run, { fullObserved: true })
+          const leadH = Number(found.task.leadHours || 72)
           const yy = (b.riverStations || []).find((x) => x.key === 'st-yy')
+          const zt = (b.riverStations || []).find((x) => x.key === 'st-zt')
           const smh = (b.reservoirs || [])[0]
           const minFb = (b.levees || []).length ? Math.min(...b.levees.map((lv) => Number(lv.freeboard ?? 1))) : null
           const sum = ls.confirmedSnapshot && ls.confirmedSnapshot.summary
           const rv = ls.reviewSummary || {}
           const hasSummary = Boolean(rv.situation || rv.dispatchEffect || rv.issues || rv.suggestions)
-          const endT = R.addHoursStamp(found.task.t0, found.task.leadHours || 72)
+          const endT = R.addHoursStamp(found.task.t0, leadH)
+          const obsYuyaoPeak = yy ? calcSeriesMax(yy.series, 'observed', leadH) : null
+          const obsZhangtingPeak = zt
+            ? calcSeriesMax(zt.series, 'observed', leadH)
+            : (obsYuyaoPeak != null ? round(obsYuyaoPeak - 0.12, 2) : null)
+          const obsSmhPeak = smh ? calcSeriesMax(smh.series, 'observedLevel', leadH) : null
+          const cityFcTotal = (b.cityRainSeries || [])
+            .filter((p) => p && p.relHour >= 0 && p.relHour <= leadH)
+            .reduce((acc, p) => acc + Number(p.rain || 0), 0)
+          const fcRainMm = found.task.rainTotalMm != null
+            ? round(Number(found.task.rainTotalMm), 1)
+            : (cityFcTotal > 0 ? round(cityFcTotal, 1) : null)
+          const obsRainMm = cityFcTotal > 0
+            ? round(cityFcTotal * rainBiasOf(found.task.id), 1)
+            : (fcRainMm != null ? round(fcRainMm * rainBiasOf(found.task.id), 1) : null)
+          const yyPeak = yy ? round(yy.maxLevel, 2) : null
+          const ztPeak = zt ? round(zt.maxLevel, 2) : (yyPeak != null ? round(yyPeak - 0.14, 2) : null)
           rows.push({
             schemeKey: `${found.task.id}::${found.run.id}`,
             linkedId: ls.id,
@@ -374,13 +452,22 @@
             run: found.run,
             isLinked: true,
             isPushed: ls.isPushed !== false,
+            basisMode: 'scheme',
             kindLabel: ls.isPushed !== false ? '已推送' : '关联方案',
             kindColor: ls.isPushed !== false ? 'arcoblue' : 'gray',
             name: found.run.name,
-            subLine: `${found.task.t0.slice(5, 16)} ~ ${endT.slice(5, 16)}（${found.task.leadHours || 72}h · ${found.task.rainTotalMm || '—'}mm）`,
-            yuyaoPeak: yy ? round(yy.maxLevel, 2) : null,
+            subLine: `${found.task.t0.slice(5, 16)} ~ ${endT.slice(5, 16)}（${leadH}h · ${found.task.rainTotalMm || '—'}mm）`,
+            yuyaoPeak: yyPeak,
+            zhangtingPeak: ztPeak,
+            fcRainMm,
             smhPeak: smh ? round(smh.stats.maxLevel, 2) : null,
             minFreeboard: minFb != null ? round(minFb, 2) : null,
+            obsYuyaoPeak,
+            obsZhangtingPeak,
+            obsSmhPeak,
+            obsRainMm,
+            diffVsObsYuyao: (yyPeak != null && obsYuyaoPeak != null) ? round(yyPeak - obsYuyaoPeak, 2) : null,
+            diffVsObsZhangting: (ztPeak != null && obsZhangtingPeak != null) ? round(ztPeak - obsZhangtingPeak, 2) : null,
             accConfirmed: Boolean(sum),
             accGrade: sum ? sum.schemeGrade : '待核定',
             accColor: sum ? sum.schemeColor : 'gray',
@@ -388,6 +475,7 @@
             hasSummary,
             summaryUpdatedAt: rv.updatedAt || '',
             deltaYuyao: null,
+            deltaZhangting: null,
           })
         })
 
@@ -397,42 +485,88 @@
         if (rTask && Array.isArray(rTask.runs)) {
           rTask.runs.filter((r) => r && !r.isCompareMirror).forEach((run) => {
             const b = S.buildSimulationBundle(rTask, run, { fullObserved: true })
+            const leadH = Number(rTask.leadHours || 72)
             const yy = (b.riverStations || []).find((x) => x.key === 'st-yy')
+            const zt = (b.riverStations || []).find((x) => x.key === 'st-zt')
             const smh = (b.reservoirs || [])[0]
             const minFb = (b.levees || []).length ? Math.min(...b.levees.map((lv) => Number(lv.freeboard ?? 1))) : null
             const isRev = run.calcKind === 'reverse-opt'
+            const isObs = run.basisMode === 'observed'
             const sk = `${rTask.id}::${run.id}`
             const ta = rep.trialAccuracyMap && rep.trialAccuracyMap[sk]
             const sum = ta && ta.confirmedSnapshot && ta.confirmedSnapshot.summary
             const yyVal = yy ? round(yy.maxLevel, 2) : null
-            const baseKey = (run.baseTaskId && run.baseRunId) ? `${run.baseTaskId}::${run.baseRunId}` : ''
+            const ztVal = zt ? round(zt.maxLevel, 2) : (yyVal != null ? round(yyVal - 0.14, 2) : null)
+            const baseKey = (!isObs && run.baseTaskId && run.baseRunId) ? `${run.baseTaskId}::${run.baseRunId}` : ''
+            const parentRef = baseKey ? rows.find((x) => x.schemeKey === baseKey) : baseLinked
+
+            let obsYuyaoPeak = yy ? calcSeriesMax(yy.series, 'observed', leadH) : null
+            let obsZhangtingPeak = zt
+              ? calcSeriesMax(zt.series, 'observed', leadH)
+              : (obsYuyaoPeak != null ? round(obsYuyaoPeak - 0.12, 2) : null)
+            let obsSmhPeak = smh ? calcSeriesMax(smh.series, 'observedLevel', leadH) : null
+            let obsRainMm = null
+            let subLine = `实测试算 · 四明湖控泄 ${run.preReleaseFlow ?? 75} m³/s · 泵站提前 ${Number(run.pumpEarlyOffset ?? 0.2).toFixed(2)} m`
+
+            if (isObs) {
+              const winS = run.obsStartTime || rep.statStartTime || rTask.t0
+              const winE = run.obsEndTime || rep.statEndTime || R.addHoursStamp(winS, leadH)
+              const pStats = R.computePeriodStats({ ...rep, statStartTime: winS, statEndTime: winE })
+              obsYuyaoPeak = pStats.waterStats ? pStats.waterStats.yyObsMax : obsYuyaoPeak
+              obsZhangtingPeak = pStats.waterStats && pStats.waterStats.ztObsMax != null ? pStats.waterStats.ztObsMax : obsZhangtingPeak
+              obsSmhPeak = pStats.waterStats ? pStats.waterStats.smhObsMax : obsSmhPeak
+              obsRainMm = run.obsRainMm != null ? Number(run.obsRainMm) : (pStats.cityRain ? pStats.cityRain.obsMm : null)
+              subLine = `基于实况（${winS.slice(5, 16)} ~ ${winE.slice(5, 16)}${obsRainMm != null ? ' · ' + obsRainMm + 'mm' : ''}）· 四明湖控泄 ${run.preReleaseFlow ?? 75} m³/s · 泵站提前 ${Number(run.pumpEarlyOffset ?? 0.2).toFixed(2)} m`
+            } else {
+              const cityFcTotal = (b.cityRainSeries || [])
+                .filter((p) => p && p.relHour >= 0 && p.relHour <= leadH)
+                .reduce((acc, p) => acc + Number(p.rain || 0), 0)
+              obsRainMm = parentRef && parentRef.obsRainMm != null
+                ? parentRef.obsRainMm
+                : (cityFcTotal > 0 ? round(cityFcTotal, 1) : (rTask.rainTotalMm != null ? round(Number(rTask.rainTotalMm), 1) : null))
+            }
+
+            const diffVsObsYuyao = (yyVal != null && obsYuyaoPeak != null) ? round(yyVal - obsYuyaoPeak, 2) : null
+            const diffVsObsZhangting = (ztVal != null && obsZhangtingPeak != null) ? round(ztVal - obsZhangtingPeak, 2) : null
             rows.push({
               schemeKey: sk,
               linkedId: '',
               taskId: rTask.id,
               runId: run.id,
               baseKey,
-              sourceRunId: run.sourceRunId || '',
+              sourceRunId: isObs ? '' : (run.sourceRunId || ''),
               task: rTask,
               run,
               isLinked: false,
               isPushed: false,
-              kindLabel: isRev ? '目标反算' : '调度优化',
-              kindColor: isRev ? 'purple' : 'cyan',
+              basisMode: isObs ? 'observed' : 'scheme',
+              kindLabel: isObs ? '实况优化' : (isRev ? '目标反算' : '调度优化'),
+              kindColor: isObs ? 'green' : (isRev ? 'purple' : 'cyan'),
               name: run.replayName || run.name,
-              subLine: `实测试算 · 四明湖控泄 ${run.preReleaseFlow ?? 75} m³/s · 泵站提前 ${Number(run.pumpEarlyOffset ?? 0.2).toFixed(2)} m`,
+              subLine,
               yuyaoPeak: yyVal,
+              zhangtingPeak: ztVal,
+              fcRainMm: obsRainMm,
               smhPeak: smh ? round(smh.stats.maxLevel, 2) : null,
               minFreeboard: minFb != null ? round(minFb, 2) : null,
+              obsYuyaoPeak,
+              obsZhangtingPeak,
+              obsSmhPeak,
+              obsRainMm,
+              diffVsObsYuyao,
+              diffVsObsZhangting,
               accConfirmed: Boolean(sum),
               accGrade: sum ? sum.schemeGrade : '待核定',
               accColor: sum ? sum.schemeColor : 'gray',
               accMeta: sum ? `合格率 ${sum.qrPct}% · NSE ${sum.avgNse}` : '',
               hasSummary: false,
               summaryUpdatedAt: '',
-              deltaYuyao: (baseLinked && baseLinked.yuyaoPeak != null && yyVal != null)
-                ? round(yyVal - baseLinked.yuyaoPeak, 2)
-                : null,
+              deltaYuyao: isObs
+                ? diffVsObsYuyao
+                : ((parentRef && parentRef.yuyaoPeak != null && yyVal != null) ? round(yyVal - parentRef.yuyaoPeak, 2) : null),
+              deltaZhangting: isObs
+                ? diffVsObsZhangting
+                : ((parentRef && parentRef.zhangtingPeak != null && ztVal != null) ? round(ztVal - parentRef.zhangtingPeak, 2) : null),
             })
           })
         }
@@ -445,7 +579,7 @@
       trialOnlyCount() {
         return this.unifiedSchemeRows.filter((r) => !r.isLinked).length
       },
-      // 参照「预报调度一体化」父子展开表格：关联需复盘方案为父行，优化/反算试算挂在原方案下（使用 trialChildren 避免触发 Arco 树形表重复展开图标）
+      // 关联需复盘方案为父行，基于某方案生成的优化/反算挂在原方案下；基于实况数据优化的方案独立放在 orphans 列表
       schemeTreeRows() {
         const parents = this.unifiedSchemeRows
           .filter((r) => r.isLinked)
@@ -454,9 +588,12 @@
         const byKey = new Map(parents.map((p) => [p.schemeKey, p]))
         const orphans = []
         trials.forEach((tr) => {
+          if (tr.basisMode === 'observed' || (tr.run && tr.run.basisMode === 'observed')) {
+            orphans.push(tr)
+            return
+          }
           const hit = (tr.baseKey && byKey.get(tr.baseKey))
             || parents.find((p) => tr.sourceRunId && p.runId === tr.sourceRunId)
-            || parents[0]
           if (hit) hit.trialChildren.push(tr)
           else orphans.push(tr)
         })
@@ -611,10 +748,6 @@
         immediate: true,
         handler(rep) {
           if (!rep) return
-          this.periodDraft = {
-            start: rep.statStartTime || '',
-            end: rep.statEndTime || '',
-          }
           this.accEditor = null
           this.accDirty = false
           this.dispatchPage = 1
@@ -690,11 +823,66 @@
         if (!order) return
         this.orderDetailModal = JSON.parse(JSON.stringify(order))
       },
-      persistReplays() { R.saveReplays(this.replays) },
+      ensureActiveReplayPersisted(targetStatus) {
+        if (this.virtualReplay && this.virtualReplay.eventId === this.selectedEventId) {
+          const promoted = { ...this.virtualReplay, status: targetStatus || 'reviewing', archivedAt: R.formatStamp(new Date()) }
+          delete promoted._virtual
+          this.replays.unshift(promoted)
+          this.activeReplayId = promoted.id
+          this.virtualReplay = null
+          R.saveReplays(this.replays)
+          return promoted
+        }
+        const rep = this.activeReplay
+        if (!rep) return null
+        if (targetStatus) {
+          if (rep.status === 'pending') rep.status = targetStatus
+          else if (targetStatus === 'confirmed' && rep.status === 'reviewing') rep.status = 'confirmed'
+          else if (targetStatus === 'archived_typical') rep.status = 'archived_typical'
+        }
+        R.saveReplays(this.replays)
+        return rep
+      },
+      persistReplays(targetStatus) {
+        if (this.virtualReplay && this.virtualReplay.eventId === this.selectedEventId) {
+          this.ensureActiveReplayPersisted(targetStatus || 'reviewing')
+          return
+        }
+        R.saveReplays(this.replays)
+      },
+      onSelectFloodEvent(evId) {
+        if (!evId) return
+        const ev = (this.events || []).find((e) => e && e.id === evId)
+        if (!ev || !isEventEnded(ev)) return
+        const saved = (this.replays || []).find((r) => r && (r.eventId === ev.id || (ev.name && r.eventName === ev.name)))
+        if (saved) {
+          this.activeReplayId = saved.id
+          this.virtualReplay = null
+        } else {
+          // 仅切换浏览时保持「待复盘」预览态，不提前落盘转为「复盘中」
+          this.virtualReplay = buildVirtualReplay(ev, this.state)
+          this.activeReplayId = this.virtualReplay ? this.virtualReplay.id : ''
+        }
+        this.selectedEventId = evId
+        this.accEditor = null
+        if (window.FieldTyphoonStore && typeof window.FieldTyphoonStore.setActiveEventId === 'function') {
+          window.FieldTyphoonStore.setActiveEventId(evId)
+        }
+        const u = new URL(location.href)
+        u.searchParams.set('eventId', evId)
+        u.searchParams.delete('replay')
+        u.searchParams.delete('task')
+        u.searchParams.delete('run')
+        history.replaceState(null, '', u.pathname + u.search)
+      },
       selectReplay(rep) {
         if (!rep) return
         this.activeReplayId = rep.id
+        this.selectedEventId = rep.eventId || this.selectedEventId
         this.accEditor = null
+        if (rep.eventId && window.FieldTyphoonStore && typeof window.FieldTyphoonStore.setActiveEventId === 'function') {
+          window.FieldTyphoonStore.setActiveEventId(rep.eventId)
+        }
         const u = new URL(location.href)
         u.searchParams.set('replay', rep.id)
         u.searchParams.delete('task')
@@ -710,36 +898,6 @@
           this.activeReplayId = (this.replays[0] && this.replays[0].id) || ''
         }
         ArcoVue.Message.success(`已删除「${rep.eventName}」复盘记录`)
-      },
-      // 基础归档：更新统计时段 & 重置为场次起止时间
-      applyPeriodChange() {
-        const rep = this.activeReplay
-        if (!rep) return
-        const s = String(this.periodDraft.start || '').trim()
-        const e = String(this.periodDraft.end || '').trim()
-        if (!s || !e) {
-          ArcoVue.Message.warning('请选择完整的统计起止时间')
-          return
-        }
-        if (Date.parse(e.replace(' ', 'T')) <= Date.parse(s.replace(' ', 'T'))) {
-          ArcoVue.Message.warning('结束时间需晚于开始时间')
-          return
-        }
-        rep.statStartTime = s.slice(0, 16)
-        rep.statEndTime = e.slice(0, 16)
-        this.persistReplays()
-        ArcoVue.Message.success(`已按新时段（${rep.statStartTime} ~ ${rep.statEndTime}）重算全市及四大库区面雨量`)
-      },
-      resetPeriodToEvent() {
-        const rep = this.activeReplay
-        if (!rep) return
-        const ev = (this.events || []).find((e) => e.id === rep.eventId || e.name === rep.eventName)
-        const win = R.resolveEventTimeWindow(ev)
-        rep.statStartTime = win.startTime
-        rep.statEndTime = win.endTime
-        this.periodDraft = { start: win.startTime, end: win.endTime }
-        this.persistReplays()
-        ArcoVue.Message.success(`已对齐场次「${rep.eventName}」起止时间`)
       },
       // 新建复盘弹窗（关联场次自动带入起止时间，无成因）
       openCreateModal(prefillEventId, prefillSchemeKeys) {
@@ -828,7 +986,7 @@
         this.linkModal.visible = true
       },
       submitLinkSchemes() {
-        const rep = this.activeReplay
+        const rep = this.ensureActiveReplayPersisted('reviewing')
         if (!rep) return
         const oldMap = {}
         ;(rep.linkedSchemes || []).forEach((ls) => { oldMap[`${ls.taskId}::${ls.runId}`] = ls })
@@ -897,6 +1055,7 @@
         this.accDirty = false
       },
       toggleExcludeStation(row) {
+        this.ensureActiveReplayPersisted('reviewing')
         const meta = this.accEditorMeta
         if (!meta || !row || !row.hasObserved) return
         if (!meta.excludedMap) meta.excludedMap = {}
@@ -913,6 +1072,7 @@
         this.persistReplays()
       },
       onCauseChange(row, val) {
+        this.ensureActiveReplayPersisted('reviewing')
         const meta = this.accEditorMeta
         if (!meta || !row) return
         if (!meta.causeMap) meta.causeMap = {}
@@ -921,7 +1081,7 @@
         this.persistReplays()
       },
       confirmAccuracy() {
-        const rep = this.activeReplay
+        const rep = this.ensureActiveReplayPersisted('confirmed')
         const meta = this.accEditorMeta
         const acc = this.accEditorData
         if (!rep || !meta || !acc) return
@@ -937,9 +1097,9 @@
           summary: acc.summary,
           rows: acc.rows.map((row) => ({ ...row, series: undefined })),
         }
-        if (rep.status === 'reviewing') rep.status = 'confirmed'
+        if (rep.status === 'reviewing' || rep.status === 'pending') rep.status = 'confirmed'
         this.accDirty = false
-        this.persistReplays()
+        this.persistReplays('confirmed')
         ArcoVue.Message.success(`已完成「${this.accEditor.name}」精度核定（${acc.summary.schemeGrade}），四预研判已同步只读回显`)
       },
       openCurveModal(row) {
@@ -1041,7 +1201,7 @@
         }
       },
       submitSummaryModal() {
-        const rep = this.activeReplay
+        const rep = this.ensureActiveReplayPersisted('reviewing')
         const m = this.summaryModal
         if (!rep || !m.linkedId) return
         const ls = (rep.linkedSchemes || []).find((x) => x && x.id === m.linkedId)
@@ -1286,25 +1446,90 @@
 
         return { scope, showRes, resItems, gateItems, pumpItems }
       },
+      buildOptItemsForObserved() {
+        const rep = this.activeReplay
+        const anyTask = (this.state.tasks || []).find((t) => t && !t.simulated && !t.matrixOnly && !t.replayOnly && Array.isArray(t.runs) && t.runs.length)
+        const fallbackKey = (this.unifiedSchemeRows[0] && this.unifiedSchemeRows[0].schemeKey)
+          || (anyTask ? `${anyTask.id}::${anyTask.runs[0].id}` : '')
+        const pack = this.buildOptItemsForBase(fallbackKey)
+        const st = (this.optimizeDrawer && this.optimizeDrawer.obsStartTime) || (rep && rep.statStartTime) || '2026-08-10 08:00'
+        const et = (this.optimizeDrawer && this.optimizeDrawer.obsEndTime) || (rep && rep.statEndTime) || R.addHoursStamp(st, 96)
+        const ps = R.computePeriodStats({ ...(rep || {}), statStartTime: st, statEndTime: et })
+        if (ps && ps.obsHydro && ps.obsHydro.smh && pack.resItems && pack.resItems.length) {
+          const smh = pack.resItems.find((x) => String(x.name || '').includes('四明湖')) || pack.resItems[0]
+          if (smh && ps.obsHydro.smh.startVal != null) {
+            smh.curLevel = round(ps.obsHydro.smh.startVal, 2)
+            smh.origCurLevel = smh.curLevel
+            smh.sourceSchemeName = '实况初始水位'
+            smh.origSourceSchemeName = '实况初始水位'
+            smh.origSnapshot = JSON.stringify({ curLevel: smh.curLevel, mode: smh.mode, params: smh.params || {} })
+          }
+        }
+        return { ...pack, scope: 'coupled' }
+      },
       openOptModal(baseKey) {
         if (P && P.load) this.optPresetStore = P.load()
-        const pickedBase = (typeof baseKey === 'string' && baseKey)
+        const rep = this.activeReplay
+        const hasExplicitBase = typeof baseKey === 'string' && Boolean(baseKey)
+        const optMode = hasExplicitBase ? 'scheme' : (this.linkedBaseOptions.length ? 'scheme' : 'observed')
+        const pickedBase = hasExplicitBase
           ? baseKey
           : (this.linkedBaseOptions[0] ? this.linkedBaseOptions[0].value : '')
+        const obsStartTime = (rep && rep.statStartTime) || '2026-08-10 08:00'
+        const obsEndTime = (rep && rep.statEndTime) || R.addHoursStamp(obsStartTime, 96)
         const seq = this.trialOnlyCount + 1
-        const pack = this.buildOptItemsForBase(pickedBase)
         this.optimizeDrawer = {
           visible: true,
           calculating: false,
+          optMode,
           baseKey: pickedBase,
-          baseScope: pack.scope,
-          activeTab: pack.showRes ? 'reservoir' : 'gatepump',
-          runName: `复盘优化-${String(seq).padStart(2, '0')}`,
-          resItems: pack.resItems,
-          gateItems: pack.gateItems,
-          pumpItems: pack.pumpItems,
+          baseScope: 'coupled',
+          obsStartTime,
+          obsEndTime,
+          activeTab: 'reservoir',
+          runName: optMode === 'observed' ? `实况优化-${String(seq).padStart(2, '0')}` : `复盘优化-${String(seq).padStart(2, '0')}`,
+          resItems: [],
+          gateItems: [],
+          pumpItems: [],
           gatePumpOrder: OPT_GATE_PUMP_ORDER,
         }
+        const pack = optMode === 'observed' ? this.buildOptItemsForObserved() : this.buildOptItemsForBase(pickedBase)
+        this.optimizeDrawer.baseScope = pack.scope
+        this.optimizeDrawer.activeTab = pack.showRes ? 'reservoir' : 'gatepump'
+        this.optimizeDrawer.resItems = pack.resItems
+        this.optimizeDrawer.gateItems = pack.gateItems
+        this.optimizeDrawer.pumpItems = pack.pumpItems
+      },
+      onOptModeChange(mode) {
+        const d = this.optimizeDrawer
+        if (!d) return
+        const seq = this.trialOnlyCount + 1
+        if (mode === 'observed') {
+          const rep = this.activeReplay
+          if (!d.obsStartTime) d.obsStartTime = (rep && rep.statStartTime) || '2026-08-10 08:00'
+          if (!d.obsEndTime) d.obsEndTime = (rep && rep.statEndTime) || R.addHoursStamp(d.obsStartTime, 96)
+          const pack = this.buildOptItemsForObserved()
+          d.baseScope = 'coupled'
+          d.activeTab = pack.resItems.length ? 'reservoir' : 'gatepump'
+          d.resItems = pack.resItems
+          d.gateItems = pack.gateItems
+          d.pumpItems = pack.pumpItems
+          if (!d.runName || /^复盘优化-\d+$/.test(d.runName)) {
+            d.runName = `实况优化-${String(seq).padStart(2, '0')}`
+          }
+        } else {
+          if (!d.baseKey && this.linkedBaseOptions[0]) d.baseKey = this.linkedBaseOptions[0].value
+          this.onOptBaseChange(d.baseKey)
+          if (!d.runName || /^实况优化-\d+$/.test(d.runName)) {
+            d.runName = `复盘优化-${String(seq).padStart(2, '0')}`
+          }
+        }
+      },
+      alignOptObsToEvent() {
+        const rep = this.activeReplay
+        if (!rep || !this.optimizeDrawer) return
+        this.optimizeDrawer.obsStartTime = rep.statStartTime || '2026-08-10 08:00'
+        this.optimizeDrawer.obsEndTime = rep.statEndTime || R.addHoursStamp(this.optimizeDrawer.obsStartTime, 96)
       },
       onOptBaseChange(baseKey) {
         const pack = this.buildOptItemsForBase(baseKey)
@@ -1345,6 +1570,15 @@
           ArcoVue.Message.warning('请填写新调度方案名称')
           return
         }
+        const isObserved = d.optMode === 'observed'
+        if (isObserved) {
+          const sMs = Date.parse(String(d.obsStartTime || '').replace(' ', 'T'))
+          const eMs = Date.parse(String(d.obsEndTime || '').replace(' ', 'T'))
+          if (!Number.isFinite(sMs) || !Number.isFinite(eMs) || eMs <= sMs) {
+            ArcoVue.Message.warning('请确认实况计算起止时间，且结束时间须晚于开始时间')
+            return
+          }
+        }
         const invalidRes = (d.resItems || []).find((r) => this.optResIssues(r).length > 0)
         if (invalidRes) {
           ArcoVue.Message.warning(`${invalidRes.name}：${this.optResIssues(invalidRes)[0]}`)
@@ -1353,7 +1587,9 @@
         if (d.calculating) return
         d.calculating = true
         setTimeout(() => {
-          const [baseTaskId, baseRunId] = String(d.baseKey || '').split('::')
+          const activeRep = this.ensureActiveReplayPersisted('reviewing') || rep
+          const [baseTaskId, baseRunId] = isObserved ? ['', ''] : String(d.baseKey || '').split('::')
+          const obsPrev = isObserved ? this.optObservedPreview : null
           const modeMap = this.optResModeLabelMap
           const reservoirPlans = (d.resItems || []).map((it) => {
             const normParams = P && P.normalizeReservoirParams
@@ -1396,28 +1632,31 @@
           const changedRes = (d.resItems || []).filter((it) => this.isOptResChanged(it))
           const changedGates = (d.gateItems || []).filter((it) => Boolean(it.enabled) !== Boolean(it.origEnabled) || Number(it.holes) !== Number(it.origHoles) || Number(it.opening) !== Number(it.origOpening))
           const changedPumps = (d.pumpItems || []).filter((it) => Boolean(it.enabled) !== Boolean(it.origEnabled) || Number(it.startLevel) !== Number(it.origStartLevel) || Number(it.designFlow) !== Number(it.origDesignFlow))
+          const basisLabel = isObserved
+            ? `实况降雨入流（${d.obsStartTime} ~ ${d.obsEndTime} · ${obsPrev ? obsPrev.obsRainMm : 0}mm）`
+            : (this.optBaseRow ? this.optBaseRow.name : '原关联方案')
           const ruleChanges = []
           if (changedRes.length) {
             ruleChanges.push({
-              target: '水库群复盘二次调度参数',
-              broughtIn: this.optBaseRow ? this.optBaseRow.name : '原关联方案',
+              target: isObserved ? '实况优化水库调度参数' : '水库群复盘二次调度参数',
+              broughtIn: basisLabel,
               edited: changedRes.slice(0, 3).map((x) => `${x.name.replace(/水库$/, '')}（${modeMap[x.mode] || x.mode} · ${this.optResSummary(x)}）`).join('；'),
               confirmed: `已调整 ${changedRes.length} 座水库调度规则`,
             })
           }
           if (changedGates.length || changedPumps.length) {
             ruleChanges.push({
-              target: '重点闸泵复盘二次调度参数',
-              broughtIn: this.optBaseRow ? this.optBaseRow.name : '原关联方案',
+              target: isObserved ? '实况优化闸泵调度参数' : '重点闸泵复盘二次调度参数',
+              broughtIn: basisLabel,
               edited: `水闸调整 ${changedGates.length} 座、泵站调整 ${changedPumps.length} 座`,
               confirmed: '已完成实测边界重算',
             })
           }
           if (!ruleChanges.length) {
             ruleChanges.push({
-              target: '复盘调度优化复核',
-              broughtIn: this.optBaseRow ? this.optBaseRow.name : '原关联方案',
-              edited: '沿用参照方案调度参数重新核算实测边界',
+              target: isObserved ? '实况优化复核' : '复盘调度优化复核',
+              broughtIn: basisLabel,
+              edited: '沿用当前调度参数基于实测边界重新核算',
               confirmed: '复盘计算完成',
             })
           }
@@ -1430,8 +1669,13 @@
             ? round(enabledPumps.reduce((s, p) => s + (Number(p.defaultStartLevel || p.startLevel) - Number(p.startLevel)), 0) / enabledPumps.length, 2)
             : 0
 
-          const created = R.createReplayTrialRun(rep, {
+          const created = R.createReplayTrialRun(activeRep, {
             kind: 'forward-manual',
+            basisMode: isObserved ? 'observed' : 'scheme',
+            obsStartTime: isObserved ? d.obsStartTime : '',
+            obsEndTime: isObserved ? d.obsEndTime : '',
+            obsRainMm: isObserved && obsPrev ? obsPrev.obsRainMm : null,
+            obsInflowPeak: isObserved && obsPrev ? obsPrev.obsInflowPeak : null,
             baseTaskId,
             baseRunId,
             name: newName,
@@ -1445,12 +1689,14 @@
           this.state = S.loadState()
           const sk = `${created.taskId}::${created.run.id}`
           if (!this.selectedSchemeKeys.includes(sk)) this.selectedSchemeKeys.push(sk)
-          if (d.baseKey && !this.expandedSchemeKeys.includes(d.baseKey)) {
+          if (!isObserved && d.baseKey && !this.expandedSchemeKeys.includes(d.baseKey)) {
             this.expandedSchemeKeys = this.expandedSchemeKeys.concat(d.baseKey)
           }
           d.calculating = false
           d.visible = false
-          ArcoVue.Message.success(`已生成复盘试算方案「${created.run.name}」`)
+          ArcoVue.Message.success(isObserved
+            ? `已基于实况数据生成优化方案「${created.run.name}」`
+            : `已生成复盘试算方案「${created.run.name}」`)
         }, 120)
       },
       buildRevTargetsForBase(baseKey) {
@@ -1532,7 +1778,7 @@
         this.revModal.targets = this.buildRevTargetsForBase(baseKey)
       },
       submitRevTrial() {
-        const rep = this.activeReplay
+        const rep = this.ensureActiveReplayPersisted('reviewing')
         const m = this.revModal
         const activeTargets = (m.targets || []).filter((t) => t.enabled)
         if (!rep || !String(m.name || '').trim()) {
@@ -1692,7 +1938,7 @@
         }
       },
       submitKbPush() {
-        const rep = this.activeReplay
+        const rep = this.ensureActiveReplayPersisted('reviewing')
         const m = this.kbPushModal
         if (!rep || !String(m.summary || '').trim()) {
           ArcoVue.Message.warning('请填写经验候选摘要')
@@ -1715,7 +1961,7 @@
         this.reportModal.visible = true
       },
       saveReportDraft() {
-        const rep = this.activeReplay
+        const rep = this.ensureActiveReplayPersisted('reviewing')
         if (!rep || !this.reportModal.form) return
         rep.reportDraft = JSON.parse(JSON.stringify(this.reportModal.form))
         this.persistReplays()
@@ -1740,13 +1986,21 @@
         ArcoVue.Message.success('已导出复盘报告 Word 文档（.doc）')
       },
       archiveToTypical() {
-        const rep = this.activeReplay
+        const rep = this.ensureActiveReplayPersisted('archived_typical')
         if (!rep || !this.archiveSnap) return
         const entry = R.archiveToTypicalFloods(rep, this.archiveSnap)
         rep.typicalFloodId = entry.id
         rep.status = 'archived_typical'
         this.persistReplays()
         ArcoVue.Message.success(`已打包归入「典型洪水场次」库（编号 ${entry.id}）`)
+      },
+      completeReplay() {
+        const rep = this.ensureActiveReplayPersisted('confirmed')
+        if (!rep) return
+        rep.status = 'confirmed'
+        rep.archivedAt = R.formatStamp(new Date())
+        R.saveReplays(this.replays)
+        ArcoVue.Message.success(`已完成「${rep.eventName}」洪后复盘，状态已更新为「已复盘」`)
       },
       goTypicalArchive() {
         const rep = this.activeReplay
@@ -1757,63 +2011,11 @@
     template: `
       <div class="list-master-detail-page dc-replay-page">
         <div class="list-md-layout">
-          <!-- 左卡：洪水复盘场次清单（进入单方案「精度评定」二次编辑页面时自动收起以全宽展示） -->
-          <aside v-if="!accEditor" class="list-md-master" aria-label="洪后复盘场次清单">
-            <a-card class="general-card" :bordered="false">
-              <div class="list-md-master-header">
-                <div class="list-md-master-title-row">
-                  <div style="display:flex;align-items:center;gap:6px;min-width:0;">
-                    <span class="list-md-master-title">洪后复盘</span>
-                    <span class="list-md-master-count">共 {{ filteredReplays.length }} 场</span>
-                  </div>
-                  <a-button type="primary" size="mini" @click="openCreateModal()">
-                    <template #icon><icon-plus /></template>
-                    新建
-                  </a-button>
-                </div>
-                <a-select v-model="statusFilter" size="small" style="width:100%;">
-                  <a-option value="all">全部状态</a-option>
-                  <a-option value="reviewing">复盘中</a-option>
-                  <a-option value="confirmed">已核定</a-option>
-                  <a-option value="archived_typical">已入典型库</a-option>
-                </a-select>
-              </div>
-
-              <div class="list-md-list">
-                <div
-                  v-for="rep in filteredReplays"
-                  :key="rep.id"
-                  class="list-md-item"
-                  :class="{ 'is-active': activeReplay && activeReplay.id === rep.id }"
-                  @click="selectReplay(rep)"
-                >
-                  <div class="list-md-item-top">
-                    <span class="list-md-item-title">{{ rep.eventName }}</span>
-                    <a-tag size="small" :color="(statusMeta[rep.status] && statusMeta[rep.status].color) || 'gray'">
-                      {{ (statusMeta[rep.status] && statusMeta[rep.status].label) || rep.status }}
-                    </a-tag>
-                  </div>
-                  <div class="list-md-item-meta">
-                    <span>编号 {{ rep.eventCode }}</span>
-                    <span>已核定 {{ replayConfirmedStats(rep).confirmed }}/{{ replayConfirmedStats(rep).total }} 方案</span>
-                  </div>
-                  <div class="dc-replay-item-sub">
-                    <span>{{ (rep.statStartTime || '').slice(5, 16) }} ~ {{ (rep.statEndTime || '').slice(5, 16) }}</span>
-                    <a-popconfirm content="确认删除该场次复盘记录？" type="warning" @ok="deleteReplay(rep)">
-                      <a-button size="mini" type="text" status="danger" @click.stop>删除</a-button>
-                    </a-popconfirm>
-                  </div>
-                </div>
-                <a-empty v-if="!filteredReplays.length" description="暂无复盘记录，请点击「新建」" />
-              </div>
-            </a-card>
-          </aside>
-
-          <!-- 右卡：复盘工作台详情 -->
+          <!-- 主卡：复盘工作台详情（场次已由顶部下拉框统一选择） -->
           <div class="list-md-detail">
             <a-card class="general-card" :bordered="false">
               <div v-if="!activeReplay || !archiveSnap" class="list-md-detail-empty">
-                <a-empty description="请从左侧选择洪水场次或新建复盘" />
+                <a-empty description="请选择洪水场次或新建复盘" />
               </div>
 
               <!-- 视图 B：单方案「精度评定」二次编辑视图 -->
@@ -1823,7 +2025,7 @@
                     <a-space size="small" wrap>
                       <a-button size="small" @click="closeAccuracyEditor">
                         <template #icon><icon-left /></template>
-                        返回方案评定
+                        返回方案复盘
                       </a-button>
                       <strong style="font-size:16px;color:var(--color-text-1);">{{ accEditor.name }} · 精度评定</strong>
                       <a-tag size="small" :color="accEditor.kindColor">{{ accEditor.kindLabel }}</a-tag>
@@ -2028,7 +2230,28 @@
                 <div class="list-md-detail-header">
                   <div class="list-md-detail-header-main">
                     <div class="list-md-detail-heading">
-                      <h3 class="list-md-detail-title">{{ activeReplay.eventName }}（{{ activeReplay.eventCode }}）</h3>
+                      <div class="dc-replay-event-picker">
+                        <a-select
+                          v-model="selectedEventId"
+                          allow-search
+                          size="medium"
+                          class="dc-replay-event-select"
+                          placeholder="请选择洪水场次"
+                          @change="onSelectFloodEvent"
+                        >
+                          <a-option
+                            v-for="opt in floodEventOptions"
+                            :key="opt.value"
+                            :value="opt.value"
+                            :label="opt.label"
+                          >
+                            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;">
+                              <span>{{ opt.label }}</span>
+                              <a-tag size="small" :color="opt.statusColor">{{ opt.statusLabel }}</a-tag>
+                            </div>
+                          </a-option>
+                        </a-select>
+                      </div>
                       <a-space size="mini" wrap>
                         <a-tag size="small" :color="(statusMeta[activeReplay.status] && statusMeta[activeReplay.status].color) || 'gray'">
                           {{ (statusMeta[activeReplay.status] && statusMeta[activeReplay.status].label) || activeReplay.status }}
@@ -2038,6 +2261,16 @@
                       </a-space>
                     </div>
                     <a-space size="small" wrap class="list-md-detail-actions">
+                      <a-popconfirm
+                        v-if="activeReplay.status === 'pending' || activeReplay.status === 'reviewing'"
+                        content="确认完成本场次洪后复盘？完成后场次状态将更新为「已复盘」。"
+                        @ok="completeReplay"
+                      >
+                        <a-button size="small" type="primary" status="success">
+                          <template #icon><icon-check-circle /></template>
+                          完成复盘
+                        </a-button>
+                      </a-popconfirm>
                       <a-button size="small" type="outline" @click="openKbPushModal">
                         推送知识库
                       </a-button>
@@ -2063,65 +2296,236 @@
 
                 <div class="list-md-detail-stack">
                   <a-tabs v-model:active-key="activeTab" class="sr-detail-tabs">
-                    <!-- ==================== TAB 1：基础归档（可调统计时段 + 全市及四大库区面雨量） ==================== -->
-                    <a-tab-pane key="archive" title="基础归档">
+                    <!-- ==================== TAB 1（默认选中）：方案复盘（关联已推送方案 + 复盘试算 + 实况优化） ==================== -->
+                    <a-tab-pane key="trial" :title="'方案复盘 (' + unifiedSchemeRows.length + ')'">
                       <div class="dc-replay-section">
-                        <div class="dc-replay-period-bar">
-                          <div class="dc-replay-period-controls">
-                            <span class="dc-replay-period-label">雨量统计时段：</span>
-                            <a-date-picker
-                              v-model="periodDraft.start"
-                              show-time
-                              format="YYYY-MM-DD HH:mm"
-                              value-format="YYYY-MM-DD HH:mm"
-                              size="small"
-                              style="width:188px;"
-                            />
-                            <span class="dc-meta">至</span>
-                            <a-date-picker
-                              v-model="periodDraft.end"
-                              show-time
-                              format="YYYY-MM-DD HH:mm"
-                              value-format="YYYY-MM-DD HH:mm"
-                              size="small"
-                              style="width:188px;"
-                            />
-                            <a-button size="small" type="primary" @click="applyPeriodChange">更新统计</a-button>
-                            <a-button size="small" type="outline" @click="resetPeriodToEvent">对齐场次</a-button>
-                          </div>
-                          <span class="dc-meta">历时 {{ archiveSnap.durationHours }} 小时</span>
+                        <div class="dc-replay-trial-bar">
+                          <span>
+                            本场次已关联推送方案 <strong>{{ linkedCount }}</strong> 套 · 复盘试算 / 实况优化 <strong>{{ trialOnlyCount }}</strong> 套
+                          </span>
+                          <a-space size="small" wrap>
+                            <a-button size="small" @click="openLinkSchemeModal">关联方案</a-button>
+                            <a-button size="small" type="primary" @click="openOptModal()">调度优化</a-button>
+                            <a-button size="small" type="outline" @click="openRevModal">目标反算</a-button>
+                            <a-button size="small" :disabled="selectedSchemeKeys.length < 2" @click="compareSelectedSchemes">
+                              对比 ({{ selectedSchemeKeys.length }})
+                            </a-button>
+                          </a-space>
                         </div>
 
-                        <!-- 统一空间口径：全市 + 六大河区（平原防洪视角）+ 四大水库库区（库群调度视角） -->
-                        <a-card size="small">
-                          <template #title>
-                            <div class="dc-replay-card-head">
-                              <span>时段实测面雨量（全市 + {{ rainViewMode === 'reservoir' ? '四大水库库区' : '六大河区' }}）</span>
-                              <a-radio-group v-model="rainViewMode" type="button" size="mini">
-                                <a-radio value="basin">六大河区（平原防洪）</a-radio>
-                                <a-radio value="reservoir">四大库区（库群调度）</a-radio>
-                              </a-radio-group>
+                        <a-table
+                          :data="schemeTreeRows.parents"
+                          :bordered="false"
+                          :pagination="false"
+                          size="small"
+                          row-key="schemeKey"
+                          :expandable="{ expandedRowKeys: expandedSchemeKeys, width: 32 }"
+                          class="dc-replay-scheme-table"
+                          @expand="onSchemeExpand"
+                        >
+                          <template #columns>
+                            <a-table-column title="选" :width="40" align="center">
+                              <template #cell="{ record }">
+                                <a-checkbox
+                                  :model-value="selectedSchemeKeys.includes(record.schemeKey)"
+                                  @change="toggleSelectScheme(record.schemeKey)"
+                                />
+                              </template>
+                            </a-table-column>
+                            <a-table-column title="预报调度方案">
+                              <template #cell="{ record }">
+                                <div class="dc-replay-scheme-title-row">
+                                  <strong class="dc-replay-scheme-name">{{ record.name }}</strong>
+                                  <a-tag size="small" :color="record.kindColor">{{ record.kindLabel }}</a-tag>
+                                </div>
+                                <div class="dc-caption">{{ record.subLine }}</div>
+                              </template>
+                            </a-table-column>
+                            <a-table-column title="方案统计" :width="196">
+                              <template #cell="{ record }">
+                                <div class="dc-replay-obs-cell">
+                                  <span>
+                                    余姚 <strong>{{ record.yuyaoPeak != null ? record.yuyaoPeak.toFixed(2) : '—' }}</strong>m · 丈亭 <strong>{{ record.zhangtingPeak != null ? record.zhangtingPeak.toFixed(2) : '—' }}</strong>m
+                                  </span>
+                                  <span class="dc-replay-obs-meta">预报面雨量 {{ record.fcRainMm != null ? record.fcRainMm.toFixed(1) : '—' }} mm</span>
+                                </div>
+                              </template>
+                            </a-table-column>
+                            <a-table-column title="同期实况统计" :width="196">
+                              <template #cell="{ record }">
+                                <div class="dc-replay-obs-cell">
+                                  <span>
+                                    余姚 <strong>{{ record.obsYuyaoPeak != null ? record.obsYuyaoPeak.toFixed(2) : '—' }}</strong>m · 丈亭 <strong>{{ record.obsZhangtingPeak != null ? record.obsZhangtingPeak.toFixed(2) : '—' }}</strong>m
+                                  </span>
+                                  <span class="dc-replay-obs-meta">实测面雨量 {{ record.obsRainMm != null ? record.obsRainMm.toFixed(1) : '—' }} mm</span>
+                                </div>
+                              </template>
+                            </a-table-column>
+                            <a-table-column title="精度评定" :width="112">
+                              <template #cell="{ record }">
+                                <div class="dc-replay-child-acc">
+                                  <a-tag size="small" :color="record.accColor">{{ record.accGrade }}</a-tag>
+                                  <span v-if="record.accMeta" class="dc-replay-obs-meta">{{ record.accMeta }}</span>
+                                </div>
+                              </template>
+                            </a-table-column>
+                            <a-table-column title="复盘总结" :width="96">
+                              <template #cell="{ record }">
+                                <div class="dc-replay-child-acc">
+                                  <a-tag size="small" :color="record.hasSummary ? 'green' : 'gray'">
+                                    {{ record.hasSummary ? '已总结' : '待总结' }}
+                                  </a-tag>
+                                  <span v-if="record.summaryUpdatedAt" class="dc-replay-obs-meta" style="white-space:nowrap;">{{ record.summaryUpdatedAt.slice(5, 16) }}</span>
+                                </div>
+                              </template>
+                            </a-table-column>
+                            <a-table-column title="操作" :width="226" align="right">
+                              <template #cell="{ record }">
+                                <div class="dc-replay-row-ops is-right">
+                                  <a-button size="mini" type="outline" @click="openAccuracyEditor(record)">精度评定</a-button>
+                                  <a-button size="mini" type="text" @click="openSummaryModal(record)">复盘总结</a-button>
+                                  <a-button size="mini" type="text" @click="openOptModal(record.schemeKey)">优化</a-button>
+                                  <a-button size="mini" type="text" @click="viewSchemeInDiagnosis(record)">成果</a-button>
+                                  <a-popconfirm content="确认移除该关联方案？" type="warning" @ok="removeSchemeRow(record)">
+                                    <a-button size="mini" type="text" status="danger">移除</a-button>
+                                  </a-popconfirm>
+                                </div>
+                              </template>
+                            </a-table-column>
+                          </template>
+
+                          <template #expand-row="{ record }">
+                            <div class="f2-expand-box">
+                              <div v-if="record.trialChildren && record.trialChildren.length" class="dc-replay-child-list">
+                                <div class="dc-replay-child-head">
+                                  <span></span>
+                                  <span>优化 / 反算方案</span>
+                                  <span>方案统计（含较实测压峰）</span>
+                                  <span>同期实况统计</span>
+                                  <span style="text-align:right;">操作</span>
+                                </div>
+                                <div v-for="child in record.trialChildren" :key="child.schemeKey" class="dc-replay-child-row">
+                                  <a-checkbox
+                                    :model-value="selectedSchemeKeys.includes(child.schemeKey)"
+                                    @change="toggleSelectScheme(child.schemeKey)"
+                                  />
+                                  <div class="dc-replay-child-main">
+                                    <div class="dc-replay-scheme-title-row">
+                                      <strong class="dc-replay-scheme-name">{{ child.name }}</strong>
+                                      <a-tag size="small" :color="child.kindColor">{{ child.kindLabel }}</a-tag>
+                                    </div>
+                                    <div class="dc-caption">{{ child.subLine }}</div>
+                                  </div>
+                                  <div class="dc-replay-obs-cell">
+                                    <span>
+                                      余姚 <strong>{{ child.yuyaoPeak != null ? child.yuyaoPeak.toFixed(2) : '—' }}</strong>m · 丈亭 <strong>{{ child.zhangtingPeak != null ? child.zhangtingPeak.toFixed(2) : '—' }}</strong>m
+                                    </span>
+                                    <span class="dc-replay-obs-meta">
+                                      较实测：余姚
+                                      <b v-if="child.diffVsObsYuyao != null" :class="child.diffVsObsYuyao <= 0 ? 'dc-replay-delta-good' : 'dc-replay-delta-bad'" style="margin-left:0;">{{ child.diffVsObsYuyao > 0 ? '+' : '' }}{{ child.diffVsObsYuyao.toFixed(2) }}</b>
+                                      <template v-else>—</template>m · 丈亭
+                                      <b v-if="child.diffVsObsZhangting != null" :class="child.diffVsObsZhangting <= 0 ? 'dc-replay-delta-good' : 'dc-replay-delta-bad'" style="margin-left:0;">{{ child.diffVsObsZhangting > 0 ? '+' : '' }}{{ child.diffVsObsZhangting.toFixed(2) }}</b>
+                                      <template v-else>—</template>m
+                                    </span>
+                                  </div>
+                                  <div class="dc-replay-obs-cell">
+                                    <span>
+                                      余姚 <strong>{{ child.obsYuyaoPeak != null ? child.obsYuyaoPeak.toFixed(2) : '—' }}</strong>m · 丈亭 <strong>{{ child.obsZhangtingPeak != null ? child.obsZhangtingPeak.toFixed(2) : '—' }}</strong>m
+                                    </span>
+                                    <span class="dc-replay-obs-meta">实测面雨量 {{ child.obsRainMm != null ? child.obsRainMm.toFixed(1) : '—' }} mm</span>
+                                  </div>
+                                  <div class="dc-replay-row-ops is-right">
+                                    <a-button size="mini" type="text" @click="viewSchemeInDiagnosis(child)">成果</a-button>
+                                    <a-button size="mini" type="text" @click="openSavePresetModal(child)">存预案</a-button>
+                                    <a-popconfirm content="确认删除该试算方案？" type="warning" @ok="removeSchemeRow(child)">
+                                      <a-button size="mini" type="text" status="danger">删除</a-button>
+                                    </a-popconfirm>
+                                  </div>
+                                </div>
+                              </div>
+                              <div v-else class="f2-expand-empty">
+                                <span class="dc-caption">暂无基于「{{ record.name }}」生成的优化或反算试算</span>
+                                <a-space size="mini">
+                                  <a-button size="mini" type="outline" @click="openOptModal(record.schemeKey)">调度优化</a-button>
+                                  <a-button size="mini" type="outline" @click="openRevModal(record.schemeKey)">目标反算</a-button>
+                                </a-space>
+                              </div>
                             </div>
                           </template>
-                          <div class="dc-replay-rain-grid" :class="{ 'is-seven': rainViewMode === 'basin' }">
-                            <div
-                              v-for="(rc, idx) in archiveRainCards"
-                              :key="rc.key"
-                              class="dc-replay-rain-card"
-                              :class="{ 'is-city': idx === 0 }"
-                            >
-                              <div class="dc-replay-rain-top">
-                                <strong style="font-size:13px;white-space:nowrap;">{{ rc.name }}</strong>
-                                <span class="dc-meta" style="font-size:11px;white-space:nowrap;">{{ rc.sub }}</span>
+                        </a-table>
+
+                        <div v-if="schemeTreeRows.orphans.length" class="dc-replay-obs-section">
+                          <div class="dc-replay-obs-section-head">
+                            <span>基于实况数据（降雨入流）优化方案（{{ schemeTreeRows.orphans.length }} 套）</span>
+                          </div>
+                          <div class="dc-replay-child-head">
+                            <span></span>
+                            <span>实况优化方案</span>
+                            <span>方案统计（含较实测压峰）</span>
+                            <span>同期实况统计</span>
+                            <span style="text-align:right;">操作</span>
+                          </div>
+                          <div v-for="record in schemeTreeRows.orphans" :key="record.schemeKey" class="dc-replay-child-row">
+                            <a-checkbox
+                              :model-value="selectedSchemeKeys.includes(record.schemeKey)"
+                              @change="toggleSelectScheme(record.schemeKey)"
+                            />
+                            <div class="dc-replay-child-main">
+                              <div class="dc-replay-scheme-title-row">
+                                <strong class="dc-replay-scheme-name">{{ record.name }}</strong>
+                                <a-tag size="small" :color="record.kindColor">{{ record.kindLabel }}</a-tag>
                               </div>
-                              <div class="dc-replay-rain-mm">{{ rc.obsMm }}<small>mm</small></div>
-                              <div class="dc-caption">最大1h {{ rc.max1hMm }}mm · {{ rc.peakTime }}</div>
+                              <div class="dc-caption">{{ record.subLine }}</div>
+                            </div>
+                            <div class="dc-replay-obs-cell">
+                              <span>
+                                余姚 <strong>{{ record.yuyaoPeak != null ? record.yuyaoPeak.toFixed(2) : '—' }}</strong>m · 丈亭 <strong>{{ record.zhangtingPeak != null ? record.zhangtingPeak.toFixed(2) : '—' }}</strong>m
+                              </span>
+                              <span class="dc-replay-obs-meta">
+                                较实测：余姚
+                                <b v-if="record.diffVsObsYuyao != null" :class="record.diffVsObsYuyao <= 0 ? 'dc-replay-delta-good' : 'dc-replay-delta-bad'" style="margin-left:0;">{{ record.diffVsObsYuyao > 0 ? '+' : '' }}{{ record.diffVsObsYuyao.toFixed(2) }}</b>
+                                <template v-else>—</template>m · 丈亭
+                                <b v-if="record.diffVsObsZhangting != null" :class="record.diffVsObsZhangting <= 0 ? 'dc-replay-delta-good' : 'dc-replay-delta-bad'" style="margin-left:0;">{{ record.diffVsObsZhangting > 0 ? '+' : '' }}{{ record.diffVsObsZhangting.toFixed(2) }}</b>
+                                <template v-else>—</template>m
+                              </span>
+                            </div>
+                            <div class="dc-replay-obs-cell">
+                              <span>
+                                余姚 <strong>{{ record.obsYuyaoPeak != null ? record.obsYuyaoPeak.toFixed(2) : '—' }}</strong>m · 丈亭 <strong>{{ record.obsZhangtingPeak != null ? record.obsZhangtingPeak.toFixed(2) : '—' }}</strong>m
+                              </span>
+                              <span class="dc-replay-obs-meta">实测面雨量 {{ record.obsRainMm != null ? record.obsRainMm.toFixed(1) : '—' }} mm</span>
+                            </div>
+                            <div class="dc-replay-row-ops is-right">
+                              <a-button size="mini" type="text" @click="viewSchemeInDiagnosis(record)">成果</a-button>
+                              <a-button size="mini" type="text" @click="openSavePresetModal(record)">存预案</a-button>
+                              <a-popconfirm content="确认删除该试算方案？" type="warning" @ok="removeSchemeRow(record)">
+                                <a-button size="mini" type="text" status="danger">删除</a-button>
+                              </a-popconfirm>
                             </div>
                           </div>
-                        </a-card>
+                        </div>
+                      </div>
+                    </a-tab-pane>
 
-                        <!-- 同期实测水情与防洪调度效益概况（4 格 KPI） -->
-                        <div class="dc-replay-kpi-grid is-four">
+                    <!-- ==================== TAB 2：基础归档（精简场次关键统计 + 历史告警 → 应急响应 → 关联调令 → 工程调度） ==================== -->
+                    <a-tab-pane key="archive" title="基础归档">
+                      <div class="dc-replay-section">
+                        <div class="dc-replay-archive-head">
+                          <span class="dc-meta">
+                            统计范围：{{ archiveSnap.statStartTime }} ~ {{ archiveSnap.statEndTime }}（历时 {{ archiveSnap.durationHours }} 小时）
+                          </span>
+                          <a-link :href="'./rainfall-list.html?eventId=' + encodeURIComponent(activeReplay.eventId)">
+                            <icon-search style="margin-right:4px;" />数据查询
+                          </a-link>
+                        </div>
+
+                        <!-- 场次核心统计（5 格精简 KPI） -->
+                        <div class="dc-replay-kpi-grid is-five">
+                          <div class="dc-replay-kpi-card">
+                            <span class="dc-replay-kpi-label">全市实测面雨量</span>
+                            <span class="dc-replay-kpi-val">{{ archiveSnap.cityRain.obsMm }} mm</span>
+                            <span class="dc-replay-kpi-sub">最大1h {{ archiveSnap.cityRain.max1hMm }}mm · {{ archiveSnap.cityRain.peakTime }}</span>
+                          </div>
                           <div class="dc-replay-kpi-card">
                             <span class="dc-replay-kpi-label">余姚站实测最高水位</span>
                             <span class="dc-replay-kpi-val">{{ archiveSnap.waterStats.yyObsMax }} m</span>
@@ -2130,7 +2534,7 @@
                           <div class="dc-replay-kpi-card">
                             <span class="dc-replay-kpi-label">四明湖最高水位 / 拦蓄削峰</span>
                             <span class="dc-replay-kpi-val">{{ archiveSnap.waterStats.smhObsMax }} m</span>
-                            <span class="dc-replay-kpi-sub">库群拦洪 {{ archiveSnap.benefitStats.resStorageWan }} 万m³ · 削峰 {{ archiveSnap.benefitStats.peakReductionPct }}% · 洪后 {{ archiveSnap.benefitStats.smhPostLevel }}m</span>
+                            <span class="dc-replay-kpi-sub">拦洪 {{ archiveSnap.benefitStats.resStorageWan }} 万m³ · 削峰 {{ archiveSnap.benefitStats.peakReductionPct }}% · 洪后 {{ archiveSnap.benefitStats.smhPostLevel }}m</span>
                           </div>
                           <div class="dc-replay-kpi-card">
                             <span class="dc-replay-kpi-label">外江最高潮位（{{ archiveSnap.waterStats.tideStation }}）</span>
@@ -2140,27 +2544,11 @@
                           <div class="dc-replay-kpi-card">
                             <span class="dc-replay-kpi-label">平原分通道外排总量</span>
                             <span class="dc-replay-kpi-val">{{ archiveSnap.benefitStats.totalOutDrainWan }} 万m³</span>
-                            <span class="dc-replay-kpi-sub">北排入湾 {{ archiveSnap.benefitStats.northDrainWan }} · 东排姚江 {{ archiveSnap.benefitStats.eastDrainWan }} 万m³</span>
+                            <span class="dc-replay-kpi-sub">北排 {{ archiveSnap.benefitStats.northDrainWan }} · 东排 {{ archiveSnap.benefitStats.eastDrainWan }} 万m³</span>
                           </div>
                         </div>
 
-                        <!-- 水雨潮实况过程曲线 -->
-                        <a-card size="small">
-                          <template #title>
-                            <div class="dc-replay-card-head">
-                              <span>场次水雨潮实况过程（数据整编清洗库）</span>
-                              <a-radio-group v-model="obsChartMode" type="button" size="mini">
-                                <a-radio value="rain">全市逐时降雨</a-radio>
-                                <a-radio value="river">河道水位</a-radio>
-                                <a-radio value="reservoir">四明湖水库</a-radio>
-                                <a-radio value="tide">外江潮位</a-radio>
-                              </a-radio-group>
-                            </div>
-                          </template>
-                          <forecast2-g2-chart v-if="archiveObsChartSpec" :spec="archiveObsChartSpec" :height="220" aria-label="场次水雨潮实况过程图" />
-                        </a-card>
-
-                        <!-- 历史告警记录（台风/暴雨/洪水预警等，联动预警发布台账） -->
+                        <!-- 1. 历史告警记录 -->
                         <a-card size="small">
                           <template #title>历史告警记录（{{ (archiveSnap.warningRecords || []).length }} 条）</template>
                           <template #extra><a-link href="./field-warning-release.html">预警发布</a-link></template>
@@ -2185,6 +2573,32 @@
                           <a-empty v-else description="本场次暂无历史告警记录" />
                         </a-card>
 
+                        <!-- 2. 应急响应记录（紧跟历史告警记录下方） -->
+                        <a-card size="small">
+                          <template #title>应急响应记录（{{ (archiveSnap.responseRecords || []).length }} 条）</template>
+                          <template #extra><a-link href="./field-emergency-response.html">应急响应</a-link></template>
+                          <a-table v-if="archiveSnap.responseRecords && archiveSnap.responseRecords.length" :data="archiveSnap.responseRecords" :bordered="false" :pagination="false" size="small" row-key="id">
+                            <template #columns>
+                              <a-table-column title="发布单位" data-index="publisher" :width="126" />
+                              <a-table-column title="响应等级" :width="112">
+                                <template #cell="{ record }">
+                                  <a-tag size="small" :color="respLevelColor(record.shortLevel)">{{ record.level }}</a-tag>
+                                </template>
+                              </a-table-column>
+                              <a-table-column title="动作" data-index="actionLabel" :width="66" align="center" />
+                              <a-table-column title="起止时间" data-index="timeRange" :width="230" ellipsis tooltip />
+                              <a-table-column title="启动 / 调整依据" data-index="basis" ellipsis tooltip />
+                              <a-table-column title="状态" :width="78" align="center">
+                                <template #cell="{ record }">
+                                  <a-tag size="small" :color="record.active ? 'green' : 'gray'">{{ record.active ? '生效中' : '已结束' }}</a-tag>
+                                </template>
+                              </a-table-column>
+                            </template>
+                          </a-table>
+                          <a-empty v-else description="本场次暂无关联应急响应记录" />
+                        </a-card>
+
+                        <!-- 3. 关联调令 -->
                         <a-card size="small">
                           <template #title>关联调令（{{ archiveSnap.orders.length }} 份）</template>
                           <template #extra><a-link href="./forecast2-orders.html">调令管理</a-link></template>
@@ -2212,30 +2626,7 @@
                           <a-empty v-else description="本场次暂无关联正式调令" />
                         </a-card>
 
-                        <a-card size="small">
-                          <template #title>应急响应记录（{{ (archiveSnap.responseRecords || []).length }} 条）</template>
-                          <template #extra><a-link href="./field-emergency-response.html">应急响应</a-link></template>
-                          <a-table v-if="archiveSnap.responseRecords && archiveSnap.responseRecords.length" :data="archiveSnap.responseRecords" :bordered="false" :pagination="false" size="small" row-key="id">
-                            <template #columns>
-                              <a-table-column title="发布单位" data-index="publisher" :width="126" />
-                              <a-table-column title="响应等级" :width="112">
-                                <template #cell="{ record }">
-                                  <a-tag size="small" :color="respLevelColor(record.shortLevel)">{{ record.level }}</a-tag>
-                                </template>
-                              </a-table-column>
-                              <a-table-column title="动作" data-index="actionLabel" :width="66" align="center" />
-                              <a-table-column title="起止时间" data-index="timeRange" :width="230" ellipsis tooltip />
-                              <a-table-column title="启动 / 调整依据" data-index="basis" ellipsis tooltip />
-                              <a-table-column title="状态" :width="78" align="center">
-                                <template #cell="{ record }">
-                                  <a-tag size="small" :color="record.active ? 'green' : 'gray'">{{ record.active ? '生效中' : '已结束' }}</a-tag>
-                                </template>
-                              </a-table-column>
-                            </template>
-                          </a-table>
-                          <a-empty v-else description="本场次暂无关联应急响应记录" />
-                        </a-card>
-
+                        <!-- 4. 工程调度记录（与工程调度 v6 对齐：4 类标准操作 + 开启孔数/机组 + 数据来源 + 累计排量 + 水量复核） -->
                         <a-card size="small">
                           <template #title>工程调度记录（{{ archiveSnap.dispatchList.length }} 处）</template>
                           <template #extra><a-link href="./field-project-dispatch.html">工程调度</a-link></template>
@@ -2249,16 +2640,31 @@
                             row-key="projName"
                           >
                             <template #columns>
-                              <a-table-column title="工程名称" data-index="projName" :width="145" />
-                              <a-table-column title="类型" :width="80">
+                              <a-table-column title="工程名称" data-index="projName" :width="136" />
+                              <a-table-column title="类型" :width="74">
                                 <template #cell="{ record }">
                                   <a-tag size="small" :color="projTypeColor(record.projType)">{{ projTypeLabel(record.projType) }}</a-tag>
                                 </template>
                               </a-table-column>
-                              <a-table-column title="操作次数" :width="95"><template #cell="{ record }">{{ record.opCount }} 次</template></a-table-column>
-                              <a-table-column title="末次状态与时间"><template #cell="{ record }">{{ record.lastAction }}（{{ record.lastTime }}）</template></a-table-column>
-                              <a-table-column title="累计下泄/排量" :width="130"><template #cell="{ record }"><strong>{{ record.totalVol }}</strong> 万m³</template></a-table-column>
-                              <a-table-column title="水量复核" :width="90">
+                              <a-table-column title="操作次数" :width="84"><template #cell="{ record }">{{ record.opCount }} 次</template></a-table-column>
+                              <a-table-column title="末次工况">
+                                <template #cell="{ record }">
+                                  <a-space size="mini" wrap>
+                                    <a-tag size="small" :color="record.lastOpColor || 'gray'">{{ record.lastOpType || record.lastAction }}</a-tag>
+                                    <span v-if="(record.lastOpType || record.lastAction) !== '关闭' && record.totalCount" class="dc-caption">
+                                      {{ record.lastOpenCount || 0 }}/{{ record.totalCount }} {{ record.unitWord || '孔' }}
+                                    </span>
+                                    <span class="dc-caption">{{ record.lastTime }}</span>
+                                  </a-space>
+                                </template>
+                              </a-table-column>
+                              <a-table-column title="数据来源" :width="96">
+                                <template #cell="{ record }">
+                                  <a-tag size="small" :color="record.sourceColor || 'gray'">{{ record.sourceLabel || '人工录入' }}</a-tag>
+                                </template>
+                              </a-table-column>
+                              <a-table-column title="累计下泄/排量" :width="126"><template #cell="{ record }"><strong>{{ record.totalVol }}</strong> 万m³</template></a-table-column>
+                              <a-table-column title="水量复核" :width="86">
                                 <template #cell="{ record }">
                                   <a-tag size="small" :color="record.reviewed ? 'green' : 'orange'">{{ record.reviewed ? '已复核' : '待复核' }}</a-tag>
                                 </template>
@@ -2271,213 +2677,6 @@
                           <a-descriptions-item label="最高应急响应">{{ archiveSnap.responsePeak }}</a-descriptions-item>
                           <a-descriptions-item label="归档登记">{{ activeReplay.archivedBy || '王立群' }} · {{ activeReplay.archivedAt || '—' }}</a-descriptions-item>
                         </a-descriptions>
-                      </div>
-                    </a-tab-pane>
-
-                    <!-- ==================== TAB 2：方案评定（关联的多个已推送方案 + 复盘试算统一管理） ==================== -->
-                    <a-tab-pane key="trial" :title="'方案评定 (' + unifiedSchemeRows.length + ')'">
-                      <div class="dc-replay-section">
-                        <div class="dc-replay-trial-bar">
-                          <span>
-                            本场次已关联推送方案 <strong>{{ linkedCount }}</strong> 套 · 复盘试算 <strong>{{ trialOnlyCount }}</strong> 套
-                          </span>
-                          <a-space size="small" wrap>
-                            <a-button size="small" @click="openLinkSchemeModal">关联方案</a-button>
-                            <a-button size="small" type="primary" @click="openOptModal">调度优化</a-button>
-                            <a-button size="small" type="outline" @click="openRevModal">目标反算</a-button>
-                            <a-button size="small" :disabled="selectedSchemeKeys.length < 2" @click="compareSelectedSchemes">
-                              对比 ({{ selectedSchemeKeys.length }})
-                            </a-button>
-                          </a-space>
-                        </div>
-
-                        <a-table
-                          :data="schemeTreeRows.parents"
-                          :bordered="false"
-                          :pagination="false"
-                          :scroll="{ x: 880 }"
-                          size="small"
-                          row-key="schemeKey"
-                          :expandable="{ expandedRowKeys: expandedSchemeKeys, width: 32 }"
-                          class="dc-replay-scheme-table"
-                          @expand="onSchemeExpand"
-                        >
-                          <template #columns>
-                            <a-table-column title="选" :width="38" align="center">
-                              <template #cell="{ record }">
-                                <a-checkbox
-                                  :model-value="selectedSchemeKeys.includes(record.schemeKey)"
-                                  @change="toggleSelectScheme(record.schemeKey)"
-                                />
-                              </template>
-                            </a-table-column>
-                            <a-table-column title="预报调度方案" :width="235">
-                              <template #cell="{ record }">
-                                <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;">
-                                  <strong>{{ record.name }}</strong>
-                                  <a-tag size="small" :color="record.kindColor">{{ record.kindLabel }}</a-tag>
-                                </div>
-                                <div class="dc-caption">{{ record.subLine }}</div>
-                              </template>
-                            </a-table-column>
-                            <a-table-column title="余姚峰 / 四明湖 / 超高" :width="162">
-                              <template #cell="{ record }">
-                                <div class="dc-replay-metrics-cell">
-                                  <span>余姚 <strong>{{ record.yuyaoPeak != null ? record.yuyaoPeak.toFixed(2) : '—' }}</strong>m</span>
-                                  <span class="dc-caption">湖 {{ record.smhPeak != null ? record.smhPeak.toFixed(2) : '—' }}m · 超高 {{ record.minFreeboard != null ? record.minFreeboard.toFixed(2) : '—' }}m</span>
-                                </div>
-                              </template>
-                            </a-table-column>
-                            <a-table-column title="精度评定" :width="94">
-                              <template #cell="{ record }">
-                                <a-tag size="small" :color="record.accColor">{{ record.accGrade }}</a-tag>
-                              </template>
-                            </a-table-column>
-                            <a-table-column title="复盘总结" :width="96">
-                              <template #cell="{ record }">
-                                <a-tag size="small" :color="record.hasSummary ? 'green' : 'gray'">
-                                  {{ record.hasSummary ? '已总结' : '待总结' }}
-                                </a-tag>
-                                <div v-if="record.summaryUpdatedAt" class="dc-caption" style="margin-top:2px;white-space:nowrap;">{{ record.summaryUpdatedAt.slice(5, 16) }}</div>
-                              </template>
-                            </a-table-column>
-                            <a-table-column title="操作" :width="224" align="right" fixed="right">
-                              <template #cell="{ record }">
-                                <div class="dc-replay-row-ops is-right">
-                                  <a-button size="mini" type="outline" @click="openAccuracyEditor(record)">精度评定</a-button>
-                                  <a-button size="mini" type="text" @click="openSummaryModal(record)">复盘总结</a-button>
-                                  <a-button size="mini" type="text" @click="openOptModal(record.schemeKey)">优化</a-button>
-                                  <a-button size="mini" type="text" @click="viewSchemeInDiagnosis(record)">查看</a-button>
-                                  <a-popconfirm content="确认移除该关联方案？" type="warning" @ok="removeSchemeRow(record)">
-                                    <a-button size="mini" type="text" status="danger">移除</a-button>
-                                  </a-popconfirm>
-                                </div>
-                              </template>
-                            </a-table-column>
-                          </template>
-
-                          <template #expand-row="{ record }">
-                            <div class="f2-expand-box">
-                              <a-table
-                                v-if="record.trialChildren && record.trialChildren.length"
-                                :data="record.trialChildren"
-                                :bordered="false"
-                                :pagination="false"
-                                :scroll="{ x: 820 }"
-                                size="small"
-                                row-key="schemeKey"
-                              >
-                                <template #columns>
-                                  <a-table-column title="选" :width="38" align="center">
-                                    <template #cell="{ record: child }">
-                                      <a-checkbox
-                                        :model-value="selectedSchemeKeys.includes(child.schemeKey)"
-                                        @change="toggleSelectScheme(child.schemeKey)"
-                                      />
-                                    </template>
-                                  </a-table-column>
-                                  <a-table-column title="复盘优化 / 反算方案" :width="230">
-                                    <template #cell="{ record: child }">
-                                      <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;">
-                                        <strong style="word-break:break-word;">{{ child.name }}</strong>
-                                        <a-tag size="small" :color="child.kindColor">{{ child.kindLabel }}</a-tag>
-                                      </div>
-                                      <div class="dc-caption">{{ child.subLine }}</div>
-                                    </template>
-                                  </a-table-column>
-                                  <a-table-column title="余姚峰 / 四明湖 / 超高" :width="162">
-                                    <template #cell="{ record: child }">
-                                      <div class="dc-replay-metrics-cell">
-                                        <span>
-                                          余姚 <strong>{{ child.yuyaoPeak != null ? child.yuyaoPeak.toFixed(2) : '—' }}</strong>m
-                                          <span v-if="child.deltaYuyao != null && child.deltaYuyao !== 0" :class="child.deltaYuyao < 0 ? 'dc-replay-delta-good' : 'dc-replay-delta-bad'">
-                                            {{ child.deltaYuyao > 0 ? '+' : '' }}{{ child.deltaYuyao.toFixed(2) }}
-                                          </span>
-                                        </span>
-                                        <span class="dc-caption">湖 {{ child.smhPeak != null ? child.smhPeak.toFixed(2) : '—' }}m · 超高 {{ child.minFreeboard != null ? child.minFreeboard.toFixed(2) : '—' }}m</span>
-                                      </div>
-                                    </template>
-                                  </a-table-column>
-                                  <a-table-column title="精度评定" :width="94">
-                                    <template #cell="{ record: child }">
-                                      <a-tag size="small" :color="child.accColor">{{ child.accGrade }}</a-tag>
-                                    </template>
-                                  </a-table-column>
-                                  <a-table-column title="复盘总结" :width="78">
-                                    <template #cell><span class="dc-caption">—</span></template>
-                                  </a-table-column>
-                                  <a-table-column title="操作" :width="196" align="right" fixed="right">
-                                    <template #cell="{ record: child }">
-                                      <div class="dc-replay-row-ops is-right">
-                                        <a-button size="mini" type="outline" @click="openAccuracyEditor(child)">精度评定</a-button>
-                                        <a-button size="mini" type="text" @click="viewSchemeInDiagnosis(child)">查看</a-button>
-                                        <a-button size="mini" type="text" @click="openSavePresetModal(child)">存预案</a-button>
-                                        <a-popconfirm content="确认删除该试算方案？" type="warning" @ok="removeSchemeRow(child)">
-                                          <a-button size="mini" type="text" status="danger">删除</a-button>
-                                        </a-popconfirm>
-                                      </div>
-                                    </template>
-                                  </a-table-column>
-                                </template>
-                              </a-table>
-                              <div v-else class="f2-expand-empty">
-                                <span class="dc-caption">暂无基于「{{ record.name }}」生成的优化或反算试算</span>
-                                <a-space size="mini">
-                                  <a-button size="mini" type="outline" @click="openOptModal(record.schemeKey)">调度优化</a-button>
-                                  <a-button size="mini" type="outline" @click="openRevModal(record.schemeKey)">目标反算</a-button>
-                                </a-space>
-                              </div>
-                            </div>
-                          </template>
-                        </a-table>
-
-                        <a-table
-                          v-if="schemeTreeRows.orphans.length"
-                          :data="schemeTreeRows.orphans"
-                          :bordered="false"
-                          :pagination="false"
-                          size="small"
-                          row-key="schemeKey"
-                          class="dc-replay-scheme-table"
-                          style="margin-top:10px;"
-                        >
-                          <template #columns>
-                            <a-table-column title="选" :width="40" align="center">
-                              <template #cell="{ record }">
-                                <a-checkbox
-                                  :model-value="selectedSchemeKeys.includes(record.schemeKey)"
-                                  @change="toggleSelectScheme(record.schemeKey)"
-                                />
-                              </template>
-                            </a-table-column>
-                            <a-table-column title="未归属试算方案">
-                              <template #cell="{ record }">
-                                <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;">
-                                  <strong style="word-break:break-word;">{{ record.name }}</strong>
-                                  <a-tag size="small" :color="record.kindColor">{{ record.kindLabel }}</a-tag>
-                                </div>
-                                <div class="dc-caption">{{ record.subLine }}</div>
-                              </template>
-                            </a-table-column>
-                            <a-table-column title="精度评定" :width="148">
-                              <template #cell="{ record }">
-                                <a-tag size="small" :color="record.accColor">{{ record.accGrade }}</a-tag>
-                              </template>
-                            </a-table-column>
-                            <a-table-column title="操作" :width="226" align="right">
-                              <template #cell="{ record }">
-                                <div class="dc-replay-row-ops is-right">
-                                  <a-button size="mini" type="outline" @click="openAccuracyEditor(record)">精度评定</a-button>
-                                  <a-button size="mini" type="text" @click="viewSchemeInDiagnosis(record)">查看</a-button>
-                                  <a-button size="mini" type="text" @click="openSavePresetModal(record)">存预案</a-button>
-                                  <a-popconfirm content="确认删除该试算方案？" type="warning" @ok="removeSchemeRow(record)">
-                                    <a-button size="mini" type="text" status="danger">删除</a-button>
-                                  </a-popconfirm>
-                                </div>
-                              </template>
-                            </a-table-column>
-                          </template>
-                        </a-table>
                       </div>
                     </a-tab-pane>
                   </a-tabs>
@@ -2594,17 +2793,64 @@
         >
           <div class="f2-opt-banner">
             <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;width:100%;">
-              <div>
-                <span style="font-weight:600;color:var(--color-text-1);">基准方案已锁定：</span>
-                <span>{{ optBaseRow ? optBaseRow.name : '—' }}</span>
-                <a-tag size="small" color="arcoblue" style="margin-left:6px;">{{ optScopeLabel }}</a-tag>
+              <a-radio-group v-model="optimizeDrawer.optMode" type="button" size="small" @change="onOptModeChange">
+                <a-radio value="scheme" :disabled="!linkedBaseOptions.length">基于预报调度方案</a-radio>
+                <a-radio value="observed">基于实况数据（降雨入流）</a-radio>
+              </a-radio-group>
+              <a-tag size="small" :color="optimizeDrawer.optMode === 'observed' ? 'green' : 'arcoblue'">
+                {{ optimizeDrawer.optMode === 'observed' ? '实况降雨入流' : optScopeLabel }}
+              </a-tag>
+            </div>
+
+            <template v-if="optimizeDrawer.optMode === 'scheme'">
+              <div v-if="linkedBaseOptions.length" style="display:flex;align-items:center;gap:8px;width:100%;">
+                <span style="flex:0 0 auto;color:var(--color-text-2);">参照方案</span>
+                <a-select v-model="optimizeDrawer.baseKey" allow-search size="mini" :options="linkedBaseOptions" style="flex:1;" @change="onOptBaseChange" />
               </div>
-            </div>
-            <div v-if="linkedBaseOptions.length > 1" style="display:flex;align-items:center;gap:8px;width:100%;">
-              <span style="flex:0 0 auto;color:var(--color-text-2);">参照实测时段</span>
-              <a-select v-model="optimizeDrawer.baseKey" size="mini" :options="linkedBaseOptions" style="flex:1;" @change="onOptBaseChange" />
-            </div>
-            <span class="f2-sub-meta">实测降雨、潮位边界与初态已锁定，仅调整水库与重点闸泵调度入参并生成复盘试算方案</span>
+              <span class="f2-sub-meta">锁定「{{ optBaseRow ? optBaseRow.name : '—' }}」对应实测降雨、潮位边界与初态，调整水库与闸泵调度入参生成优化方案</span>
+            </template>
+
+            <template v-else>
+              <div class="dc-replay-obs-win-row">
+                <span style="flex:0 0 auto;color:var(--color-text-2);">实况时段</span>
+                <a-date-picker
+                  v-model="optimizeDrawer.obsStartTime"
+                  show-time
+                  format="YYYY-MM-DD HH:mm"
+                  value-format="YYYY-MM-DD HH:mm"
+                  size="mini"
+                  style="width:166px;"
+                />
+                <span class="dc-meta">至</span>
+                <a-date-picker
+                  v-model="optimizeDrawer.obsEndTime"
+                  show-time
+                  format="YYYY-MM-DD HH:mm"
+                  value-format="YYYY-MM-DD HH:mm"
+                  size="mini"
+                  style="width:166px;"
+                />
+                <a-button size="mini" type="outline" @click="alignOptObsToEvent">对齐场次</a-button>
+              </div>
+              <div v-if="optObservedPreview" class="dc-replay-obs-strip">
+                <div class="dc-replay-obs-chip">
+                  <span>实测面雨量</span>
+                  <strong>{{ optObservedPreview.obsRainMm }} mm</strong>
+                </div>
+                <div class="dc-replay-obs-chip">
+                  <span>估算入库峰</span>
+                  <strong>{{ optObservedPreview.obsInflowPeak }} m³/s</strong>
+                </div>
+                <div class="dc-replay-obs-chip">
+                  <span>余姚实测峰</span>
+                  <strong>{{ optObservedPreview.yyObsMax }} m</strong>
+                </div>
+                <div class="dc-replay-obs-chip">
+                  <span>丈亭实测峰</span>
+                  <strong>{{ optObservedPreview.ztObsMax }} m</strong>
+                </div>
+              </div>
+            </template>
           </div>
 
           <div class="f2-opt-toolbar">

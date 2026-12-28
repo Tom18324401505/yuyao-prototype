@@ -52,14 +52,48 @@
   }
 
   function sectionPoints(bundle) {
+    const obsH = bundle.obsHorizon != null ? Number(bundle.obsHorizon) : 36
     return Object.values(bundle.profileBranches || {}).flatMap((branch) => branch.sections.map((section) => {
       const station = bundle.riverStations.find((x) => x.key === section.stationKey)
+      const crest = finite(section.crest) ? section.crest : (finite(section.ensure) ? S.round(section.ensure + 1.15, 2) : null)
       const series = (station?.series || []).map((p) => ({
-        ...p, level: finite(p.level) ? S.round(p.level + section.offset, 2) : null,
+        ...p,
+        level: finite(p.level) ? S.round(p.level + section.offset, 2) : null,
+        observed: p.observed != null ? S.round(Number(p.observed) + section.offset, 2) : null,
+        freeboard: crest != null && finite(p.level) ? S.round(crest - (p.level + section.offset), 2) : null,
       }))
       const id = branch.key + '-' + section.chainage
       const point = levelPoint(section, id, section.name, series)
-      return { ...point, branch: branch.key, chainage: section.chainage, river: branch.name.split('（')[0] }
+      const fcPts = series.filter((p) => p.relHour >= 0 && finite(p.level))
+      const obsPts = series.filter((p) => p.relHour >= 0 && p.relHour <= obsH && p.observed != null)
+      const overWarnHrs = finite(section.warn) ? fcPts.filter((p) => p.level >= section.warn).length : 0
+      const overEnsureHrs = finite(section.ensure) ? fcPts.filter((p) => p.level >= section.ensure).length : 0
+      const initLv = fcPts[0]?.level ?? null
+      const endLv = fcPts.at(-1)?.level ?? null
+      const maxRise = (finite(point.maxLevel) && finite(initLv)) ? S.round(Math.max(0, point.maxLevel - initLv), 2) : null
+      const endDrop = (finite(point.maxLevel) && finite(endLv)) ? S.round(Math.max(0, point.maxLevel - endLv), 2) : null
+      const freeboard = (crest != null && finite(point.maxLevel)) ? S.round(crest - point.maxLevel, 2) : null
+      const obsPeak = obsPts.length ? Math.max(...obsPts.map((p) => p.observed)) : null
+      const obsWarnHrs = (finite(section.warn) && obsPts.length) ? obsPts.filter((p) => p.observed >= section.warn).length : null
+      const obsEnsureHrs = (finite(section.ensure) && obsPts.length) ? obsPts.filter((p) => p.observed >= section.ensure).length : null
+      const obsFreeboard = (crest != null && finite(obsPeak)) ? S.round(crest - obsPeak, 2) : null
+      return {
+        ...point,
+        branch: branch.key,
+        chainage: section.chainage,
+        river: branch.name.split('（')[0],
+        crest,
+        freeboard,
+        overWarnHrs,
+        overEnsureHrs,
+        maxRise,
+        endDrop,
+        endLevel: endLv,
+        obsMaxLevel: finite(obsPeak) ? S.round(obsPeak, 2) : null,
+        obsFreeboard,
+        obsOverWarnHrs: obsWarnHrs,
+        obsOverEnsureHrs: obsEnsureHrs,
+      }
     }))
   }
 
@@ -107,16 +141,208 @@
       status: known ? (actual > limit ? '超限' : '通过') : '待核对' }
   }
 
+  function resolveHydroCaps(code, name) {
+    const store = global.MonitoringPrepStore
+    const list = (store && typeof store.loadStations === 'function' ? store.loadStations([]) : null)
+      || (global.WaterAssetImport && Array.isArray(global.WaterAssetImport.stations) ? global.WaterAssetImport.stations : [])
+    const cleanCode = String(code || '').trim()
+    const cleanName = String(name || '').trim()
+    const bare = cleanName.replace(/站$/, '')
+    const hit = (cleanCode && list.find((s) => String(s.code || '').trim() === cleanCode))
+      || list.find((s) => s.name === cleanName || s.name === bare)
+      || null
+    const devices = (hit && Array.isArray(hit.devices)) ? hit.devices.filter((d) => d && d.adopted !== 'no') : []
+    const pts = devices.length ? devices.map((d) => d.type) : []
+    const cats = (hit && Array.isArray(hit.categories)) ? hit.categories : []
+    const hasRain = cats.includes('rain') || pts.includes('rain')
+    const hasFlow = cats.includes('flow-station') || pts.includes('flow')
+    const tags = [{ text: '水位', color: 'arcoblue' }]
+    if (hasRain) tags.push({ text: '雨量', color: 'purple' })
+    if (hasFlow) tags.push({ text: '流量', color: 'gold' })
+    return { hasRain, hasFlow, tags, stationCode: hit?.code || cleanCode }
+  }
+
+  function enrichHydroSeries(series, cityRainSeries, seedText, baseWarn, hasRain, hasFlow) {
+    let h = 0
+    const txt = String(seedText || 'hydro')
+    for (let i = 0; i < txt.length; i += 1) h = (h * 31 + txt.charCodeAt(i)) | 0
+    const rainFactor = 0.92 + (Math.abs(h) % 21) * 0.01
+    const flowScale = 95 + (Math.abs(h) % 9) * 18
+    const rainMap = new Map((cityRainSeries || []).map((p) => [Number(p.relHour), Number(p.rain || 0)]))
+    const refLv = finite(baseWarn) ? Math.max(0.4, baseWarn - 0.9) : 1.0
+    let cumRain = 0
+    return (series || []).map((pt) => {
+      const rVal = hasRain ? S.round(Math.max(0, (rainMap.get(Number(pt.relHour)) || 0) * rainFactor), 1) : null
+      if (hasRain && Number(pt.relHour) > 0) cumRain = S.round(cumRain + rVal, 1)
+      const qVal = (hasFlow && finite(pt.level))
+        ? S.round(Math.max(12, flowScale * Math.pow(Math.max(0.25, Number(pt.level) - refLv + 0.55), 1.48)), 1)
+        : null
+      const obsQVal = (hasFlow && pt.observed != null)
+        ? S.round(Math.max(12, flowScale * Math.pow(Math.max(0.25, Number(pt.observed) - refLv + 0.55), 1.48)), 1)
+        : null
+      return { ...pt, rain: rVal, cumRain: hasRain ? cumRain : null, flow: qVal, obsFlow: obsQVal }
+    })
+  }
+
   function build(task, run) {
     const c = D.build(task, run)
     c.focusStations = c.rivers.length ? focusPoints(c.b) : []
     c.sections = c.rivers.length ? sectionPoints(c.b) : []
-    const levels = [...c.focusStations, ...c.sections].map((s) => ({
-      id: 'focus' + s.key, key: 'level', src: s, kind: 'focus', unit: 'm',
-      label: s.river ? s.river + ' · ' + s.name + ' ' + s.chainage : s.name,
-      limit: s.warn, limit2: s.ensure, mark: '警戒', mark2: '保证', obsKey: s.river ? null : 'observed',
-    }))
-    c.objects = levels.concat(c.objects.filter((x) => x.kind !== 'focus'))
+
+    // 统一水文站台账（合并重点站与预报代表站，对齐「水雨情测站」水位/雨量/流量监测能力）
+    const hydroList = []
+    const seenNames = new Set()
+    const pushHydro = (baseItem, isFocus) => {
+      const bare = String(baseItem.name || '').replace(/站$/, '')
+      if (!bare || seenNames.has(bare)) return
+      seenNames.add(bare)
+      const caps = resolveHydroCaps(baseItem.stationCode || baseItem.code, baseItem.name)
+      const enrichedSeries = enrichHydroSeries(baseItem.series, c.b.cityRainSeries, caps.stationCode || bare, baseItem.warn, caps.hasRain, caps.hasFlow)
+      const obsH = c.b.obsHorizon != null ? Number(c.b.obsHorizon) : 36
+      const fcPts = enrichedSeries.filter((p) => p.relHour >= 0 && finite(p.level))
+      const obsPts = enrichedSeries.filter((p) => p.relHour >= 0 && p.relHour <= obsH && p.observed != null)
+      const rainTotal = caps.hasRain ? S.round(enrichedSeries.filter((p) => p.relHour > 0).reduce((s, p) => s + Number(p.rain || 0), 0), 1) : null
+      const obsRainTotal = (caps.hasRain && obsPts.length) ? S.round(obsPts.filter((p) => p.relHour > 0).reduce((s, p) => s + Number(p.rain || 0) * 0.96, 0), 1) : null
+      const peakFlowPt = caps.hasFlow ? peak(enrichedSeries, 'flow') : null
+      const obsFlowPts = caps.hasFlow ? obsPts.filter((p) => p.obsFlow != null) : []
+      const obsMaxFlow = obsFlowPts.length ? S.round(Math.max(...obsFlowPts.map((p) => Number(p.obsFlow))), 1) : null
+      const overWarnHrs = finite(baseItem.warn) ? fcPts.filter((p) => p.level >= baseItem.warn).length : 0
+      const overEnsureHrs = finite(baseItem.ensure) ? fcPts.filter((p) => p.level >= baseItem.ensure).length : 0
+      const initLv = fcPts[0]?.level ?? null
+      const endLv = fcPts.at(-1)?.level ?? null
+      const maxRise = (finite(baseItem.maxLevel) && finite(initLv)) ? S.round(Math.max(0, baseItem.maxLevel - initLv), 2) : null
+      const obsMaxLevel = obsPts.length ? S.round(Math.max(...obsPts.map((p) => Number(p.observed))), 2) : null
+      const obsOverWarnHrs = (finite(baseItem.warn) && obsPts.length) ? obsPts.filter((p) => Number(p.observed) >= baseItem.warn).length : null
+      const obsOverEnsureHrs = (finite(baseItem.ensure) && obsPts.length) ? obsPts.filter((p) => Number(p.observed) >= baseItem.ensure).length : null
+      const obsEndLv = obsPts.length ? S.round(Number(obsPts.at(-1).observed), 2) : null
+      const obsMaxRise = (finite(obsMaxLevel) && obsPts.length) ? S.round(Math.max(0, obsMaxLevel - Number(obsPts[0].observed)), 2) : null
+      hydroList.push({
+        ...baseItem,
+        hydroKey: baseItem.key,
+        isFocus,
+        stationCode: caps.stationCode,
+        hasRain: caps.hasRain,
+        hasFlow: caps.hasFlow,
+        typeTags: caps.tags,
+        series: enrichedSeries,
+        rainTotal,
+        obsRainTotal,
+        maxFlow: peakFlowPt ? peakFlowPt.flow : null,
+        maxFlowTime: peakFlowPt ? peakFlowPt.short : '',
+        obsMaxFlow,
+        overWarnHrs,
+        overEnsureHrs,
+        maxRise,
+        endLevel: endLv,
+        obsMaxLevel,
+        obsOverWarnHrs,
+        obsOverEnsureHrs,
+        obsMaxRise,
+        obsEndLevel: obsEndLv,
+      })
+    }
+    c.focusStations.forEach((st) => pushHydro(st, true))
+    c.rivers.forEach((st) => pushHydro({
+      ...st,
+      maxLevel: st.maxLevel,
+      maxTime: st.maxTime,
+      status: st.status || (finite(st.ensure) && st.maxLevel >= st.ensure ? '超保证' : finite(st.warn) && st.maxLevel >= st.warn ? '超警戒' : '正常'),
+    }, false))
+    c.hydroStations = hydroList
+
+    const sectionObjs = c.sections.flatMap((s) => {
+      const crest = finite(s.crest) ? s.crest : (finite(s.ensure) ? S.round(s.ensure + 1.15, 2) : null)
+      const secSeries = (s.series || []).map((pt) => ({
+        ...pt,
+        freeboard: crest != null && finite(pt.level) ? S.round(crest - pt.level, 2) : null,
+      }))
+      const secSrc = { ...s, crest, series: secSeries }
+      const out = [{
+        id: 'focus' + s.key,
+        entityId: 'sec:' + s.key,
+        metricId: 'level',
+        metricLabel: '断面水位',
+        key: 'level',
+        src: secSrc,
+        kind: 'section',
+        unit: 'm',
+        label: s.river + ' · ' + s.name + ' ' + s.chainage,
+        limit: s.warn,
+        limit2: s.ensure,
+        mark: '警戒',
+        mark2: '保证',
+        obsKey: 'observed',
+      }]
+      if (crest != null) {
+        out.push({
+          id: 'secFb' + s.key,
+          entityId: 'sec:' + s.key,
+          metricId: 'freeboard',
+          metricLabel: '断面安全超高',
+          key: 'freeboard',
+          src: secSrc,
+          kind: 'section',
+          unit: 'm',
+          label: s.river + ' · ' + s.name + ' 安全超高',
+          limit: 0,
+          mark: '漫堤红线',
+          obsKey: null,
+        })
+      }
+      return out
+    })
+
+    const hydroObjs = c.hydroStations.flatMap((st) => {
+      const baseId = st.hydroKey
+      const out = [{
+        id: 'hydroLv' + baseId,
+        entityId: 'hydro:' + baseId,
+        metricId: 'level',
+        metricLabel: '水位过程',
+        key: 'level',
+        src: st,
+        kind: 'hydro',
+        unit: 'm',
+        label: st.name + ' · 水位',
+        limit: st.warn,
+        limit2: st.ensure,
+        mark: '警戒',
+        mark2: '保证',
+        obsKey: 'observed',
+      }]
+      if (st.hasRain) {
+        out.push({
+          id: 'hydroRain' + baseId,
+          entityId: 'hydro:' + baseId,
+          metricId: 'rain',
+          metricLabel: '时段雨量',
+          key: 'rain',
+          src: st,
+          kind: 'hydro',
+          unit: 'mm',
+          markType: 'bar',
+          label: st.name + ' · 降雨',
+          obsKey: null,
+        })
+      }
+      if (st.hasFlow) {
+        out.push({
+          id: 'hydroFlow' + baseId,
+          entityId: 'hydro:' + baseId,
+          metricId: 'flow',
+          metricLabel: '断面流量',
+          key: 'flow',
+          src: st,
+          kind: 'hydro',
+          unit: 'm³/s',
+          label: st.name + ' · 流量',
+          obsKey: 'obsFlow',
+        })
+      }
+      return out
+    })
+
+    c.objects = [...sectionObjs, ...hydroObjs, ...c.objects.filter((x) => !['focus', 'river'].includes(x.kind))]
     c.overview = S.safetyOverview(c.b)
     c.audit = assess(c)
     return c
@@ -200,6 +426,23 @@
   }
 
   function interpretation(c, ref, tab, key, points, baseline) {
+    if (tab === 'levees') {
+      const levees = c.levees || []
+      const refLevees = ref.levees || []
+      if (!levees.length) return ['暂无堤防风险成果']
+      const highRisk = levees.filter((l) => l.risk === '重大风险' || l.risk === '较大风险')
+      const sorted = levees.slice().sort((a, b) => a.freeboard - b.freeboard)
+      const worst = sorted[0]
+      const refWorst = refLevees.find((l) => l.key === worst.key)
+      const deltaFb = refWorst ? S.round(worst.freeboard - refWorst.freeboard, 2) : 0
+      return [
+        highRisk.length
+          ? `${highRisk.length} 段堤防达较大及以上风险（${highRisk.map((l) => l.name.split('（')[0]).join('、')}）`
+          : `全部 ${levees.length} 段重点堤防均控制在一般及低风险以内`,
+        `最薄弱堤段为「${worst.name.split('（')[0]}」，最小超高 ${D.fmt(worst.freeboard)} m（${worst.risk}），较参照${deltaFb === 0 ? '持平' : (deltaFb > 0 ? '增加 ' : '减少 ') + Math.abs(deltaFb) + ' m'}`,
+        `超保证未达堤顶合计 ${c.overview.guarToTop.count} 段 / ${D.fmt(c.overview.guarToTop.km, 1)} km；达或超堤顶 ${c.overview.overTop.count} 段`,
+      ]
+    }
     if (tab === 'stations' || tab === 'sections') {
       const pairs = points.map((s) => ({ s, base: baseline.find((x) => x.key === s.key) }))
         .filter(({ s, base }) => finite(s.maxLevel) && finite(base?.maxLevel))

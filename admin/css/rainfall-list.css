@@ -70,7 +70,7 @@
 }
 
 .rf-tree {
-  max-height: calc(100vh - 330px);
+  max-height: calc(100vh - 372px);
   min-height: 200px;
   margin-top: 10px;
   padding-right: 4px;
@@ -631,4 +631,60 @@
     font-size: 9px;
     color: #555;
   }
+}
+
+/* ---------- 数据查询增强样式（要素切换 / 场次框定 / 站名联动弹窗） ---------- */
+.rf-metric-switch {
+  margin-top: 10px;
+}
+
+.rf-metric-switch .arco-radio-group-button {
+  display: flex;
+  width: 100%;
+}
+
+.rf-metric-switch .arco-radio-button {
+  flex: 1;
+  text-align: center;
+}
+
+.rf-tree-search {
+  margin-top: 10px;
+}
+
+.rf-station.is-flat {
+  padding-left: 22px;
+}
+
+.rf-event-select {
+  width: 220px;
+}
+
+.rf-period-picker.is-custom {
+  width: 236px;
+}
+
+.rf-station-link {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: rgb(var(--primary-6));
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.rf-station-link:hover {
+  text-decoration: underline;
+}
+
+.rf-col-warn {
+  width: 102px;
+}
+
+.rf-col-status {
+  width: 78px;
+  text-align: center;
 }

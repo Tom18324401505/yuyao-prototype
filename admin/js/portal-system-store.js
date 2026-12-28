@@ -288,7 +288,6 @@
   // 门户登记的统计模块目录（按菜单一级模块归并），子应用菜单映射到这里
   const BUSINESS_MODULES = [
     { code: 'MOD-DUTY', name: '值班协同模块' },
-    { code: 'MOD-WMAP', name: '水利一张图模块' },
     { code: 'MOD-MON', name: '水情监测模块' },
     { code: 'MOD-FX', name: '防汛调度模块' },
     { code: 'MOD-FIELD', name: '现场执行模块' },
@@ -300,7 +299,6 @@
   ]
   const BUSINESS_MODULE_BY_TOP = {
     dashboard: 'MOD-DUTY',
-    water: 'MOD-WMAP',
     monitoring: 'MOD-MON',
     forecast: 'MOD-FX',
     simulation: 'MOD-FX',
@@ -555,7 +553,7 @@
     if (appKey === 'business') {
       mgmt.modules = clone(BUSINESS_MODULES)
       mgmt.menus = seedMenus('business', 'BIZ', (topKey) => BUSINESS_MODULE_BY_TOP[topKey] || '')
-      // 按一级模块取页面菜单：目录下的页面，以及本身即一级的页面（如 water/map）
+      // 按一级模块取页面菜单：目录下的页面，以及本身即一级的页面
       const leaves = (topKeys, except) =>
         mgmt.menus
           .filter((menu) => {
@@ -564,7 +562,7 @@
             return topKeys.indexOf(top) > -1 && (except || []).indexOf(menu.id) === -1
           })
           .map((menu) => menu.id)
-      const full = ['dashboard', 'water', 'monitoring', 'forecast', 'simulation', 'field']
+      const full = ['dashboard', 'monitoring', 'forecast', 'simulation', 'field']
       // 页面下已登记的功能权限 key；except 为排除的功能 code
       const funcsOf = (topKeys, except) =>
         mgmt.menus
@@ -597,7 +595,7 @@
           roles: [
             { id: 'r-fc-01', name: '预报调度员', code: 'ROLE-FC-01', enabled: true, remark: '负责水情预报与调度方案编制。', menuKeys: leaves(full), funcKeys: compileFuncs, dataScope: { type: 'basin', keys: ['basin:yaojiang'] } },
             { id: 'r-fc-02', name: '调度审批人', code: 'ROLE-FC-02', enabled: true, remark: '负责调度指令复核与审批。', menuKeys: leaves(full, ['forecast/create', 'forecast/plain-create']), funcKeys: approveFuncs, dataScope: { type: 'basin', keys: ['basin:yaojiang', 'basin:cijiang'] } },
-            { id: 'r-fc-03', name: '水情值班员', code: 'ROLE-FC-03', enabled: false, remark: '值班期间查看水情。', menuKeys: leaves(['dashboard', 'water', 'monitoring', 'field']), dataScope: { type: 'basin', keys: ['basin:yaojiang'] } },
+            { id: 'r-fc-03', name: '水情值班员', code: 'ROLE-FC-03', enabled: false, remark: '值班期间查看水情。', menuKeys: leaves(['dashboard', 'monitoring', 'field']), dataScope: { type: 'basin', keys: ['basin:yaojiang'] } },
           ],
         },
         {

@@ -489,29 +489,40 @@ window.mountProPage = function mountProPage(config) {
       const systemKey = ArcoProRoutes.getSystemOfPageKey(config.pageKey)
       const isBusinessSystem = systemKey === 'business'
       const topMenus = isBusinessSystem ? ArcoProRoutes.getTopMenus('business') : []
-      const isWorkplacePage = config.pageKey === 'dashboard/workplace'
+      const isStandaloneNoSider =
+        config.pageKey === 'dashboard/workplace' ||
+        config.pageKey === 'user/message' ||
+        config.hideSider === true
+      const isDeprecatedPage =
+        isBusinessSystem &&
+        typeof ArcoProRoutes.isDeprecatedPageKey === 'function' &&
+        ArcoProRoutes.isDeprecatedPageKey(config.pageKey)
       const matchedTopMenu =
-        typeof ArcoProRoutes.getTopMenuOfPageKey === 'function'
+        !isDeprecatedPage && typeof ArcoProRoutes.getTopMenuOfPageKey === 'function'
           ? ArcoProRoutes.getTopMenuOfPageKey(config.pageKey)
           : null
-      // 工作台由右上角图标进入：无一级菜单高亮、不展示侧栏
-      const activeTopMenu = isWorkplacePage
+      // 工作台、消息中心及废弃页面：无一级菜单高亮
+      const activeTopMenu = (isStandaloneNoSider || isDeprecatedPage)
         ? null
         : (matchedTopMenu || topMenus[0] || null)
       const activeTopMenuKey = activeTopMenu ? activeTopMenu.key : ''
-      const moduleRoutes = isWorkplacePage
+      const moduleRoutes = isStandaloneNoSider
         ? []
-        : (isBusinessSystem && activeTopMenuKey
-          ? ArcoProRoutes.getTopMenuRoutes(activeTopMenuKey)
-          : ArcoProRoutes.getSystemSiderRoutes
-            ? ArcoProRoutes.getSystemSiderRoutes(systemKey)
-            : ArcoProRoutes.getSystemRoutes(systemKey))
-      const hideSider = isWorkplacePage || !!(activeTopMenu && activeTopMenu.hideSider)
+        : (isDeprecatedPage
+          ? ArcoProRoutes.getDeprecatedRoutes()
+          : (isBusinessSystem && activeTopMenuKey
+            ? ArcoProRoutes.getTopMenuRoutes(activeTopMenuKey)
+            : ArcoProRoutes.getSystemSiderRoutes
+              ? ArcoProRoutes.getSystemSiderRoutes(systemKey)
+              : ArcoProRoutes.getSystemRoutes(systemKey)))
+      const hideSider = isStandaloneNoSider || (!isDeprecatedPage && !!(activeTopMenu && activeTopMenu.hideSider))
       return {
         pageKey: config.pageKey,
         collapsed,
         selectedKeys: [config.pageKey],
-        openKeys: collapsed || hideSider ? [] : ArcoProRoutes.getDefaultOpenKeys(config.pageKey),
+        openKeys: collapsed || hideSider
+          ? []
+          : (isDeprecatedPage ? ['forecast'] : ArcoProRoutes.getDefaultOpenKeys(config.pageKey)),
         topMenus,
         activeTopMenuKey,
         dark: ArcoProTheme.getInitialDark(),
@@ -542,11 +553,8 @@ window.mountProPage = function mountProPage(config) {
     },
     computed: {
       activeTopMenu() {
-        return (
-          this.topMenus.find((item) => item.key === this.activeTopMenuKey) ||
-          this.topMenus[0] ||
-          null
-        )
+        if (!this.activeTopMenuKey) return null
+        return this.topMenus.find((item) => item.key === this.activeTopMenuKey) || null
       },
       showMenu() {
         if (!this.menuEnabled) return false
@@ -556,6 +564,7 @@ window.mountProPage = function mountProPage(config) {
       breadcrumbItems() {
         if (config.breadcrumb === false) return []
         const path = ArcoProRoutes.getBreadcrumb(this.pageKey)
+        if (config.hideSystemBreadcrumb) return path
         // 面包屑首级展示所属系统应用，与顶栏系统切换口径一致
         const systemKey = ArcoProRoutes.getSystemOfPageKey(this.pageKey)
         const system = (window.ArcoProSystems || []).find((s) => s.key === systemKey)
@@ -744,6 +753,23 @@ window.mountProPage = function mountProPage(config) {
           else window.location.href = 'user-setting.html'
         } else if (key === 'password') {
           this.openPasswordModal()
+        } else if (key === 'deprecated') {
+          const depRoutes = typeof ArcoProRoutes.getDeprecatedRoutes === 'function'
+            ? ArcoProRoutes.getDeprecatedRoutes()
+            : []
+          this.activeTopMenuKey = ''
+          this.menuRoutes = depRoutes
+          this.openKeys = ['forecast']
+          if (this.collapsed) {
+            this.collapsed = false
+            ArcoProMenuCollapse.persist(false)
+          }
+          if (typeof ArcoProRoutes.isDeprecatedPageKey !== 'function' || !ArcoProRoutes.isDeprecatedPageKey(this.pageKey)) {
+            const firstLeaf = ArcoProRoutes.getFirstLeafKey(depRoutes)
+            if (firstLeaf) this.navigateByPageKey(firstLeaf)
+          } else if (this.isNarrow) {
+            this.mobileMenuOpen = true
+          }
         } else ArcoVue.Message.info('点击了：' + key)
       },
       toggleTheme() {

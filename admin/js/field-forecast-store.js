@@ -283,46 +283,112 @@
     }
   }
 
+  function resolveEventMeta(task) {
+    const typhoons = global.FieldTyphoonStore && typeof global.FieldTyphoonStore.read === 'function'
+      ? global.FieldTyphoonStore.read()
+      : []
+    const rawId = String((task && task.eventId) || '').trim()
+    const rawName = String((task && task.eventName) || '').trim()
+    const nameHead = String((task && task.name) || '').trim().split('/')[0].trim()
+
+    if (rawId) {
+      const hitById = typhoons.find((item) => item && item.id === rawId)
+      if (hitById) return { eventId: hitById.id, eventName: hitById.name || rawName }
+      return { eventId: rawId, eventName: rawName || rawId }
+    }
+
+    const candidates = [rawName, nameHead].filter(Boolean)
+    for (let i = 0; i < candidates.length; i += 1) {
+      const cand = candidates[i]
+      const hitByName = typhoons.find((item) => item && item.name === cand)
+      if (hitByName) return { eventId: hitByName.id, eventName: hitByName.name }
+    }
+
+    if (rawName) return { eventId: 'name:' + rawName, eventName: rawName }
+    return { eventId: '', eventName: '' }
+  }
+
+  function mapDispatchTask(task, hiddenEntry) {
+    const issue = task.t0 || task.createdAt || stamp(new Date())
+    const lead = Number(task.leadHours) > 0 ? Number(task.leadHours) : FUTURE_HOURS
+    const driver = /自动/.test(String(task.name || '')) ? 'auto' : 'manual'
+    const run = (task.runs || []).find((item) => item.recommended) || (task.runs || [])[0] || null
+    const eventMeta = resolveEventMeta(task)
+    const unlinkedAt = hiddenEntry && typeof hiddenEntry === 'object' ? (hiddenEntry.unlinkedAt || '') : ''
+    return {
+      key: task.id,
+      no: task.id,
+      name: task.name || task.id,
+      eventId: eventMeta.eventId,
+      eventName: eventMeta.eventName,
+      durationHours: lead,
+      rainMm: Number(task.rainTotalMm) || 0,
+      driver: driver,
+      pusher: driver === 'auto' ? '系统' : '预报调度',
+      kind: 'plain',
+      issueTime: issue,
+      startTime: addHours(issue, -PAST_HOURS),
+      endTime: addHours(issue, lead),
+      linked: !hiddenEntry,
+      linkedAt: task.createdAt || issue,
+      unlinkedAt: unlinkedAt,
+      source: { taskKey: task.id, taskNo: task.id, batchId: run ? run.id : '' },
+    }
+  }
+
+  function writeHidden(hidden) {
+    try {
+      global.localStorage.setItem(HIDDEN_KEY, JSON.stringify(hidden || {}))
+    } catch (_) { /* 仅当前页内存隐藏 */ }
+  }
+
   /** 预报数据取自预报调度 2.0 任务；解除关联只在本页隐藏，不删除任务。 */
-  function dispatchTasks() {
+  function dispatchTasks(eventId) {
     const hidden = readHidden()
+    const filterEvent = String(eventId || '').trim()
     const state = global.Forecast2Store && typeof global.Forecast2Store.loadState === 'function'
       ? global.Forecast2Store.loadState()
       : null
     return ((state && state.tasks) || [])
       .filter((task) => task && task.id && !hidden[task.id])
-      .map((task) => {
-        const issue = task.t0 || task.createdAt || stamp(new Date())
-        const lead = Number(task.leadHours) > 0 ? Number(task.leadHours) : FUTURE_HOURS
-        const driver = /自动/.test(String(task.name || '')) ? 'auto' : 'manual'
-        const run = (task.runs || []).find((item) => item.recommended) || (task.runs || [])[0] || null
-        return {
-          key: task.id,
-          no: task.id,
-          name: task.name || task.id,
-          eventName: task.eventName || '',
-          durationHours: lead,
-          rainMm: Number(task.rainTotalMm) || 0,
-          driver: driver,
-          pusher: driver === 'auto' ? '系统' : '预报调度',
-          kind: 'plain',
-          issueTime: issue,
-          startTime: addHours(issue, -PAST_HOURS),
-          endTime: addHours(issue, lead),
-          linked: true,
-          linkedAt: task.createdAt || issue,
-          source: { taskKey: task.id, taskNo: task.id, batchId: run ? run.id : '' },
-        }
-      })
+      .map((task) => mapDispatchTask(task, null))
+      .filter((item) => !filterEvent || item.eventId === filterEvent)
       .sort((a, b) => String(b.issueTime).localeCompare(String(a.issueTime)))
   }
 
-  function hideDispatch(taskId) {
+  /** 查询已解除关联、可重新关联回来的预报调度任务 */
+  function unlinkedDispatchTasks(eventId) {
     const hidden = readHidden()
-    hidden[taskId] = true
-    try {
-      global.localStorage.setItem(HIDDEN_KEY, JSON.stringify(hidden))
-    } catch (_) { /* 仅当前页内存隐藏 */ }
+    const filterEvent = String(eventId || '').trim()
+    const state = global.Forecast2Store && typeof global.Forecast2Store.loadState === 'function'
+      ? global.Forecast2Store.loadState()
+      : null
+    return ((state && state.tasks) || [])
+      .filter((task) => task && task.id && Boolean(hidden[task.id]))
+      .map((task) => mapDispatchTask(task, hidden[task.id]))
+      .filter((item) => !filterEvent || item.eventId === filterEvent)
+      .sort((a, b) => String(b.unlinkedAt || b.issueTime).localeCompare(String(a.unlinkedAt || a.issueTime)))
+  }
+
+  function hideDispatch(taskId) {
+    if (!taskId) return
+    const hidden = readHidden()
+    hidden[taskId] = { unlinkedAt: stamp(new Date()) }
+    writeHidden(hidden)
+  }
+
+  function relinkDispatch(taskIds) {
+    const ids = Array.isArray(taskIds) ? taskIds : [taskIds]
+    const hidden = readHidden()
+    let restored = 0
+    ids.forEach((id) => {
+      if (id && hidden[id]) {
+        delete hidden[id]
+        restored += 1
+      }
+    })
+    if (restored) writeHidden(hidden)
+    return restored
   }
 
   function linkedList() {
@@ -452,9 +518,35 @@
     return count
   }
 
-  function countForTyphoon(typhoonId) {
-    const list = readList().filter((record) => record.typhoonId === typhoonId)
-    return { total: list.length, approved: 0, pending: list.length }
+  function countForTyphoon(typhoonId, typhoonName) {
+    const keys = new Set()
+    readList().forEach((record) => {
+      if (record && record.typhoonId === typhoonId && record.key) keys.add(String(record.key))
+    })
+    const hidden = readHidden()
+    let f2State = null
+    try {
+      if (global.Forecast2Store && typeof global.Forecast2Store.loadState === 'function') {
+        f2State = global.Forecast2Store.loadState()
+      } else {
+        f2State = JSON.parse(global.localStorage.getItem('yy.forecast2.state.v3') || 'null')
+      }
+    } catch (_) { f2State = null }
+    if (f2State && Array.isArray(f2State.tasks)) {
+      f2State.tasks.forEach((task) => {
+        if (!task || !task.id || task.simulated || task.matrixOnly || task.replayOnly || hidden[task.id]) return
+        const meta = resolveEventMeta(task)
+        if (meta.eventId === typhoonId || (typhoonName && meta.eventName === typhoonName)) {
+          keys.add(String(task.id))
+        }
+      })
+    } else if (typhoonId === 'ty-5') {
+      // 首次冷启动未落盘 yy.forecast2.state.v3 时，对齐 forecast2-store.js 内置烟花正式任务数（4 个）
+      ;['T-20260811-0800-UNIFIED', 'T-20260810-1800', 'T-20260810-1200', 'T-20260809-1800'].forEach((id) => {
+        if (!hidden[id]) keys.add(id)
+      })
+    }
+    return { total: keys.size, approved: 0, pending: keys.size }
   }
 
   /** 导出 CSV：带 BOM 便于 Excel 直接打开；对以 = + - @ 开头的文本加前缀，避免被当作公式 */
@@ -510,7 +602,9 @@
     seed() { return clone(SEED) },
     read: linkedList,
     dispatchTasks,
+    unlinkedDispatchTasks,
     hideDispatch,
+    relinkDispatch,
     readAll: readList,
     write,
     stamp,

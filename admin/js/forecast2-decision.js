@@ -53,6 +53,69 @@
     localStorage.setItem(adviceKey, JSON.stringify(list))
   }
 
+  const TAB_METRICS = {
+    joint: [
+      { key: 'maxLevel', label: '最高水位', unit: 'm', defaultOn: true },
+      { key: 'outflowPeak', label: '最大出库/峰值流量', unit: 'm³/s', defaultOn: true },
+      { key: 'inflowPeak', label: '入库洪峰', unit: 'm³/s', defaultOn: true },
+      { key: 'peakReduction', label: '削峰率 / 错峰', unit: '%', defaultOn: true },
+      { key: 'overFloodHrs', label: '超汛限历时 / 距防洪高', unit: 'h/m', defaultOn: false },
+      { key: 'storageEnd', label: '蓄变量 / 期末水位', unit: '万m³/m', defaultOn: false },
+      { key: 'supplyDays', label: '洪后保供', unit: '天', defaultOn: false },
+      { key: 'maxFallRate', label: '最大降率', unit: 'm/h', defaultOn: false },
+      { key: 'areaRain', label: '库区面雨量', unit: 'mm', defaultOn: false },
+    ],
+    sections: [
+      { key: 'maxLevel', label: '最高水位', unit: 'm', defaultOn: true },
+      { key: 'freeboard', label: '最小安全超高', unit: 'm', defaultOn: true },
+      { key: 'overWarnHrs', label: '超警 / 超保历时', unit: 'h', defaultOn: true },
+      { key: 'riseFall', label: '最大涨幅 / 期末退水', unit: 'm', defaultOn: false },
+    ],
+    stations: [
+      { key: 'maxLevel', label: '最高水位', unit: 'm', defaultOn: true },
+      { key: 'overWarnHrs', label: '超警 / 超保历时', unit: 'h', defaultOn: true },
+      { key: 'maxFlow', label: '洪峰流量', unit: 'm³/s', defaultOn: true },
+      { key: 'rainTotal', label: '累计雨量', unit: 'mm', defaultOn: false },
+      { key: 'riseEnd', label: '最大涨幅 / 期末水位', unit: 'm', defaultOn: false },
+    ],
+    works: [
+      { key: 'drainVol', label: '有效历时 / 累计排量', unit: 'h/万m³', defaultOn: true },
+      { key: 'maxFlow', label: '峰值流量', unit: 'm³/s', defaultOn: true },
+      { key: 'openingUnits', label: '开度与开孔 / 开机台数', unit: '', defaultOn: true },
+      { key: 'switchCount', label: '启闭 / 启停频次', unit: '次', defaultOn: false },
+      { key: 'utilization', label: '挡潮次数 / 装机利用率', unit: '', defaultOn: false },
+      { key: 'innerPeak', label: '闸上/站前最高水位', unit: 'm', defaultOn: false },
+    ],
+    tides: [
+      { key: 'drainHrs', label: '可自排 / 顶托历时', unit: 'h', defaultOn: true },
+      { key: 'windowInfo', label: '自排窗口 / 首窗时段', unit: '', defaultOn: true },
+      { key: 'headDiff', label: '最大自排水头差 / 内河峰', unit: 'm', defaultOn: true },
+      { key: 'maxTide', label: '最高合成潮位', unit: 'm', defaultOn: false },
+    ],
+    levees: [
+      { key: 'freeboard', label: '最小安全超高 / 风险', unit: 'm', defaultOn: true },
+      { key: 'maxLevel', label: '沿程最高水位', unit: 'm', defaultOn: true },
+      { key: 'overEnsureHrs', label: '超警 / 超保历时', unit: 'h', defaultOn: true },
+      { key: 'lengthRisk', label: '堤段里程 / 有效堤顶', unit: 'km/m', defaultOn: false },
+    ],
+  }
+
+  function defaultSelectedMetrics() {
+    const out = {}
+    Object.keys(TAB_METRICS).forEach((k) => {
+      out[k] = TAB_METRICS[k].filter((m) => m.defaultOn).map((m) => m.key)
+    })
+    return out
+  }
+
+  function xmlEsc(v) {
+    return String(v == null ? '' : v)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+  }
+
   const Page = {
     name: 'Forecast2Decision',
     components: { Forecast2G2Chart: window.Forecast2G2Chart },
@@ -64,14 +127,18 @@
         ids: [],
         focusId: '',
         showReverse: false,
-        activeTab: 'joint', // joint | sections | stations | works | issues
+        activeTab: 'joint', // joint | sections | stations | works | tides | levees
         branch: 'yaojiang',
+        entityId: '',
+        metricId: '',
         objectId: '',
         showObserved: false,
+        selectedMetrics: defaultSelectedMetrics(),
+        chartDrawerOpen: false,
+        showParamDiff: false,
         warning: '',
         inputGroup: '全部',
         diffOnly: false,
-        showPassedChecks: false,
         adviceVisible: false,
         adviceMode: 'preview',
         adviceForm: null,
@@ -151,52 +218,146 @@
       hasRes() { return S.scopeHasReservoir(this.activeScope) },
       isJoint() { return this.activeScope === 'coupled' },
       branches() { return Object.values(this.ref?.b.profileBranches || {}) },
-      // 合并后的 5 个统一页签（严格按顺序：四库与下游、重要干支流、水位站、闸泵站、不合格项）
+      // 合并后的 6 个统一页签（已移除不合格项，新增潮位边界，堤防风险放最后）
       unifiedTabs() {
-        const failCnt = this.nonCompliantCheckRows.length
         return [
           { id: 'joint', title: '四库与下游', visible: this.hasRes },
           { id: 'sections', title: '重要干支流', visible: this.hasRiver },
-          { id: 'stations', title: '水位站', visible: this.hasRiver },
+          { id: 'stations', title: '水文站', visible: this.hasRiver },
           { id: 'works', title: '闸泵站', visible: this.hasRiver },
-          { id: 'issues', title: failCnt ? `不合格项 (${failCnt})` : '不合格项', visible: true },
+          { id: 'tides', title: '潮位边界', visible: this.hasRiver },
+          { id: 'levees', title: '堤防风险', visible: this.hasRiver },
         ].filter((t) => t.visible)
       },
-      plotChoices() {
+      activeTabMetricsMeta() {
+        return TAB_METRICS[this.activeTab] || []
+      },
+      checkedMetricsMeta() {
+        const meta = this.activeTabMetricsMeta
+        const picked = this.selectedMetrics[this.activeTab] || []
+        const list = meta.filter((m) => picked.includes(m.key))
+        return list.length ? list : meta.slice(0, 1)
+      },
+      // 第一级下拉：先选工程 / 站点 / 潮位站 / 堤段 / 断面
+      entityChoices() {
         if (!this.ref) return []
         if (this.activeTab === 'joint') {
-          const resObjs = this.ref.objects.filter((x) => ['reservoir', 'resflow'].includes(x.kind))
-          if (this.isJoint) {
-            return [
-              { id: 'total', label: '余姚站叠加入流' },
-              { id: 'routedReservoir', label: '四库演进到流' },
-              { id: 'localInflow', label: '下游区间来水' },
-              { id: 'release', label: '四库同步下泄合计' },
-              ...resObjs,
-            ]
-          }
-          return [...resObjs, { id: 'release', label: '四库同步下泄合计' }]
+          const list = []
+          if (this.isJoint) list.push({ id: 'joint:all', label: '四库与下游联合' })
+          else list.push({ id: 'joint:all', label: '四库联合汇总' })
+          ;(this.ref.res || []).forEach((r) => {
+            list.push({ id: 'res:' + r.spec.key, label: r.spec.name })
+          })
+          return list
         }
         if (this.activeTab === 'sections') {
-          return this.ref.objects.filter((x) => x.src && x.src.branch === this.branch)
+          const list = [{ id: 'all', label: '全断面最高水位对比' }]
+          ;(this.ref.sections || []).filter((s) => s.branch === this.branch).forEach((s) => {
+            list.push({ id: 'sec:' + s.key, label: `${s.name}（${s.chainage}）` })
+          })
+          return list
         }
         if (this.activeTab === 'stations') {
-          return [
-            ...this.ref.objects.filter((x) => x.kind === 'focus' && !x.src.river),
-            ...this.ref.objects.filter((x) => x.kind === 'river'),
-          ]
+          const list = [{ id: 'all', label: '重点站最高水位对比' }]
+          ;(this.ref.hydroStations || []).forEach((st) => {
+            const capText = (st.typeTags || []).map((t) => t.text).join('/')
+            list.push({ id: 'hydro:' + st.hydroKey, label: capText ? `${st.name}（${capText}）` : st.name })
+          })
+          return list
         }
         if (this.activeTab === 'works') {
-          return this.ref.objects.filter((x) => ['gate', 'pump'].includes(x.kind))
+          const list = []
+          ;(this.ref.gates || []).forEach((g) => {
+            list.push({ id: 'gate:' + g.key, label: `【水闸】${g.name}` })
+          })
+          ;(this.ref.pumps || []).forEach((p) => {
+            list.push({ id: 'pump:' + p.key, label: `【泵站】${p.name}` })
+          })
+          return list
+        }
+        if (this.activeTab === 'tides') {
+          const list = [{ id: 'all', label: '全部潮位站自排历时对比' }]
+          ;(this.ref.tides || []).forEach((td) => {
+            list.push({ id: 'tide:' + td.key, label: td.name })
+          })
+          return list
+        }
+        if (this.activeTab === 'levees') {
+          const list = [{ id: 'all', label: '全部堤段最小超高对比' }]
+          ;(this.ref.levees || []).forEach((lv) => {
+            list.push({ id: 'levee:' + lv.key, label: lv.name.split('（')[0] })
+          })
+          return list
         }
         return []
       },
-      overview() { return ['stations', 'sections'].includes(this.activeTab) && !this.objectId },
-      plotKey() { return this.objectId || this.plotChoices[0]?.id || '' },
+      activeEntityId() {
+        const list = this.entityChoices
+        if (!list.length) return ''
+        if (this.entityId && list.some((x) => x.id === this.entityId)) return this.entityId
+        return list[0].id
+      },
+      // 第二级下拉：再选该工程/站点下关联的监测对比数据
+      metricChoices() {
+        if (!this.ref) return []
+        const eid = this.activeEntityId
+        if (!eid || eid === 'all') return []
+        if (eid === 'joint:all') {
+          return this.isJoint
+            ? [
+              { id: 'total', label: '余姚站叠加入流（m³/s）', objId: 'total' },
+              { id: 'routedReservoir', label: '四库演进到流（m³/s）', objId: 'routedReservoir' },
+              { id: 'localInflow', label: '下游区间来水（m³/s）', objId: 'localInflow' },
+              { id: 'release', label: '四库同步下泄合计（m³/s）', objId: 'release' },
+            ]
+            : [{ id: 'release', label: '四库同步下泄合计（m³/s）', objId: 'release' }]
+        }
+        return (this.ref.objects || [])
+          .filter((o) => o.entityId === eid)
+          .map((o) => ({
+            id: o.metricId || o.key,
+            label: `${o.metricLabel || o.label}${o.unit ? '（' + o.unit + '）' : ''}`,
+            objId: o.id,
+          }))
+      },
+      activeMetricId() {
+        const list = this.metricChoices
+        if (!list.length) return ''
+        if (this.metricId && list.some((x) => x.id === this.metricId)) return this.metricId
+        return list[0].id
+      },
+      overview() { return ['stations', 'sections', 'tides', 'levees'].includes(this.activeTab) && this.activeEntityId === 'all' },
+      plotKey() {
+        if (this.overview) return ''
+        const hit = this.metricChoices.find((m) => m.id === this.activeMetricId)
+        return hit ? hit.objId : (this.objectId || '')
+      },
       obj() { return (this.overview || !this.ref || !this.plotKey) ? null : C.jointObject(this.ref, this.plotKey) },
+      chartUnitTitle() {
+        if (this.overview) {
+          if (this.activeTab === 'levees') return '最小安全超高（m）'
+          if (this.activeTab === 'tides') return '可自排总历时（h）'
+          return '最高水位（m）'
+        }
+        const u = this.obj?.unit || ''
+        if (u === 'm') {
+          if (this.obj?.metricId === 'opening') return '闸门开度（m）'
+          if (this.obj?.metricId === 'freeboard') return '安全超高（m）'
+          if (this.obj?.metricId === 'headDiff') return '自排水头差（m）'
+          return '水位（m）'
+        }
+        if (u === 'm³/s') return '流量（m³/s）'
+        if (u === 'mm') return '时段雨量（mm）'
+        if (u === '台') return '开机台数（台）'
+        return u
+      },
       chartSpec() {
-        if (this.activeTab === 'issues' || !this.ref) return null
-        if (this.overview) return D.focusStationsChart(this.columns.map((c) => ({ ...c, focusStations: this.points(c) })))
+        if (!this.ref) return null
+        if (this.overview) {
+          if (this.activeTab === 'levees') return D.leveeOverviewChart(this.columns)
+          if (this.activeTab === 'tides') return D.tideOverviewChart(this.columns, this.showObserved)
+          return D.focusStationsChart(this.columns.map((c) => ({ ...c, focusStations: this.points(c) })))
+        }
         if (!this.obj) return null
         if (this.activeTab === 'joint' && JOINT_SERIES_KEYS.includes(this.plotKey)) {
           return C.jointChart(this.columns, this.plotKey)
@@ -204,25 +365,42 @@
         return D.chart(this.columns, this.obj, this.showObserved)
       },
       conclusion() { return this.compareReady ? C.conclusion(this.formalColumns, this.task) : null },
-      findings() {
-        if (this.activeTab === 'issues' || !this.reviewTarget || !this.ref) return []
-        const target = this.reviewTarget
-        return C.interpretation(target, this.ref, this.overview ? this.activeTab : 'process',
-          this.plotKey, this.points(target), this.points(this.ref))
-      },
       reviewTarget() { return this.focus === this.ref ? (this.formalColumns[1] || this.columns[1] || this.ref) : this.focus },
-      flowRows() { return (this.isJoint && this.columns.length) ? C.flowRows(this.columns) : [] },
+      activeMatrix() {
+        return this.buildTabMatrix(this.activeTab)
+      },
+      colSpanPerMetric() {
+        return this.columns.length + (this.showObserved ? 1 : 0)
+      },
+      flowRows() {
+        if (!this.isJoint || !this.columns.length) return []
+        return C.flowRows(this.columns).map((row) => {
+          const isResFlow = row.id.startsWith('flow')
+          return {
+            ...row,
+            entityId: isResFlow ? ('res:' + row.id.slice(4)) : 'joint:all',
+            metricId: isResFlow ? 'outflow' : row.id,
+          }
+        })
+      },
       sectionRows() {
         if (!this.ref) return []
         return this.ref.sections
           .filter((row) => row.branch === this.branch)
           .map((row) => ({ ...row, cells: this.columns.map((c) => c.sections.find((p) => p.key === row.key)) }))
       },
-      stationRows() {
+      hydroRows() {
         if (!this.ref) return []
-        return this.ref.focusStations.map((row) => ({
+        return (this.ref.hydroStations || []).map((row) => ({
           ...row,
-          cells: this.columns.map((c) => c.focusStations.find((p) => p.key === row.key)),
+          cells: this.columns.map((c) => (c.hydroStations || []).find((p) => p.hydroKey === row.hydroKey) || row),
+        }))
+      },
+      leveeRows() {
+        if (!this.ref) return []
+        return (this.ref.levees || []).map((row, idx) => ({
+          ...row,
+          cells: this.columns.map((c) => c.levees[idx] || row),
         }))
       },
       gatePumpSummaryRows() {
@@ -231,6 +409,8 @@
         ;(this.ref.gates || []).forEach((g, idx) => {
           rows.push({
             id: 'flowEng' + g.key,
+            entityId: 'gate:' + g.key,
+            kind: 'gate',
             kindLabel: '水闸',
             name: g.name,
             specText: `${g.availHoles}/${g.totalHoles} 孔 · 设计 ${g.designFlow} m³/s`,
@@ -238,7 +418,9 @@
               const cg = c.gates[idx]
               return {
                 main: `${cg?.drainHrs ?? 0} h / ${cg?.totalVol ?? 0} 万m³`,
-                sub: cg?.hasTide ? `挡潮 ${cg.blockCount || 0} 次` : `开度 ${Number(cg?.opening || 0).toFixed(1)} m`,
+                peakFlow: cg?.maxFlow ?? 0,
+                openingText: `开度 ${Number(cg?.opening || 0).toFixed(1)}m · ${cg?.availHoles ?? 0}孔`,
+                sub: cg?.hasTide ? `峰流 ${cg?.maxFlow ?? 0}m³/s · 挡潮 ${cg.blockCount || 0} 次` : `峰流 ${cg?.maxFlow ?? 0}m³/s`,
               }
             }),
           })
@@ -246,6 +428,8 @@
         ;(this.ref.pumps || []).forEach((p, idx) => {
           rows.push({
             id: 'flowEng' + p.key,
+            entityId: 'pump:' + p.key,
+            kind: 'pump',
             kindLabel: '泵站',
             name: p.name,
             specText: `${p.availUnits || p.totalUnits || '—'} 台 · 装机 ${p.designFlow || '—'} m³/s`,
@@ -253,7 +437,9 @@
               const cp = c.pumps[idx]
               return {
                 main: `${cp?.runHrs ?? 0} h / ${cp?.totalVol ?? 0} 万m³`,
-                sub: `峰值 ${cp?.peakUnits ?? 0} 台 · ${cp?.maxFlow ?? 0} m³/s`,
+                peakFlow: cp?.maxFlow ?? 0,
+                openingText: `峰值 ${cp?.peakUnits ?? 0}/${cp?.availUnits ?? p.availUnits ?? 0} 台`,
+                sub: `峰流 ${cp?.maxFlow ?? 0} m³/s`,
               }
             }),
           })
@@ -306,7 +492,7 @@
             items.push({ label: `超保证水位站 ${c.redlines.overEnsureRivers.length} 站`, tab: 'stations', color: 'red' })
           }
           if (c.redlines.highRiskLevees.length) {
-            items.push({ label: `较大及以上风险堤段 ${c.redlines.highRiskLevees.length} 段`, tab: 'sections', color: 'orange' })
+            items.push({ label: `较大及以上风险堤段 ${c.redlines.highRiskLevees.length} 段`, tab: 'levees', color: 'orange' })
           }
           return { col: c, items }
         })
@@ -326,6 +512,8 @@
       reverse,
       changeTask(id, initial = false) {
         this.taskId = id
+        this.entityId = ''
+        this.metricId = ''
         this.objectId = ''
         this.inputGroup = '全部'
         this.diffOnly = false
@@ -346,7 +534,7 @@
         this.focusId = this.ids.includes(runId) ? runId : this.ids[1]
         const exercise = this.task.simulated && !input.length && this.hasReverseTriple
         this.showReverse = Boolean((wantRev || exercise) && this.availableReverseRun)
-        this.activeTab = this.unifiedTabs[0]?.id || 'issues'
+        this.activeTab = this.unifiedTabs[0]?.id || 'joint'
         if (!initial) this.syncUrl()
       },
       syncUrl() {
@@ -403,10 +591,697 @@
       points(c) {
         return this.activeTab === 'sections' ? c.sections.filter((s) => s.branch === this.branch) : c.focusStations
       },
+      onMetricsCheckChange(tabId, vals) {
+        if (!Array.isArray(vals) || !vals.length) {
+          ArcoVue.Message.warning('请至少保留 1 项对比指标')
+          return
+        }
+        this.selectedMetrics = { ...this.selectedMetrics, [tabId]: vals }
+      },
+      toggleChartDrawer() {
+        this.chartDrawerOpen = !this.chartDrawerOpen
+      },
+      openRowTrend(row) {
+        if (!row || !row.entityId) return
+        this.entityId = row.entityId
+        this.metricId = row.defaultMetric || ''
+        this.chartDrawerOpen = true
+        this.$nextTick(() => {
+          const list = this.metricChoices
+          if (list.length && (!this.metricId || !list.some((m) => m.id === this.metricId))) {
+            this.metricId = list[0].id
+          }
+        })
+      },
+      buildTabMatrix(tabId) {
+        const tabMeta = this.unifiedTabs.find((t) => t.id === tabId) || { id: tabId, title: tabId }
+        const metrics = TAB_METRICS[tabId] || []
+        const rows = []
+        const summaryLines = []
+        if (!this.ref || !this.columns.length) return { tabId, tabTitle: tabMeta.title, metrics, rows, summaryLines }
+        const cols = this.columns
+        const refCol = this.ref
+        const tgtCol = this.reviewTarget || cols[1] || refCol
+        const obsH = refCol.b?.obsHorizon != null ? Number(refCol.b.obsHorizon) : 36
+        const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : null)
+        const maxObsField = (series, field) => {
+          const pts = (series || []).filter((p) => p.relHour >= 0 && p.relHour <= obsH && p[field] != null)
+          if (!pts.length) return null
+          return Math.max(...pts.map((p) => Number(p[field])))
+        }
+        const fmtDiff = (val, base, digits = 2, lowerIsBetter = true) => {
+          const a = num(val), b = num(base)
+          if (a === null || b === null) return { diff: '', tone: '' }
+          const d = S.round(a - b, digits)
+          if (d === 0) return { diff: '持平', tone: '' }
+          const txt = (d > 0 ? '+' : '') + D.fmt(d, digits)
+          const tone = lowerIsBetter ? (d < 0 ? 'good' : 'bad') : (d > 0 ? 'good' : 'bad')
+          return { diff: txt, tone }
+        }
+
+        if (tabId === 'joint') {
+          if (refCol.res && refCol.res.length) {
+            rows.push({ id: 'grp-res', isGroup: true, groupLabel: '骨干水库群（一大三中）' })
+            refCol.res.forEach((r0, idx) => {
+              const sp = r0.spec
+              const obsLv = maxObsField(r0.series, 'observedLevel')
+              const obsOut = maxObsField(r0.series, 'obsOutflow')
+              const obsOverFlood = (r0.series || []).filter((p) => p.relHour >= 0 && p.relHour <= obsH && p.observedLevel != null && Number(p.observedLevel) >= Number(sp.floodLimit)).length
+              const obsPts = (r0.series || []).filter((p) => p.relHour >= 0 && p.relHour <= obsH && p.observedLevel != null)
+              const obsEndLv = obsPts.length ? Number(obsPts.at(-1).observedLevel) : null
+              rows.push({
+                id: 'res-' + sp.key,
+                name: sp.name,
+                sub: `汛限 ${D.fmt(sp.floodLimit)}m · 防洪高 ${D.fmt(sp.floodHigh)}m`,
+                entityId: 'res:' + sp.key,
+                defaultMetric: 'level',
+                cells: {
+                  maxLevel: {
+                    obs: { text: obsLv != null ? `${D.fmt(obsLv)}` : '—', sub: obsLv != null ? `0–${obsH}h实测峰` : '' },
+                    schemes: cols.map((c, ci) => {
+                      const st = c.res[idx].stats
+                      const df = ci ? fmtDiff(st.maxLevel, r0.stats.maxLevel, 2, true) : { diff: '', tone: '' }
+                      return {
+                        text: D.fmt(st.maxLevel),
+                        diff: df.diff,
+                        diffTone: df.tone,
+                        tag: st.riskStatus,
+                        tagColor: st.riskStatus === '超设计' ? 'red' : st.riskStatus === '超汛限' ? 'orange' : 'green',
+                        sub: st.maxLevelTime || '',
+                      }
+                    }),
+                  },
+                  outflowPeak: {
+                    obs: { text: obsOut != null ? `${D.fmt(obsOut, 1)}` : '—', sub: obsOut != null ? `0–${obsH}h实测峰` : '' },
+                    schemes: cols.map((c, ci) => {
+                      const st = c.res[idx].stats
+                      const df = ci ? fmtDiff(st.outflowPeak, r0.stats.outflowPeak, 1, true) : { diff: '', tone: '' }
+                      return { text: D.fmt(st.outflowPeak, 1), diff: df.diff, diffTone: df.tone, sub: `安全泄量 ${sp.safeDischarge}` }
+                    }),
+                  },
+                  inflowPeak: {
+                    obs: { text: '—', sub: '' },
+                    schemes: cols.map((c, ci) => {
+                      const st = c.res[idx].stats
+                      const df = ci ? fmtDiff(st.inflowPeak, r0.stats.inflowPeak, 1, true) : { diff: '', tone: '' }
+                      return { text: D.fmt(st.inflowPeak, 1), diff: df.diff, diffTone: df.tone, sub: `来水 ${D.fmt(st.totalInflowVol, 0)}万m³` }
+                    }),
+                  },
+                  peakReduction: {
+                    obs: { text: '—', sub: '' },
+                    schemes: cols.map((c, ci) => {
+                      const st = c.res[idx].stats
+                      const df = ci ? fmtDiff(st.peakReduction, r0.stats.peakReduction, 1, false) : { diff: '', tone: '' }
+                      return {
+                        text: st.peakReduction != null ? `${D.fmt(st.peakReduction, 1)}%` : '—',
+                        diff: df.diff,
+                        diffTone: df.tone,
+                        sub: `削峰 ${D.fmt(st.peakReductionFlow, 1)} · 滞后 ${st.peakLagHours ?? 0}h`,
+                      }
+                    }),
+                  },
+                  overFloodHrs: {
+                    obs: { text: obsPts.length ? `${obsOverFlood} h` : '—', sub: obsLv != null ? `距防洪高 ${D.fmt(sp.floodHigh - obsLv)}m` : '' },
+                    schemes: cols.map((c, ci) => {
+                      const st = c.res[idx].stats
+                      const margin = S.round(Number(sp.floodHigh) - Number(st.maxLevel), 2)
+                      const refMargin = S.round(Number(sp.floodHigh) - Number(r0.stats.maxLevel), 2)
+                      const df = ci ? fmtDiff(margin, refMargin, 2, false) : { diff: '', tone: '' }
+                      return { text: `${st.overFloodHrs ?? 0} h`, diff: df.diff, diffTone: df.tone, sub: `距防洪高 ${margin >= 0 ? '+' : ''}${D.fmt(margin)}m` }
+                    }),
+                  },
+                  storageEnd: {
+                    obs: { text: obsEndLv != null ? `期末 ${D.fmt(obsEndLv)}m` : '—', sub: '' },
+                    schemes: cols.map((c, ci) => {
+                      const st = c.res[idx].stats
+                      const df = ci ? fmtDiff(st.storageChange, r0.stats.storageChange, 1, false) : { diff: '', tone: '' }
+                      return { text: `${Number(st.storageChange) >= 0 ? '+' : ''}${D.fmt(st.storageChange, 1)}`, diff: df.diff, diffTone: df.tone, sub: `期末 ${D.fmt(st.endLevel)}m` }
+                    }),
+                  },
+                  supplyDays: {
+                    obs: { text: '—', sub: '' },
+                    schemes: cols.map((c, ci) => {
+                      const st = c.res[idx].stats
+                      const df = ci ? fmtDiff(st.supplyDays, r0.stats.supplyDays, 0, false) : { diff: '', tone: '' }
+                      return { text: String(st.supplyDays ?? '—'), diff: df.diff, diffTone: df.tone, sub: `日供 ${sp.dailySupply}万m³` }
+                    }),
+                  },
+                  maxFallRate: {
+                    obs: { text: '—', sub: '' },
+                    schemes: cols.map((c, ci) => {
+                      const st = c.res[idx].stats
+                      const df = ci ? fmtDiff(st.maxFallRate, r0.stats.maxFallRate, 3, true) : { diff: '', tone: '' }
+                      return { text: D.fmt(st.maxFallRate, 3), diff: df.diff, diffTone: df.tone, sub: `涨率 ${D.fmt(st.maxRiseRate, 3)}` }
+                    }),
+                  },
+                  areaRain: {
+                    obs: { text: '—', sub: '' },
+                    schemes: cols.map((c) => ({ text: D.fmt(c.res[idx].stats.areaRain, 1), diff: '', diffTone: '', sub: '' })),
+                  },
+                },
+              })
+            })
+          }
+          if (this.isJoint && this.flowRows.length) {
+            rows.push({ id: 'grp-joint', isGroup: true, groupLabel: '四库下泄与下游演进关键节点' })
+            const jointOnlyRows = this.flowRows.filter((r) => !r.id.startsWith('flow'))
+            jointOnlyRows.forEach((fr) => {
+              const emptyCell = () => ({ obs: { text: '—', sub: '' }, schemes: cols.map(() => ({ text: '—', diff: '', diffTone: '', sub: '' })) })
+              rows.push({
+                id: 'jt-' + fr.id,
+                name: fr.label,
+                sub: `起报后 0–${fr.cells[0]?.hours || 48} h 演进`,
+                entityId: 'joint:all',
+                defaultMetric: fr.id,
+                cells: {
+                  maxLevel: emptyCell(),
+                  outflowPeak: {
+                    obs: { text: '—', sub: '' },
+                    schemes: fr.cells.map((cell, ci) => {
+                      const df = ci ? fmtDiff(cell.value, fr.cells[0].value, 1, true) : { diff: '', tone: '' }
+                      return { text: D.fmt(cell.value, 1), diff: df.diff, diffTone: df.tone, sub: cell.time || '' }
+                    }),
+                  },
+                  inflowPeak: emptyCell(),
+                  peakReduction: emptyCell(),
+                  overFloodHrs: emptyCell(),
+                  storageEnd: emptyCell(),
+                  supplyDays: emptyCell(),
+                  maxFallRate: emptyCell(),
+                  areaRain: emptyCell(),
+                },
+              })
+            })
+          }
+          const refRed = refCol.agg.jointPeakReduction
+          const tgtRed = tgtCol.agg.jointPeakReduction
+          const redDiff = (num(tgtRed) !== null && num(refRed) !== null) ? S.round(tgtRed - refRed, 1) : null
+          summaryLines.push(`水库防洪安全：${cols.map((c) => `${c.title}超汛限 ${c.overview.flood} 座 / 超设计 ${c.overview.design} 座`).join('；')}。`)
+          if (redDiff !== null && tgtCol !== refCol) {
+            summaryLines.push(`联合削峰与保供：${tgtCol.title}四库联合削峰率 ${D.fmt(tgtRed, 1)}%（较参照 ${redDiff >= 0 ? '+' : ''}${D.fmt(redDiff, 1)}%），洪后最短保供 ${tgtCol.agg.minSupplyDays ?? '—'} 天（参照 ${refCol.agg.minSupplyDays ?? '—'} 天）。`)
+          }
+          if (this.isJoint) {
+            const totalRow = this.flowRows.find((r) => r.id === 'total')
+            if (totalRow && totalRow.cells.length > 1) {
+              const df = fmtDiff(totalRow.cells[1].value, totalRow.cells[0].value, 1, true)
+              summaryLines.push(`下游叠加防洪：${cols[1].title}余姚站叠加入流峰 ${D.fmt(totalRow.cells[1].value, 1)} m³/s（较参照 ${df.diff || '持平'}），余姚站最高水位 ${D.fmt(cols[1].b.summary.yuyaoPeak)} m（参照 ${D.fmt(refCol.b.summary.yuyaoPeak)} m）。`)
+            }
+          }
+        } else if (tabId === 'sections') {
+          this.sectionRows.forEach((row) => {
+            rows.push({
+              id: 'sec-' + row.key,
+              name: row.name,
+              sub: `${row.river || ''} ${row.chainage || ''} · 警 ${row.warn ?? '—'} / 保 ${row.ensure ?? '—'}m`,
+              entityId: 'sec:' + row.key,
+              defaultMetric: 'level',
+              cells: {
+                maxLevel: {
+                  obs: { text: row.obsMaxLevel != null ? D.fmt(row.obsMaxLevel) : '—', sub: row.obsMaxLevel != null ? `0–${obsH}h实测峰` : '' },
+                  schemes: row.cells.map((pt, ci) => {
+                    const df = ci ? fmtDiff(pt.maxLevel, row.maxLevel, 2, true) : { diff: '', tone: '' }
+                    return {
+                      text: D.fmt(pt.maxLevel),
+                      diff: df.diff,
+                      diffTone: df.tone,
+                      tag: pt.status,
+                      tagColor: pt.status === '超保证' ? 'red' : pt.status === '超警戒' ? 'orange' : pt.status === '正常' ? 'green' : 'gray',
+                      sub: pt.maxTime || '',
+                    }
+                  }),
+                },
+                freeboard: {
+                  obs: { text: row.obsFreeboard != null ? D.fmt(row.obsFreeboard) : '—', sub: row.crest != null ? `堤顶 ${D.fmt(row.crest)}m` : '' },
+                  schemes: row.cells.map((pt, ci) => {
+                    const df = ci ? fmtDiff(pt.freeboard, row.freeboard, 2, false) : { diff: '', tone: '' }
+                    return { text: pt.freeboard != null ? D.fmt(pt.freeboard) : '—', diff: df.diff, diffTone: df.tone, sub: pt.crest != null ? `堤顶 ${D.fmt(pt.crest)}m` : '' }
+                  }),
+                },
+                overWarnHrs: {
+                  obs: { text: row.obsOverWarnHrs != null ? `${row.obsOverWarnHrs} / ${row.obsOverEnsureHrs ?? 0}` : '—', sub: '超警 / 超保' },
+                  schemes: row.cells.map((pt, ci) => {
+                    const df = ci ? fmtDiff(pt.overEnsureHrs, row.overEnsureHrs, 0, true) : { diff: '', tone: '' }
+                    return { text: `${pt.overWarnHrs ?? 0} / ${pt.overEnsureHrs ?? 0}`, diff: df.diff, diffTone: df.tone, sub: '超警 / 超保' }
+                  }),
+                },
+                riseFall: {
+                  obs: { text: '—', sub: '' },
+                  schemes: row.cells.map((pt) => ({
+                    text: pt.maxRise != null ? `+${D.fmt(pt.maxRise)}` : '—',
+                    diff: '',
+                    diffTone: '',
+                    sub: pt.endDrop != null ? `退水 -${D.fmt(pt.endDrop)}m` : '',
+                  })),
+                },
+              },
+            })
+          })
+          const branchObj = this.branches.find((b) => b.key === this.branch)
+          const bName = branchObj ? branchObj.name.split('（')[0] : '当前支流'
+          const perColStats = cols.map((c) => {
+            const list = (c.sections || []).filter((s) => s.branch === this.branch)
+            const guar = list.filter((s) => s.status === '超保证').length
+            const warn = list.filter((s) => s.status === '超警戒').length
+            const worst = list.slice().sort((a, b) => Number(b.maxLevel || 0) - Number(a.maxLevel || 0))[0]
+            return `${c.title}：超保 ${guar} / 超警 ${warn} 断面${worst ? `（最高 ${worst.name} ${D.fmt(worst.maxLevel)}m）` : ''}`
+          })
+          summaryLines.push(`${bName}全线对比：${perColStats.join('；')}。`)
+        } else if (tabId === 'stations') {
+          this.hydroRows.forEach((row) => {
+            rows.push({
+              id: 'hy-' + row.hydroKey,
+              name: row.name,
+              sub: `警 ${row.warn ?? '—'} / 保 ${row.ensure ?? '—'}m${row.stationCode ? ' · ' + row.stationCode : ''}`,
+              tags: row.typeTags,
+              entityId: 'hydro:' + row.hydroKey,
+              defaultMetric: 'level',
+              cells: {
+                maxLevel: {
+                  obs: { text: row.obsMaxLevel != null ? D.fmt(row.obsMaxLevel) : '—', sub: row.obsMaxLevel != null ? `0–${obsH}h实测峰` : '' },
+                  schemes: row.cells.map((pt, ci) => {
+                    const df = ci ? fmtDiff(pt.maxLevel, row.maxLevel, 2, true) : { diff: '', tone: '' }
+                    return {
+                      text: D.fmt(pt.maxLevel),
+                      diff: df.diff,
+                      diffTone: df.tone,
+                      tag: pt.status,
+                      tagColor: pt.status === '超保证' ? 'red' : pt.status === '超警戒' ? 'orange' : pt.status === '正常' ? 'green' : 'gray',
+                      sub: pt.maxTime || '',
+                    }
+                  }),
+                },
+                overWarnHrs: {
+                  obs: { text: row.obsOverWarnHrs != null ? `${row.obsOverWarnHrs} / ${row.obsOverEnsureHrs ?? 0}` : '—', sub: '超警 / 超保' },
+                  schemes: row.cells.map((pt, ci) => {
+                    const df = ci ? fmtDiff(pt.overEnsureHrs, row.overEnsureHrs, 0, true) : { diff: '', tone: '' }
+                    return { text: `${pt.overWarnHrs ?? 0} / ${pt.overEnsureHrs ?? 0}`, diff: df.diff, diffTone: df.tone, sub: '超警 / 超保' }
+                  }),
+                },
+                maxFlow: {
+                  obs: { text: row.obsMaxFlow != null ? D.fmt(row.obsMaxFlow, 1) : '—', sub: row.obsMaxFlow != null ? '实测峰' : '' },
+                  schemes: row.cells.map((pt, ci) => {
+                    const df = ci ? fmtDiff(pt.maxFlow, row.maxFlow, 1, true) : { diff: '', tone: '' }
+                    return { text: pt.maxFlow != null ? D.fmt(pt.maxFlow, 1) : '—', diff: df.diff, diffTone: df.tone, sub: pt.maxFlowTime || '' }
+                  }),
+                },
+                rainTotal: {
+                  obs: { text: row.obsRainTotal != null ? D.fmt(row.obsRainTotal, 1) : '—', sub: row.obsRainTotal != null ? `0–${obsH}h实测` : '' },
+                  schemes: row.cells.map((pt) => ({
+                    text: pt.rainTotal != null ? D.fmt(pt.rainTotal, 1) : '—',
+                    diff: '',
+                    diffTone: '',
+                    sub: pt.hasRain ? '预见期累计' : '',
+                  })),
+                },
+                riseEnd: {
+                  obs: { text: row.obsMaxRise != null ? `+${D.fmt(row.obsMaxRise)}` : '—', sub: row.obsEndLevel != null ? `期末 ${D.fmt(row.obsEndLevel)}m` : '' },
+                  schemes: row.cells.map((pt) => ({
+                    text: pt.maxRise != null ? `+${D.fmt(pt.maxRise)}` : '—',
+                    diff: '',
+                    diffTone: '',
+                    sub: pt.endLevel != null ? `期末 ${D.fmt(pt.endLevel)}m` : '',
+                  })),
+                },
+              },
+            })
+          })
+          summaryLines.push(`河道水文站汇总：${cols.map((c) => `${c.title}超保证 ${c.overview.guar} 站 / 超警戒 ${c.overview.warn} 站（余姚站峰 ${D.fmt(c.b.summary.yuyaoPeak)}m）`).join('；')}。`)
+          if (this.showObserved) {
+            const yyRow = this.hydroRows.find((r) => r.name.includes('余姚'))
+            if (yyRow && yyRow.obsMaxLevel != null) {
+              summaryLines.push(`实况对照（0–${obsH}h）：余姚站实测最高水位 ${D.fmt(yyRow.obsMaxLevel)} m，已单列于表格各指标左侧供同窗比对。`)
+            }
+          }
+        } else if (tabId === 'works') {
+          const gates0 = refCol.gates || []
+          const pumps0 = refCol.pumps || []
+          if (gates0.length) {
+            rows.push({ id: 'grp-gate', isGroup: true, groupLabel: `重点水闸（${gates0.length} 座）` })
+            gates0.forEach((g0, idx) => {
+              const obsPts = (g0.series || []).filter((p) => p.relHour >= 0 && p.relHour <= obsH && p.obsFlow != null)
+              const obsDrainHrs = obsPts.filter((p) => p.obsIsOpen).length
+              const obsVol = S.round(obsPts.reduce((s, p) => s + Number(p.obsFlow || 0) * 0.36, 0), 0)
+              const obsMaxFlow = obsPts.length ? Math.max(...obsPts.map((p) => Number(p.obsFlow || 0))) : null
+              const obsMaxOpen = obsPts.length ? Math.max(...obsPts.map((p) => Number(p.obsOpening || 0))) : null
+              const obsSwitch = (g0.obsSwitchEvents || []).filter((e) => e.relHour >= 0 && e.relHour <= obsH).length
+              const obsInnerPeak = maxObsField(g0.series, 'obsInner')
+              rows.push({
+                id: 'g-' + g0.key,
+                name: g0.name,
+                sub: `${g0.availHoles}/${g0.totalHoles} 孔 · 设计 ${g0.designFlow} m³/s`,
+                tags: [{ text: '水闸', color: 'arcoblue' }],
+                entityId: 'gate:' + g0.key,
+                defaultMetric: 'flow',
+                cells: {
+                  drainVol: {
+                    obs: { text: obsPts.length ? `${obsDrainHrs}h / ${obsVol}` : '—', sub: obsPts.length ? `0–${obsH}h实测` : '' },
+                    schemes: cols.map((c, ci) => {
+                      const cg = c.gates[idx]
+                      const df = ci ? fmtDiff(cg.totalVol, g0.totalVol, 0, false) : { diff: '', tone: '' }
+                      return { text: `${cg.drainHrs ?? 0}h / ${cg.totalVol ?? 0}`, diff: df.diff, diffTone: df.tone, sub: '历时 / 万m³' }
+                    }),
+                  },
+                  maxFlow: {
+                    obs: { text: obsMaxFlow != null ? D.fmt(obsMaxFlow, 1) : '—', sub: '' },
+                    schemes: cols.map((c, ci) => {
+                      const cg = c.gates[idx]
+                      const df = ci ? fmtDiff(cg.maxFlow, g0.maxFlow, 1, false) : { diff: '', tone: '' }
+                      return { text: D.fmt(cg.maxFlow, 1), diff: df.diff, diffTone: df.tone, sub: `设计 ${cg.designFlow}` }
+                    }),
+                  },
+                  openingUnits: {
+                    obs: { text: obsMaxOpen != null ? `开度 ${D.fmt(obsMaxOpen, 1)}m` : '—', sub: obsPts.length ? `${g0.availHoles}孔` : '' },
+                    schemes: cols.map((c, ci) => {
+                      const cg = c.gates[idx]
+                      const df = ci ? fmtDiff(cg.opening, g0.opening, 1, false) : { diff: '', tone: '' }
+                      return { text: `开度 ${D.fmt(cg.opening, 1)}m`, diff: df.diff, diffTone: df.tone, sub: `${cg.availHoles}/${cg.totalHoles} 孔` }
+                    }),
+                  },
+                  switchCount: {
+                    obs: { text: obsPts.length ? `${obsSwitch} 次` : '—', sub: '' },
+                    schemes: cols.map((c, ci) => {
+                      const cg = c.gates[idx]
+                      const cnt = (cg.switchEvents || []).length
+                      const refCnt = (g0.switchEvents || []).length
+                      const df = ci ? fmtDiff(cnt, refCnt, 0, true) : { diff: '', tone: '' }
+                      return { text: `${cnt} 次`, diff: df.diff, diffTone: df.tone, sub: '开闭切换' }
+                    }),
+                  },
+                  utilization: {
+                    obs: { text: '—', sub: '' },
+                    schemes: cols.map((c) => {
+                      const cg = c.gates[idx]
+                      const pct = cg.totalHoles ? Math.round((cg.availHoles / cg.totalHoles) * 100) : 0
+                      return { text: cg.hasTide ? `挡潮 ${cg.blockCount || 0} 次` : `孔用 ${pct}%`, diff: '', diffTone: '', sub: cg.hasTide ? `孔用 ${pct}%` : '内河节制' }
+                    }),
+                  },
+                  innerPeak: {
+                    obs: { text: obsInnerPeak != null ? D.fmt(obsInnerPeak) : '—', sub: '' },
+                    schemes: cols.map((c, ci) => {
+                      const cg = c.gates[idx]
+                      const df = ci ? fmtDiff(cg.innerPeak, g0.innerPeak, 2, true) : { diff: '', tone: '' }
+                      return { text: D.fmt(cg.innerPeak), diff: df.diff, diffTone: df.tone, sub: cg.innerPeakTime || '' }
+                    }),
+                  },
+                },
+              })
+            })
+          }
+          if (pumps0.length) {
+            rows.push({ id: 'grp-pump', isGroup: true, groupLabel: `重点泵站（${pumps0.length} 座）` })
+            pumps0.forEach((p0, idx) => {
+              const obsPts = (p0.series || []).filter((p) => p.relHour >= 0 && p.relHour <= obsH && p.obsFlow != null)
+              const obsRunHrs = obsPts.filter((p) => p.obsRunning).length
+              const obsVol = S.round(obsPts.reduce((s, p) => s + Number(p.obsFlow || 0) * 0.36, 0), 0)
+              const obsMaxFlow = obsPts.length ? Math.max(...obsPts.map((p) => Number(p.obsFlow || 0))) : null
+              const obsPeakUnits = obsPts.length ? Math.max(...obsPts.map((p) => Number(p.obsUnits || 0))) : null
+              const obsSwitch = (p0.obsSwitchEvents || []).filter((e) => e.relHour >= 0 && e.relHour <= obsH).length
+              const obsLvPeak = maxObsField(p0.series, 'obsLevel')
+              rows.push({
+                id: 'p-' + p0.key,
+                name: p0.name,
+                sub: `${p0.availUnits || p0.totalUnits} 台 · 装机 ${p0.designFlow} m³/s`,
+                tags: [{ text: '泵站', color: 'cyan' }],
+                entityId: 'pump:' + p0.key,
+                defaultMetric: 'flow',
+                cells: {
+                  drainVol: {
+                    obs: { text: obsPts.length ? `${obsRunHrs}h / ${obsVol}` : '—', sub: obsPts.length ? `0–${obsH}h实测` : '' },
+                    schemes: cols.map((c, ci) => {
+                      const cp = c.pumps[idx]
+                      const df = ci ? fmtDiff(cp.totalVol, p0.totalVol, 0, false) : { diff: '', tone: '' }
+                      return { text: `${cp.runHrs ?? 0}h / ${cp.totalVol ?? 0}`, diff: df.diff, diffTone: df.tone, sub: '历时 / 万m³' }
+                    }),
+                  },
+                  maxFlow: {
+                    obs: { text: obsMaxFlow != null ? D.fmt(obsMaxFlow, 1) : '—', sub: '' },
+                    schemes: cols.map((c, ci) => {
+                      const cp = c.pumps[idx]
+                      const df = ci ? fmtDiff(cp.maxFlow, p0.maxFlow, 1, false) : { diff: '', tone: '' }
+                      return { text: D.fmt(cp.maxFlow, 1), diff: df.diff, diffTone: df.tone, sub: `设计 ${cp.designFlow}` }
+                    }),
+                  },
+                  openingUnits: {
+                    obs: { text: obsPeakUnits != null ? `峰 ${obsPeakUnits}/${p0.availUnits} 台` : '—', sub: '' },
+                    schemes: cols.map((c, ci) => {
+                      const cp = c.pumps[idx]
+                      const df = ci ? fmtDiff(cp.peakUnits, p0.peakUnits, 0, false) : { diff: '', tone: '' }
+                      return { text: `峰 ${cp.peakUnits ?? 0}/${cp.availUnits} 台`, diff: df.diff, diffTone: df.tone, sub: `开机 ${cp.effStart}m` }
+                    }),
+                  },
+                  switchCount: {
+                    obs: { text: obsPts.length ? `${obsSwitch} 次` : '—', sub: '' },
+                    schemes: cols.map((c, ci) => {
+                      const cp = c.pumps[idx]
+                      const cnt = (cp.switchEvents || []).length
+                      const refCnt = (p0.switchEvents || []).length
+                      const df = ci ? fmtDiff(cnt, refCnt, 0, true) : { diff: '', tone: '' }
+                      return { text: `${cnt} 次`, diff: df.diff, diffTone: df.tone, sub: '启停切换' }
+                    }),
+                  },
+                  utilization: {
+                    obs: { text: obsPeakUnits != null && p0.availUnits ? `${Math.round((obsPeakUnits / p0.availUnits) * 100)}%` : '—', sub: '' },
+                    schemes: cols.map((c) => {
+                      const cp = c.pumps[idx]
+                      const pct = cp.availUnits ? Math.round(((cp.peakUnits || 0) / cp.availUnits) * 100) : 0
+                      return { text: `${pct}%`, diff: '', diffTone: '', sub: '峰值台数比' }
+                    }),
+                  },
+                  innerPeak: {
+                    obs: { text: obsLvPeak != null ? D.fmt(obsLvPeak) : '—', sub: '' },
+                    schemes: cols.map((c, ci) => {
+                      const cp = c.pumps[idx]
+                      const df = ci ? fmtDiff(cp.inPeak, p0.inPeak, 2, true) : { diff: '', tone: '' }
+                      return { text: D.fmt(cp.inPeak), diff: df.diff, diffTone: df.tone, sub: cp.inPeakTime || '' }
+                    }),
+                  },
+                },
+              })
+            })
+          }
+          summaryLines.push(`水闸自排与泵站强排分项统计：${cols.map((c) => `${c.title} 水闸自排 ${c.agg.gateVolSum ?? 0} 万m³ / 泵站强排 ${c.agg.pumpVolSum ?? 0} 万m³（运行 ${c.agg.pumpRunHoursSum ?? 0} 站·h）`).join('；')}。`)
+        } else if (tabId === 'tides') {
+          ;(refCol.tides || []).forEach((td0, idx) => {
+            rows.push({
+              id: 'td-' + td0.key,
+              name: td0.name,
+              sub: `${td0.seaArea || '外江潮位边界'} · ${td0.dataSource || td0.source || ''}`,
+              entityId: 'tide:' + td0.key,
+              defaultMetric: 'headDiff',
+              cells: {
+                drainHrs: {
+                  obs: { text: td0.obsDrainHrs != null ? `${td0.obsDrainHrs} / ${td0.obsBackwaterHrs}` : '—', sub: td0.obsDrainHrs != null ? `0–${obsH}h实测` : '' },
+                  schemes: cols.map((c, ci) => {
+                    const td = c.tides[idx]
+                    const df = ci ? fmtDiff(td.drainHrs, td0.drainHrs, 0, false) : { diff: '', tone: '' }
+                    return { text: `${td.drainHrs ?? 0} / ${td.backwaterHrs ?? 0}`, diff: df.diff, diffTone: df.tone, sub: '自排 / 顶托' }
+                  }),
+                },
+                windowInfo: {
+                  obs: { text: '—', sub: '' },
+                  schemes: cols.map((c, ci) => {
+                    const td = c.tides[idx]
+                    const df = ci ? fmtDiff(td.drainWindowCount, td0.drainWindowCount, 0, false) : { diff: '', tone: '' }
+                    return { text: `${td.drainWindowCount ?? 0} 个窗`, diff: df.diff, diffTone: df.tone, sub: `首窗 ${td.firstDrainText || '—'}` }
+                  }),
+                },
+                headDiff: {
+                  obs: { text: td0.obsMaxHeadDiff != null ? `${td0.obsMaxHeadDiff >= 0 ? '+' : ''}${D.fmt(td0.obsMaxHeadDiff)}` : '—', sub: '' },
+                  schemes: cols.map((c, ci) => {
+                    const td = c.tides[idx]
+                    const df = ci ? fmtDiff(td.maxHeadDiff, td0.maxHeadDiff, 2, false) : { diff: '', tone: '' }
+                    return {
+                      text: td.maxHeadDiff != null ? `${td.maxHeadDiff >= 0 ? '+' : ''}${D.fmt(td.maxHeadDiff)}` : '—',
+                      diff: df.diff,
+                      diffTone: df.tone,
+                      sub: `内河峰 ${D.fmt(td.innerPeak)}m`,
+                    }
+                  }),
+                },
+                maxTide: {
+                  obs: { text: td0.obsMaxTide != null ? D.fmt(td0.obsMaxTide) : '—', sub: '' },
+                  schemes: cols.map((c) => {
+                    const td = c.tides[idx]
+                    return { text: D.fmt(td.maxTide), diff: '', diffTone: '', sub: td.maxTideTime || '' }
+                  }),
+                },
+              },
+            })
+          })
+          const tideSumStr = cols.map((c) => {
+            const sumDrain = (c.tides || []).reduce((s, x) => s + Number(x.drainHrs || 0), 0)
+            const sumBack = (c.tides || []).reduce((s, x) => s + Number(x.backwaterHrs || 0), 0)
+            return `${c.title}累计可自排 ${sumDrain} h / 顶托 ${sumBack} h`
+          }).join('；')
+          summaryLines.push(`外江潮位边界自排窗口汇总：${tideSumStr}。`)
+        } else if (tabId === 'levees') {
+          this.leveeRows.forEach((row) => {
+            const st = refCol.rivers.find((s) => s.key === row.stationKey)
+            const obsMaxLv = st ? maxObsField(st.series, 'observed') : null
+            const obsFb = (obsMaxLv != null && Number.isFinite(Number(row.minCrest))) ? S.round(Number(row.minCrest) - obsMaxLv, 2) : null
+            const obsWarnH = st ? (st.series || []).filter((p) => p.relHour >= 0 && p.relHour <= obsH && p.observed != null && Number(p.observed) >= Number(row.warn)).length : null
+            const obsEnsH = st ? (st.series || []).filter((p) => p.relHour >= 0 && p.relHour <= obsH && p.observed != null && Number(p.observed) >= Number(row.ensure)).length : null
+            rows.push({
+              id: 'lv-' + row.key,
+              name: row.name.split('（')[0],
+              sub: `${row.bank} · ${D.fmt(row.lengthKm, 1)} km · 关联 ${row.stationName}`,
+              entityId: 'levee:' + row.key,
+              defaultMetric: 'freeboard',
+              cells: {
+                freeboard: {
+                  obs: { text: obsFb != null ? `${D.fmt(obsFb)}` : '—', sub: obsFb != null ? `0–${obsH}h实测余高` : '' },
+                  schemes: row.cells.map((lv, ci) => {
+                    const df = ci ? fmtDiff(lv.freeboard, row.freeboard, 2, false) : { diff: '', tone: '' }
+                    return { text: D.fmt(lv.freeboard), diff: df.diff, diffTone: df.tone, tag: lv.risk, tagColor: lv.riskTagColor, sub: `堤顶 ${D.fmt(lv.minCrest)}m` }
+                  }),
+                },
+                maxLevel: {
+                  obs: { text: obsMaxLv != null ? D.fmt(obsMaxLv) : '—', sub: '' },
+                  schemes: row.cells.map((lv, ci) => {
+                    const df = ci ? fmtDiff(lv.maxLevel, row.maxLevel, 2, true) : { diff: '', tone: '' }
+                    return { text: D.fmt(lv.maxLevel), diff: df.diff, diffTone: df.tone, sub: lv.maxTime || '' }
+                  }),
+                },
+                overEnsureHrs: {
+                  obs: { text: obsWarnH != null ? `${obsWarnH} / ${obsEnsH}` : '—', sub: '超警 / 超保' },
+                  schemes: row.cells.map((lv, ci) => {
+                    const df = ci ? fmtDiff(lv.overEnsureHrs, row.overEnsureHrs, 0, true) : { diff: '', tone: '' }
+                    return { text: `${lv.overWarnHrs ?? 0} / ${lv.overEnsureHrs ?? 0}`, diff: df.diff, diffTone: df.tone, sub: '超警 / 超保' }
+                  }),
+                },
+                lengthRisk: {
+                  obs: { text: `${D.fmt(row.lengthKm, 1)} km`, sub: `堤顶 ${D.fmt(row.minCrest)}m` },
+                  schemes: row.cells.map((lv) => ({
+                    text: `${D.fmt(lv.lengthKm, 1)} km`,
+                    diff: '',
+                    diffTone: '',
+                    sub: `左${D.fmt(lv.crestLeft)}/右${D.fmt(lv.crestRight)}m`,
+                  })),
+                },
+              },
+            })
+          })
+          summaryLines.push(`堤防安全总结：${cols.map((c) => `${c.title}超堤顶 ${c.overview.overTop.count} 段（${D.fmt(c.overview.overTop.km, 1)}km），超保证未达堤顶 ${c.overview.guarToTop.count} 段（${D.fmt(c.overview.guarToTop.km, 1)}km），最薄弱余高 ${D.fmt(c.worst?.freeboard)}m`).join('；')}。`)
+        }
+        return { tabId, tabTitle: tabMeta.title, metrics, rows, summaryLines }
+      },
+      onExportExcel(mode) {
+        if (!this.ref || !this.columns.length) return
+        const tabsToExport = mode === 'all'
+          ? this.unifiedTabs
+          : this.unifiedTabs.filter((t) => t.id === this.activeTab)
+        const sheets = []
+        const makeRow = (cells, styleId) => `<Row>${cells.map((v) => `<Cell${styleId ? ` ss:StyleID="${styleId}"` : ''}><Data ss:Type="String">${xmlEsc(v)}</Data></Cell>`).join('')}</Row>`
+
+        if (mode === 'all') {
+          const sumRows = [
+            makeRow(['调度方案', '方案名称', '水库超汛限/超设计', '河道超警/超保', '堤防超堤顶/保证至堤顶', '调度合规', '调度效益'], 'hdr'),
+          ]
+          this.columns.forEach((c) => {
+            sumRows.push(makeRow([
+              c.title,
+              c.run.name,
+              this.hasRes ? `${c.overview.flood}座 / ${c.overview.design}座` : '—',
+              this.hasRiver ? `${c.overview.warn}站 / ${c.overview.guar}站` : '—',
+              this.hasRiver ? `${c.overview.overTop.count}段(${D.fmt(c.overview.overTop.km, 1)}km) / ${c.overview.guarToTop.count}段(${D.fmt(c.overview.guarToTop.km, 1)}km)` : '—',
+              c.audit.compliance,
+              c.audit.benefit,
+            ]))
+          })
+          sheets.push({ name: '方案比选汇总', xml: sumRows.join('') })
+        }
+
+        tabsToExport.forEach((tb) => {
+          const mat = this.buildTabMatrix(tb.id)
+          const exportMetrics = mode === 'all' ? mat.metrics : mat.metrics.filter((m) => (this.selectedMetrics[tb.id] || []).includes(m.key))
+          const header = ['工程 / 测站', '特征说明']
+          exportMetrics.forEach((m) => {
+            const label = m.label + (m.unit ? `(${m.unit})` : '')
+            if (this.showObserved) header.push(`${label}-实况`)
+            this.columns.forEach((c) => header.push(`${label}-${c.title}`))
+          })
+          const xmlRows = [makeRow(header, 'hdr')]
+          mat.rows.forEach((r) => {
+            if (r.isGroup) {
+              xmlRows.push(makeRow([r.groupLabel], 'grp'))
+              return
+            }
+            const vals = [r.name, r.sub || '']
+            exportMetrics.forEach((m) => {
+              const cell = r.cells[m.key]
+              if (this.showObserved) {
+                vals.push(cell && cell.obs ? `${cell.obs.text}${cell.obs.sub ? ' (' + cell.obs.sub + ')' : ''}` : '—')
+              }
+              ;(cell ? cell.schemes : this.columns.map(() => ({ text: '—' }))).forEach((sc) => {
+                const parts = [sc.text]
+                if (sc.diff) parts.push(`较参照:${sc.diff}`)
+                if (sc.tag) parts.push(sc.tag)
+                if (sc.sub) parts.push(sc.sub)
+                vals.push(parts.join(' '))
+              })
+            })
+            xmlRows.push(makeRow(vals))
+          })
+          if (mat.summaryLines.length) {
+            xmlRows.push(makeRow(['对比总结', mat.summaryLines.join(' ')], 'grp'))
+          }
+          sheets.push({ name: tb.title.slice(0, 31), xml: xmlRows.join('') })
+        })
+
+        const workbookXml = `<?xml version="1.0" encoding="UTF-8"?>
+<?mso-application progid="Excel.Sheet"?>
+<Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet">
+  <Styles>
+    <Style ss:ID="hdr"><Font ss:Bold="1"/><Interior ss:Color="#EEF2F8" ss:Pattern="Solid"/></Style>
+    <Style ss:ID="grp"><Font ss:Bold="1" ss:Color="#165DFF"/><Interior ss:Color="#F5F8FF" ss:Pattern="Solid"/></Style>
+  </Styles>
+  ${sheets.map((s) => `<Worksheet ss:Name="${xmlEsc(s.name)}"><Table>${s.xml}</Table></Worksheet>`).join('')}
+</Workbook>`
+        const blob = new Blob(['\ufeff', workbookXml], { type: 'application/vnd.ms-excel;charset=utf-8' })
+        const url = URL.createObjectURL(blob)
+        const a = document.createElement('a')
+        const safeTask = String(this.task?.name || '方案比选').replace(/[\\/:*?"<>|]/g, '_')
+        a.href = url
+        a.download = `${safeTask}-${mode === 'all' ? '全指标比选' : (this.activeMatrix.tabTitle || '对比')}.xls`
+        a.click()
+        setTimeout(() => URL.revokeObjectURL(url), 1000)
+        ArcoVue.Message.success(mode === 'all' ? `已导出全部 ${sheets.length} 个工作表至 Excel` : `已导出「${this.activeMatrix.tabTitle}」对比表至 Excel`)
+      },
       onUnifiedTabChange(tabId) {
         this.activeTab = tabId
+        this.entityId = ''
+        this.metricId = ''
         this.objectId = ''
-        this.showObserved = false
+      },
+      onBranchChange() {
+        this.entityId = 'all'
+        this.metricId = ''
+        this.objectId = ''
+      },
+      onEntityChange(eid) {
+        this.entityId = eid
+        this.$nextTick(() => {
+          const list = this.metricChoices
+          if (!list.length) {
+            this.metricId = ''
+          } else if (!list.some((m) => m.id === this.metricId)) {
+            this.metricId = list[0].id
+          }
+        })
+      },
+      onMetricChange(mid) {
+        this.metricId = mid
+      },
+      selectEntityMetric(eid, mid) {
+        this.entityId = eid
+        this.metricId = mid || ''
+        this.$nextTick(() => {
+          const list = this.metricChoices
+          if (list.length && (!this.metricId || !list.some((m) => m.id === this.metricId))) {
+            this.metricId = list[0].id
+          }
+          if (this.$refs.chartArea) this.$refs.chartArea.scrollIntoView({ block: 'nearest' })
+        })
       },
       jumpToTab(tabId) {
         if (!this.unifiedTabs.some((t) => t.id === tabId)) return
@@ -415,6 +1290,14 @@
       },
       selectChartObject(objId) {
         this.objectId = objId
+        const found = this.ref && (this.ref.objects || []).find((o) => o.id === objId)
+        if (found && found.entityId) {
+          this.entityId = found.entityId
+          this.metricId = found.metricId || found.key
+        } else if (JOINT_SERIES_KEYS.includes(objId)) {
+          this.entityId = 'joint:all'
+          this.metricId = objId
+        }
         this.$nextTick(() => this.$refs.chartArea && this.$refs.chartArea.scrollIntoView({ block: 'nearest' }))
       },
       riverStationObjId(st) {
@@ -694,12 +1577,12 @@
                           </button>
                         </td>
                         <td v-if="hasRiver">
-                          <button class="dc-link dc-count" @click="jumpToTab('sections')">
+                          <button class="dc-link dc-count" @click="jumpToTab('levees')">
                             <span>超过堤顶 <b :class="{bad:c.overview.overTop.count}">{{ c.overview.overTop.count }} 段 / {{ fmt(c.overview.overTop.km, 1) }} km</b></span>
                             <span>保证至堤顶 <b :class="{ 'dc-risk':c.overview.guarToTop.count }">{{ c.overview.guarToTop.count }} 段 / {{ fmt(c.overview.guarToTop.km, 1) }} km</b></span>
                           </button>
                         </td>
-                        <td><button class="dc-link" :class="{bad:c.audit.exceeded.length}" @click="jumpToTab('issues')">{{ c.audit.compliance }}</button></td>
+                        <td><span :class="{bad:c.audit.exceeded.length}">{{ c.audit.compliance }}</span></td>
                         <td class="dc-benefit-cell">{{ c.audit.benefit }}
                           <div class="dc-caption" v-if="hasRiver">余姚最高 {{ fmt(c.b.summary.yuyaoPeak) }} m</div>
                           <div class="dc-caption" v-else>最短保供 {{ c.agg.minSupplyDays ?? '—' }} 天</div>
@@ -725,245 +1608,136 @@
                 </div>
               </div>
 
-              <!-- 右卡主内容区：单一合并页签（四库与下游 / 重要干支流 / 水位站 / 闸泵站 / 不合格项） -->
+              <!-- 右卡主内容区：6 个统一页签（四库与下游 / 重要干支流 / 水文站 / 闸泵站 / 潮位边界 / 堤防风险） -->
               <div class="list-md-detail-stack dc-detail-stack" ref="workspaceTabs">
                 <a-tabs :active-key="activeTab" class="sr-detail-tabs dc-unified-tabs" @change="onUnifiedTabChange">
                   <a-tab-pane v-for="tb in unifiedTabs" :key="tb.id" :title="tb.title" />
                 </a-tabs>
 
-                <!-- Tab 1~4：上方过程图表 + 研判结论，下方联动明细表 -->
-                <div v-if="activeTab !== 'issues'" class="dc-tab-pane-body" ref="chartArea">
-                  <div class="dc-chart-toolbar">
-                    <div class="dc-legend" style="margin:0;">
-                      <b>{{ overview ? '最高水位（m）' : obj?.unit === 'm' ? '水位（m）' : '流量（m³/s）' }}</b>
-                      <span v-for="c in columns" :key="c.run.id" :title="c.run.name"><i :style="{borderColor:c.color}"></i>{{ c.title }}</span>
-                      <template v-if="activeTab === 'joint' && plotKey === 'total'">
-                        <span><i style="border-color:#D97706;border-top-style:dashed"></i>区间来水</span>
-                        <span>长虚线 叠加入流 · 短虚线 四库演进到流</span>
-                      </template>
-                      <span v-if="showObserved && obj?.obsKey && !(activeTab === 'joint' && ['total','routedReservoir','localInflow','release'].includes(plotKey))"><i style="border-color:#1D2129"></i>实测</span>
-                      <span v-if="obj?.src.simulated" class="dc-risk">模拟阈值</span>
-                      <span v-if="overview && activeTab === 'stations'"><i style="border-color:#FF7D00;border-top-style:dashed"></i>警戒水位</span>
-                      <span v-if="overview && activeTab === 'stations'"><i style="border-color:#F53F3F;border-top-style:dashed"></i>保证水位</span>
-                      <span v-if="obj?.limit != null"><i style="border-color:#FF7D00;border-top-style:dashed"></i>{{ obj.mark }} {{ obj.limit }}</span>
-                      <span v-if="obj?.limit2 != null"><i style="border-color:#F53F3F;border-top-style:dashed"></i>{{ obj.mark2 }} {{ obj.limit2 }}</span>
-                    </div>
-                    <div class="dc-chip-row">
-                      <a-select v-if="activeTab === 'sections'" size="small" v-model="branch" @change="objectId = ''" style="width:125px;">
+                <!-- 统一列表对比工作区：左侧勾选对比指标 + 实况对照，右侧「分析图」与「导出 Excel」 -->
+                <div class="dc-tab-pane-body" ref="chartArea">
+                  <div class="dc-matrix-bar">
+                    <div class="dc-matrix-bar-left">
+                      <a-select v-if="activeTab === 'sections'" size="small" v-model="branch" @change="onBranchChange" style="width:118px;flex:none;">
                         <a-option v-for="x in branches" :key="x.key" :value="x.key">{{ x.name.split('（')[0] }}</a-option>
                       </a-select>
-                      <a-select size="small" :model-value="overview ? 'all' : plotKey" @change="objectId = $event === 'all' ? '' : $event" style="width:220px;" allow-search>
-                        <a-option v-if="['stations','sections'].includes(activeTab)" value="all">最高水位对比</a-option>
-                        <a-option v-for="x in plotChoices" :key="x.id" :value="x.id" :label="x.label">{{ x.label }}</a-option>
-                      </a-select>
-                      <a-checkbox v-if="obj?.obsKey && !(activeTab === 'joint' && ['total','routedReservoir','localInflow','release'].includes(plotKey))" v-model="showObserved">实测</a-checkbox>
+                      <span class="dc-matrix-bar-label">对比指标：</span>
+                      <a-checkbox-group
+                        :model-value="selectedMetrics[activeTab]"
+                        class="dc-metric-checks"
+                        @change="onMetricsCheckChange(activeTab, $event)"
+                      >
+                        <a-checkbox v-for="m in activeTabMetricsMeta" :key="m.key" :value="m.key">{{ m.label }}</a-checkbox>
+                      </a-checkbox-group>
+                      <a-divider direction="vertical" style="margin:0 4px;" />
+                      <span class="dc-obs-switch">
+                        <span class="dc-matrix-bar-label">实况对照</span>
+                        <a-switch v-model="showObserved" size="small" />
+                      </span>
+                    </div>
+                    <div class="dc-matrix-bar-right">
+                      <a-button size="small" :type="chartDrawerOpen ? 'primary' : 'outline'" @click="toggleChartDrawer">
+                        <template #icon><icon-bar-chart /></template>
+                        {{ chartDrawerOpen ? '收起分析图' : '分析图' }}
+                      </a-button>
+                      <a-dropdown trigger="click" @select="onExportExcel">
+                        <a-button size="small" type="outline">
+                          <template #icon><icon-download /></template>
+                          导出 Excel
+                        </a-button>
+                        <template #content>
+                          <a-doption value="current">导出当前页签（已勾选指标）</a-doption>
+                          <a-doption value="all">导出全部页签（含全量指标 · 多 Sheet）</a-doption>
+                        </template>
+                      </a-dropdown>
                     </div>
                   </div>
 
-                  <div class="dc-cockpit">
-                    <div class="dc-chart">
-                      <forecast2-g2-chart v-if="chartSpec" :key="[taskId, activeTab, branch, plotKey, overview, ids.join(), showReverse, showObserved].join('-')"
-                        :spec="chartSpec" :height="262" :aria-label="overview ? '最高水位对比' : (obj ? obj.label + '过程对比' : '过程对比')" />
-                      <a-empty v-else description="暂无可比过程数据" />
-                    </div>
-                    <aside class="dc-findings">
-                      <div class="dc-between">
-                        <span class="list-md-detail-section-title" style="margin:0;">研判结论</span>
-                        <a-select v-if="formalColumns.length > 2" :model-value="reviewTarget.run.id" size="mini" @change="focusId = $event" style="width:116px">
-                          <a-option v-for="c in formalColumns.slice(1)" :key="c.run.id" :value="c.run.id">{{ c.title }}</a-option>
-                        </a-select>
-                        <span v-else class="dc-meta">{{ reviewTarget.title }} 较参照</span>
-                      </div>
-                      <p v-for="line in findings" :key="line">{{ line }}</p>
-                      <div class="dc-caption" v-if="activeTab === 'joint' && ['localInflow','routedReservoir'].includes(plotKey)">
-                        起报后 0–{{ ref.b.staggerSeries.at(-1)?.relHour }} h · 一大三中下泄按模型演进至余姚站
-                      </div>
-                      <div class="dc-caption" v-if="activeTab === 'sections'">断面水位按四预研判的关联测站及断面偏移推算。</div>
-                      <div class="dc-caption" v-if="reviewTarget.audit.exceeded.length">超限项目 · {{ [...new Set(reviewTarget.audit.exceeded.map(x => x.name))].join('、') }}</div>
-                    </aside>
-                  </div>
-
-                  <!-- Tab 1 明细：四库与下游（水库下泄演进峰值 + 骨干水库调洪与水位过程） -->
-                  <template v-if="activeTab === 'joint'">
-                    <div v-if="isJoint && flowRows.length" class="dc-sub-block">
-                      <div class="list-md-detail-section-title" style="margin:0;">四库下泄与下游入流峰值</div>
-                      <div class="dc-scroll">
-                        <table class="dc-table">
-                          <thead><tr><th>流量过程（点击切换曲线）</th><th>统计时段</th>
-                            <th v-for="c in columns" :key="c.run.id">{{ c.title }} · 峰值（m³/s） / 峰现</th></tr></thead>
-                          <tbody>
-                            <tr v-for="row in flowRows" :key="row.id" class="dc-click" :class="{ 'dc-lit': plotKey === row.id }" @click="selectChartObject(row.id)">
-                              <th><button>{{ row.label }}</button></th><td>起报后 0–{{ row.cells[0].hours }} h</td>
-                              <td v-for="(cell, j) in row.cells" :key="j">
-                                <b>{{ fmt(cell.value, 1) }}</b><small v-if="j">{{ diff(cell.value, row.cells[0].value, 1) }}</small>
-                                <div class="dc-caption">{{ cell.time }}</div>
+                  <!-- 主对比列表（左侧工程列固定，右侧按勾选指标分方案展开，勾选实况后单独成列） -->
+                  <div class="dc-scroll dc-matrix-scroll">
+                    <table class="dc-table dc-matrix-table">
+                      <thead>
+                        <tr>
+                          <th rowspan="2" class="dc-col-entity">工程 / 测站</th>
+                          <th
+                            v-for="m in checkedMetricsMeta"
+                            :key="'mh-' + m.key"
+                            :colspan="colSpanPerMetric"
+                            class="dc-metric-group-th"
+                          >{{ m.label }}{{ m.unit ? '（' + m.unit + '）' : '' }}</th>
+                          <th rowspan="2" class="dc-col-action">趋势</th>
+                        </tr>
+                        <tr class="dc-sub-head-row">
+                          <template v-for="m in checkedMetricsMeta" :key="'ms-' + m.key">
+                            <th v-if="showObserved" class="dc-obs-th"><i style="background:#1D2129"></i>实况</th>
+                            <th v-for="c in columns" :key="'msc-' + m.key + '-' + c.run.id" :title="c.run.name">
+                              <i :style="{ background: c.color }"></i>{{ c.title }}
+                            </th>
+                          </template>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        <template v-for="row in activeMatrix.rows" :key="row.id">
+                          <tr v-if="row.isGroup" class="dc-group-row">
+                            <td :colspan="2 + checkedMetricsMeta.length * colSpanPerMetric">{{ row.groupLabel }}</td>
+                          </tr>
+                          <tr
+                            v-else
+                            class="dc-click"
+                            :class="{ 'dc-lit': chartDrawerOpen && activeEntityId === row.entityId }"
+                            @click="openRowTrend(row)"
+                          >
+                            <th class="dc-col-entity">
+                              <div class="dc-entity-title-row">
+                                <button @click.stop="openRowTrend(row)">{{ row.name }}</button>
+                                <a-tag v-for="(tg, ti) in (row.tags || [])" :key="ti" size="small" :color="tg.color">{{ tg.text }}</a-tag>
+                              </div>
+                              <div v-if="row.sub" class="dc-caption">{{ row.sub }}</div>
+                            </th>
+                            <template v-for="m in checkedMetricsMeta" :key="'mc-' + row.id + '-' + m.key">
+                              <td v-if="showObserved" class="dc-obs-td">
+                                <b>{{ row.cells[m.key]?.obs?.text ?? '—' }}</b>
+                                <div v-if="row.cells[m.key]?.obs?.sub" class="dc-caption">{{ row.cells[m.key].obs.sub }}</div>
                               </td>
-                            </tr>
-                          </tbody>
-                        </table>
-                      </div>
-                    </div>
-
-                    <div v-if="hasRes" class="dc-sub-block">
-                      <div class="list-md-detail-section-title" style="margin:0;">骨干水库调洪安全与洪后保供</div>
-                      <div class="dc-scroll">
-                        <table class="dc-table">
-                          <thead><tr><th>骨干水库（点击看库水位）</th>
-                            <th v-for="c in columns" :key="'jr-' + c.run.id"><b><i :style="{ background: c.color }"></i>{{ c.title }}</b></th></tr></thead>
-                          <tbody>
-                            <tr v-for="(x, j) in ref.res" :key="x.spec.key" class="dc-click" :class="{ 'dc-lit': plotKey === 'res' + x.spec.key || plotKey === 'flow' + x.spec.key }" @click="selectChartObject('res' + x.spec.key)">
-                              <th>
-                                <div class="dc-between" style="gap:4px;">
-                                  <button @click.stop="selectChartObject('res' + x.spec.key)">{{ x.spec.name }}</button>
-                                  <a-button size="mini" type="text" @click.stop="selectChartObject('flow' + x.spec.key)">出库过程</a-button>
+                              <td v-for="(sc, ci) in (row.cells[m.key]?.schemes || [])" :key="ci">
+                                <div class="dc-cell-main">
+                                  <b>{{ sc.text }}</b>
+                                  <small v-if="sc.diff" :class="sc.diffTone">{{ sc.diff }}</small>
+                                  <a-tag v-if="sc.tag" size="small" :color="sc.tagColor">{{ sc.tag }}</a-tag>
                                 </div>
-                                <div class="dc-caption">汛限 {{ fmt(x.spec.floodLimit) }}m / 防洪高 {{ fmt(x.spec.floodHigh) }}m</div>
-                              </th>
-                              <td v-for="c in columns" :key="c.run.id">
-                                <a-tag size="small" :color="c.res[j].stats.riskStatus === '超设计' ? 'red' : c.res[j].stats.riskStatus === '超汛限' ? 'orange' : 'green'">{{ c.res[j].stats.riskStatus }}</a-tag>
-                                <span>最高 <b>{{ fmt(c.res[j].stats.maxLevel) }}</b> m</span>
-                                <div class="dc-caption">超限 {{ c.res[j].checkSummary.exceeded }} 项 · 保供 {{ c.res[j].stats.supplyDays }} 天</div>
+                                <div v-if="sc.sub" class="dc-caption">{{ sc.sub }}</div>
                               </td>
-                            </tr>
-                          </tbody>
-                        </table>
-                      </div>
-                    </div>
-                  </template>
+                            </template>
+                            <td class="dc-col-action">
+                              <a-button size="mini" type="text" @click.stop="openRowTrend(row)">分析图</a-button>
+                            </td>
+                          </tr>
+                        </template>
+                      </tbody>
+                    </table>
+                  </div>
 
-                  <!-- Tab 2 明细：重要干支流（干支流断面 + 堤防分段余高风险） -->
-                  <template v-else-if="activeTab === 'sections'">
-                    <div class="dc-sub-block">
-                      <div class="dc-between">
-                        <span class="list-md-detail-section-title" style="margin:0;">干支流断面最高水位对比</span>
-                        <a-button v-if="!overview" size="mini" type="text" @click="objectId = ''">返回最高水位全景</a-button>
-                      </div>
-                      <div class="dc-scroll">
-                        <table class="dc-table">
-                          <thead><tr><th>河流 / 断面（点击看过程）</th><th>警戒 / 保证（m）</th>
-                            <th v-for="c in columns" :key="c.run.id">{{ c.title }} · 最高水位（m） / 峰现</th></tr></thead>
-                          <tbody>
-                            <tr v-for="row in sectionRows" :key="row.key" class="dc-click" :class="{ 'dc-lit': plotKey === 'focus' + row.key }" @click="selectChartObject('focus' + row.key)">
-                              <th><button>{{ row.name }}</button><div v-if="row.river" class="dc-caption">{{ row.river }} · {{ row.chainage }}</div></th>
-                              <td>{{ row.warn == null ? '—' : fmt(row.warn) }} / {{ row.ensure == null ? '—' : fmt(row.ensure) }}</td>
-                              <td v-for="(point, j) in row.cells" :key="j">
-                                <b>{{ fmt(point.maxLevel) }}</b>
-                                <small v-if="j">{{ diff(point.maxLevel, row.maxLevel) }}</small>
-                                <a-tag size="small" :color="point.status === '超保证' ? 'red' : point.status === '超警戒' ? 'orange' : point.status === '正常' ? 'green' : 'gray'">{{ point.status }}</a-tag>
-                                <div class="dc-caption">{{ point.maxTime }}</div>
-                              </td>
-                            </tr>
-                          </tbody>
-                        </table>
-                      </div>
+                  <!-- 列表最底部：对比总结 -->
+                  <div v-if="activeMatrix.summaryLines.length" class="dc-matrix-summary" aria-label="对比总结">
+                    <div class="dc-matrix-summary-title">对比总结</div>
+                    <div class="dc-matrix-summary-body">
+                      <div v-for="(line, li) in activeMatrix.summaryLines" :key="li" class="dc-matrix-summary-line">{{ line }}</div>
                     </div>
+                  </div>
 
-                    <div class="dc-sub-block">
-                      <div class="list-md-detail-section-title" style="margin:0;">堤防分段安全余高与风险等级（左右岸分开校核）</div>
-                      <div class="dc-scroll">
-                        <table class="dc-table">
-                          <thead><tr><th>重点堤段</th>
-                            <th v-for="c in columns" :key="'lv-' + c.run.id"><b><i :style="{ background: c.color }"></i>{{ c.title }}</b></th></tr></thead>
-                          <tbody>
-                            <tr v-for="(x, j) in ref.levees" :key="x.key" class="dc-click" @click="jumpLeveeToSection(x)">
-                              <th>
-                                <button @click.stop="jumpLeveeToSection(x)">{{ x.name.split('（')[0] }}</button>
-                                <small>{{ x.bank }} · {{ fmt(x.lengthKm, 1) }} km</small>
-                                <div class="dc-caption">关联 {{ x.stationName }} · 堤顶最低 {{ fmt(x.minCrest) }}m</div>
-                              </th>
-                              <td v-for="c in columns" :key="c.run.id">
-                                <b>余高 {{ fmt(c.levees[j].freeboard) }} m</b>
-                                <a-tag size="small" :color="c.levees[j].riskTagColor">{{ c.levees[j].risk }}</a-tag>
-                                <div class="dc-caption">最高 {{ fmt(c.levees[j].maxLevel) }}m（{{ c.levees[j].maxTime }}）</div>
-                              </td>
-                            </tr>
-                          </tbody>
-                        </table>
-                      </div>
+                  <!-- 闸泵站页签可选折叠展开：调度入参与措施差异 -->
+                  <div v-if="activeTab === 'works'" class="dc-sub-block" style="margin-top:4px;">
+                    <div class="dc-between dc-param-tools">
+                      <span class="list-md-detail-section-title" style="margin:0;">调度入参与措施差异</span>
+                      <a-space size="small" wrap>
+                        <a-radio-group v-if="showParamDiff" type="button" size="small" v-model="inputGroup">
+                          <a-radio v-for="g in inputGroups" :key="g" :value="g">{{ g }}</a-radio>
+                        </a-radio-group>
+                        <a-checkbox v-if="showParamDiff" v-model="diffOnly">只看差异</a-checkbox>
+                        <a-button size="mini" type="text" @click="showParamDiff = !showParamDiff">{{ showParamDiff ? '收起明细' : '展开入参差异' }}</a-button>
+                      </a-space>
                     </div>
-                  </template>
-
-                  <!-- Tab 3 明细：水位站（重点水位站 + 预报代表站） -->
-                  <template v-else-if="activeTab === 'stations'">
-                    <div class="dc-sub-block">
-                      <div class="dc-between">
-                        <span class="list-md-detail-section-title" style="margin:0;">重点水位站最高水位对比</span>
-                        <a-button v-if="!overview" size="mini" type="text" @click="objectId = ''">返回最高水位全景</a-button>
-                      </div>
-                      <div class="dc-scroll">
-                        <table class="dc-table">
-                          <thead><tr><th>重点水位站（点击看过程）</th><th>警戒 / 保证（m）</th>
-                            <th v-for="c in columns" :key="c.run.id">{{ c.title }} · 最高水位（m） / 峰现</th></tr></thead>
-                          <tbody>
-                            <tr v-for="row in stationRows" :key="row.key" class="dc-click" :class="{ 'dc-lit': plotKey === 'focus' + row.key }" @click="selectChartObject('focus' + row.key)">
-                              <th><button>{{ row.name }}</button></th>
-                              <td>{{ row.warn == null ? '—' : fmt(row.warn) }} / {{ row.ensure == null ? '—' : fmt(row.ensure) }} <a-tag v-if="row.simulated" size="small" color="orange">模拟</a-tag></td>
-                              <td v-for="(point, j) in row.cells" :key="j">
-                                <b>{{ fmt(point.maxLevel) }}</b>
-                                <small v-if="j">{{ diff(point.maxLevel, row.maxLevel) }}</small>
-                                <a-tag size="small" :color="point.status === '超保证' ? 'red' : point.status === '超警戒' ? 'orange' : point.status === '正常' ? 'green' : 'gray'">{{ point.status }}</a-tag>
-                                <div class="dc-caption">{{ point.maxTime }}</div>
-                              </td>
-                            </tr>
-                          </tbody>
-                        </table>
-                      </div>
-                    </div>
-
-                    <div class="dc-sub-block">
-                      <div class="list-md-detail-section-title" style="margin:0;">河道水情 · 预报代表站</div>
-                      <div class="dc-scroll">
-                        <table class="dc-table">
-                          <thead><tr><th>代表站</th><th>警戒 / 保证（m）</th>
-                            <th v-for="c in columns" :key="'rv-' + c.run.id">{{ c.title }} · 最高水位（m） / 峰现</th></tr></thead>
-                          <tbody>
-                            <tr v-for="(st, j) in ref.rivers" :key="st.key" class="dc-click" :class="{ 'dc-lit': plotKey === riverStationObjId(st) }" @click="riverStationObjId(st) && selectChartObject(riverStationObjId(st))">
-                              <th><button>{{ st.name }}</button></th>
-                              <td>{{ fmt(st.warn) }} / {{ fmt(st.ensure) }}</td>
-                              <td v-for="c in columns" :key="c.run.id">
-                                <b>{{ fmt(c.rivers[j].maxLevel) }}</b>
-                                <a-tag size="small" :color="c.rivers[j].status === '超保证' ? 'red' : c.rivers[j].status === '超警戒' ? 'orange' : 'green'">{{ c.rivers[j].status }}</a-tag>
-                                <div class="dc-caption">{{ c.rivers[j].maxTime }}</div>
-                              </td>
-                            </tr>
-                          </tbody>
-                        </table>
-                      </div>
-                    </div>
-                  </template>
-
-                  <!-- Tab 4 明细：闸泵站（闸泵排量工况 + 调度入参差异） -->
-                  <template v-else-if="activeTab === 'works'">
-                    <div class="dc-sub-block">
-                      <div class="list-md-detail-section-title" style="margin:0;">重点水闸与泵站运行排量对比</div>
-                      <div class="dc-scroll">
-                        <table class="dc-table">
-                          <thead><tr><th>工程名称（点击看过程）</th><th>类型 / 规模</th>
-                            <th v-for="c in columns" :key="'wk-' + c.run.id">{{ c.title }} · 历时 / 排量</th></tr></thead>
-                          <tbody>
-                            <tr v-for="row in gatePumpSummaryRows" :key="row.id" class="dc-click" :class="{ 'dc-lit': plotKey === row.id }" @click="selectChartObject(row.id)">
-                              <th><button>{{ row.name }}</button></th>
-                              <td><a-tag size="small" :color="row.kindLabel === '水闸' ? 'arcoblue' : 'cyan'">{{ row.kindLabel }}</a-tag> <span class="dc-caption">{{ row.specText }}</span></td>
-                              <td v-for="(cell, j) in row.cells" :key="j">
-                                <b>{{ cell.main }}</b>
-                                <div class="dc-caption">{{ cell.sub }}</div>
-                              </td>
-                            </tr>
-                          </tbody>
-                        </table>
-                      </div>
-                    </div>
-
-                    <div class="dc-sub-block">
-                      <div class="dc-between dc-param-tools">
-                        <span class="list-md-detail-section-title" style="margin:0;">调度入参与措施差异</span>
-                        <a-space size="small" wrap>
-                          <a-radio-group type="button" size="small" v-model="inputGroup">
-                            <a-radio v-for="g in inputGroups" :key="g" :value="g">{{ g }}</a-radio>
-                          </a-radio-group>
-                          <a-checkbox v-model="diffOnly">只看差异</a-checkbox>
-                        </a-space>
-                      </div>
+                    <template v-if="showParamDiff">
                       <div class="dc-scroll dc-parameters">
                         <table class="dc-table">
                           <thead>
@@ -984,61 +1758,64 @@
                         <a-empty v-if="!visibleInputs.length" description="当前范围内没有入参差异" />
                       </div>
                       <div class="dc-meta">差值 = 各方案 − 参照方案。水闸自排量与泵站强排量分别统计，不作流域外排合计。</div>
-                    </div>
-                  </template>
-                </div>
-
-                <!-- Tab 5：不合格项（防洪安全底线越限 + 合规校核超限/待核项） -->
-                <div v-else class="dc-tab-pane-body">
-                  <div class="dc-sub-block">
-                    <div class="list-md-detail-section-title" style="margin:0;">防洪安全底线越限汇总</div>
-                    <div class="dc-scroll">
-                      <table class="dc-table">
-                        <thead><tr><th style="width:220px;">调度方案</th><th>底线状态</th><th>越限明细（点击定位对应页签）</th></tr></thead>
-                        <tbody>
-                          <tr v-for="row in redlineIssueRows" :key="'rl-' + row.col.run.id">
-                            <th><i :style="{ background: row.col.color }"></i><b>{{ row.col.title }}</b><div class="dc-run-name">{{ row.col.run.name }}</div></th>
-                            <td><a-tag size="small" :color="row.items.length ? 'red' : 'green'">{{ row.items.length ? '存在越限' : '全部达标' }}</a-tag></td>
-                            <td>
-                              <a-space v-if="row.items.length" size="mini" wrap>
-                                <a-tag v-for="(it, idx) in row.items" :key="idx" size="small" :color="it.color" style="cursor:pointer;" @click="jumpToTab(it.tab)">{{ it.label }}</a-tag>
-                              </a-space>
-                              <span v-else class="dc-meta">防洪安全底线全部满足</span>
-                            </td>
-                          </tr>
-                        </tbody>
-                      </table>
-                    </div>
-                  </div>
-
-                  <div class="dc-sub-block">
-                    <div class="dc-between">
-                      <span class="list-md-detail-section-title" style="margin:0;">合规校核不合格项明细</span>
-                      <a-space size="small">
-                        <span class="dc-meta">超限 <b class="bad">{{ checkStats.exceeded }}</b> · 待核 <b class="dc-risk">{{ checkStats.pending }}</b> · 已通过 <b class="good">{{ checkStats.passed }}</b></span>
-                        <a-checkbox v-model="showPassedChecks">显示已通过项</a-checkbox>
-                      </a-space>
-                    </div>
-                    <div class="dc-scroll">
-                      <table v-if="displayedCheckRows.length" class="dc-table">
-                        <thead><tr><th>工程</th><th>校核项目</th><th v-for="c in columns" :key="c.run.id">{{ c.title }} · 结果 / 要求</th></tr></thead>
-                        <tbody>
-                          <tr v-for="(row, i) in displayedCheckRows" :key="i">
-                            <th>{{ row.project }}</th><td>{{ row.name }}</td>
-                            <td v-for="(cell, j) in row.cells" :key="j">
-                              <a-tag size="small" :color="cell.status === '超限' ? 'red' : cell.status === '通过' ? 'green' : 'orange'">{{ cell.status }}</a-tag>
-                              {{ cell.actual }} / {{ cell.expected }}
-                            </td>
-                          </tr>
-                        </tbody>
-                      </table>
-                      <a-empty v-else description="当前比选方案全部校核通过，无不合格项" style="padding:28px 0;" />
-                    </div>
+                    </template>
                   </div>
                 </div>
               </div>
             </div>
           </a-card>
+
+          <!-- 底部滑出过程趋势对比图抽屉（嵌于右侧详情栏内，下拉筛选项与对比指标在左上方、图例在图表正下方、无研判结论卡） -->
+          <transition name="dc-slide-up">
+            <section v-if="chartDrawerOpen && task && ref" class="dc-trend-sheet" aria-label="过程趋势对比分析图">
+              <div class="dc-trend-sheet-head">
+                <div class="dc-trend-sheet-controls">
+                  <span class="dc-trend-sheet-title">{{ activeMatrix.tabTitle }} · 过程趋势对比</span>
+                  <a-select v-if="activeTab === 'sections'" size="small" v-model="branch" @change="onBranchChange" style="width:116px;">
+                    <a-option v-for="x in branches" :key="x.key" :value="x.key">{{ x.name.split('（')[0] }}</a-option>
+                  </a-select>
+                  <a-select size="small" :model-value="activeEntityId" @change="onEntityChange" style="width:208px;" allow-search placeholder="选择对比工程/测站">
+                    <a-option v-for="x in entityChoices" :key="x.id" :value="x.id" :label="x.label">{{ x.label }}</a-option>
+                  </a-select>
+                  <a-select v-if="metricChoices.length" size="small" :model-value="activeMetricId" @change="onMetricChange" style="width:186px;" placeholder="选择监测对比指标">
+                    <a-option v-for="m in metricChoices" :key="m.id" :value="m.id" :label="m.label">{{ m.label }}</a-option>
+                  </a-select>
+                  <span class="dc-obs-switch">
+                    <span class="dc-matrix-bar-label">实况对照</span>
+                    <a-switch v-model="showObserved" size="small" />
+                  </span>
+                </div>
+                <a-button size="mini" type="text" @click="chartDrawerOpen = false">
+                  <template #icon><icon-close /></template>收起
+                </a-button>
+              </div>
+              <div class="dc-trend-sheet-body">
+                <forecast2-g2-chart
+                  v-if="chartSpec"
+                  :key="[taskId, activeTab, branch, activeEntityId, activeMetricId, plotKey, overview, ids.join(), showReverse, showObserved].join('-')"
+                  :spec="chartSpec"
+                  :height="240"
+                  :aria-label="overview ? chartUnitTitle : (obj ? obj.label + '过程对比' : '过程对比')"
+                />
+                <a-empty v-else description="暂无可比过程数据" />
+                <div class="dc-legend dc-legend--bottom">
+                  <b>{{ chartUnitTitle }}</b>
+                  <span v-if="showObserved && (overview ? activeTab === 'tides' : (obj?.obsKey && !(activeTab === 'joint' && ['total','routedReservoir','localInflow','release'].includes(plotKey))))"><i style="border-color:#1D2129"></i>实况</span>
+                  <span v-for="c in columns" :key="'lg-' + c.run.id" :title="c.run.name"><i :style="{borderColor:c.color}"></i>{{ c.title }}</span>
+                  <template v-if="activeTab === 'joint' && plotKey === 'total'">
+                    <span><i style="border-color:#D97706;border-top-style:dashed"></i>区间来水</span>
+                    <span>长虚线 叠加入流 · 短虚线 四库演进到流</span>
+                  </template>
+                  <span v-if="overview && ['stations','sections'].includes(activeTab)"><i style="border-color:#FF7D00;border-top-style:dashed"></i>警戒水位</span>
+                  <span v-if="overview && ['stations','sections'].includes(activeTab)"><i style="border-color:#F53F3F;border-top-style:dashed"></i>保证水位</span>
+                  <span v-if="overview && activeTab === 'levees'"><i style="border-color:#F53F3F;border-top-style:dashed"></i>漫堤红线 0m</span>
+                  <span v-if="overview && activeTab === 'levees'"><i style="border-color:#FF7D00;border-top-style:dashed"></i>安全超高 0.5m</span>
+                  <span v-if="obj?.limit != null"><i style="border-color:#FF7D00;border-top-style:dashed"></i>{{ obj.mark }} {{ obj.limit }}</span>
+                  <span v-if="obj?.limit2 != null"><i style="border-color:#F53F3F;border-top-style:dashed"></i>{{ obj.mark2 }} {{ obj.limit2 }}</span>
+                </div>
+              </div>
+            </section>
+          </transition>
         </div>
       </div>
 

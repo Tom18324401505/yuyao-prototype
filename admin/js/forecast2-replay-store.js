@@ -8,7 +8,307 @@
 ;(function (global) {
   const REPLAY_KEY = 'yy.forecast2.replay.v2'
   const TYPICAL_FLOOD_KEY = 'yy.typicalFloods.v1'
-  const DISPATCH_RECORD_KEY = 'yy.field.projectDispatch.v5'
+  const DISPATCH_RECORD_KEY = 'yy.field.projectDispatch.v6'
+
+  const DISPATCH_OP_COLOR = {
+    开启: 'green',
+    加大流量: 'orange',
+    减少流量: 'arcoblue',
+    关闭: 'gray',
+  }
+
+  const DISPATCH_SOURCE_META = {
+    manual: { label: '人工录入', color: 'gray' },
+    monitor: { label: '实时监测', color: 'cyan' },
+    monitor_edited: { label: '监测·已改', color: 'orange' },
+  }
+
+  const DISPATCH_FALLBACK_CATALOG = [
+    { id: '1', name: '四明湖水库', type: 'reservoir', totalCount: 3 },
+    { id: '2', name: '梁辉水库', type: 'reservoir', totalCount: 2 },
+    { id: '4', name: '陆埠水库', type: 'reservoir', totalCount: 2 },
+    { id: '13', name: '双溪口水库', type: 'reservoir', totalCount: 3 },
+    { id: '3', name: '车厩水库', type: 'reservoir', totalCount: 2 },
+    { id: '15', name: '陶家路闸', type: 'sluice', totalCount: 7 },
+    { id: '16', name: '临海浦闸', type: 'sluice', totalCount: 6 },
+    { id: '5', name: '蜀山大闸', type: 'sluice', totalCount: 3 },
+    { id: '22', name: '通明闸', type: 'sluice', totalCount: 4 },
+    { id: '14', name: '姚江大闸', type: 'sluice', totalCount: 36 },
+    { id: '17', name: '后海舍节制闸', type: 'sluice', totalCount: 7 },
+    { id: '18', name: '侯青江节制闸', type: 'sluice', totalCount: 6 },
+    { id: '19', name: '慈江大闸', type: 'sluice', totalCount: 4 },
+    { id: '21', name: '上虞枢纽闸', type: 'sluice', totalCount: 6 },
+    { id: '20', name: '斗门闸', type: 'sluice', totalCount: 3 },
+    { id: '6', name: '丈亭闸', type: 'sluice', totalCount: 2 },
+    { id: '25', name: '乐安湖泵站', type: 'pump', totalCount: 6 },
+    { id: '24', name: '泗门泵站', type: 'pump', totalCount: 4 },
+    { id: '26', name: '侯青江泵站', type: 'pump', totalCount: 4 },
+    { id: '28', name: '慈江泵站', type: 'pump', totalCount: 4 },
+    { id: '27', name: '上虞枢纽泵', type: 'pump', totalCount: 6 },
+    { id: '23', name: '陶家路泵站', type: 'pump', totalCount: 5 },
+    { id: '9', name: '梁辉泵站', type: 'pump', totalCount: 4 },
+    { id: '10', name: '牟山湖泵站', type: 'pump', totalCount: 2 },
+  ]
+
+  function resolveDispatchProjectMetaMap() {
+    const map = {}
+    DISPATCH_FALLBACK_CATALOG.forEach((p) => {
+      map[String(p.id)] = {
+        id: String(p.id),
+        name: p.name,
+        type: p.type,
+        totalCount: Number(p.totalCount || 1),
+        unitWord: p.type === 'pump' ? '台' : '孔',
+      }
+    })
+    try {
+      const EA = global.EngineeringArchive
+      const raw = EA && typeof EA.loadActive === 'function'
+        ? EA.loadActive()
+        : (EA && typeof EA.load === 'function' ? EA.load() : [])
+      if (Array.isArray(raw)) {
+        raw.forEach((r) => {
+          if (!r || !r.id || (r.type !== 'reservoir' && r.type !== 'sluice' && r.type !== 'pump')) return
+          let totalCount = 1
+          if (r.type === 'reservoir') {
+            const ds = Array.isArray(r.dischargeStructures) ? r.dischargeStructures : []
+            totalCount = ds.length
+              ? ds.reduce((sum, s) => sum + Math.max(1, Number((s && s.openingCount) || 1)), 0)
+              : 1
+          } else if (r.type === 'sluice') {
+            const gates = Array.isArray(r.gates) ? r.gates : []
+            totalCount = Math.max(1, Number(r.gateCount || gates.length || 1))
+          } else {
+            totalCount = Math.max(1, Number(r.unitCount || 1))
+          }
+          map[String(r.id)] = {
+            id: String(r.id),
+            name: r.name,
+            type: r.type,
+            totalCount,
+            unitWord: r.type === 'pump' ? '台' : '孔',
+          }
+        })
+      }
+    } catch (_) { /* ignore */ }
+    return map
+  }
+
+  function buildFallbackDispatchV6(eventId) {
+    const isYanhua = !eventId || eventId === 'ty-5'
+    if (isYanhua) {
+      return [
+        { projId: '1', projName: '四明湖水库', projType: 'reservoir', totalCount: 3, unitWord: '孔', monitoredVol: 104.20, reviewedVol: 101.80, note: '提前预泄腾库并错峰拦蓄', ops: [
+          { opType: '开启', openCount: 1, openings: [0.5], opTime: '2026-08-10 10:00', operator: '陈工', basis: '余防指〔2026〕0810-01号', source: 'monitor_edited' },
+          { opType: '加大流量', openCount: 2, openings: [0.65, 0.85], opTime: '2026-08-10 13:00', operator: '陈工', basis: '余防指〔2026〕0810-01号', source: 'monitor_edited' },
+          { opType: '关闭', openCount: 0, openings: [], opTime: '2026-08-10 16:00', cycleVolumeWan: 99.36, operator: '实时监测', basis: '物联工情点位自动采集', source: 'monitor' },
+          { opType: '开启', openCount: 1, openings: [], opTime: '2026-08-10 18:00', operator: '实时监测', basis: '物联工情点位自动采集', source: 'monitor' },
+        ] },
+        { projId: '2', projName: '梁辉水库', projType: 'reservoir', totalCount: 2, unitWord: '孔', monitoredVol: 62.15, reviewedVol: null, note: '维持安全泄量平稳错峰', ops: [
+          { opType: '开启', openCount: 1, openings: [], opTime: '2026-08-10 09:30', operator: '实时监测', basis: '物联工情点位自动采集', source: 'monitor' },
+          { opType: '关闭', openCount: 0, openings: [], opTime: '2026-08-10 15:30', cycleVolumeWan: 60.48, operator: '李工', basis: '水位降至汛限以下', source: 'monitor_edited' },
+        ] },
+        { projId: '15', projName: '陶家路闸', projType: 'sluice', totalCount: 7, unitWord: '孔', monitoredVol: 129.60, reviewedVol: null, note: '北排入杭州湾分泄平原涝水', ops: [
+          { opType: '开启', openCount: 3, openings: [1.2, 1.2, 1.0], opTime: '2026-08-10 09:00', operator: '周工', basis: '候潮自排窗口开启', source: 'monitor_edited' },
+          { opType: '减少流量', openCount: 2, openings: [], opTime: '2026-08-10 12:00', operator: '实时监测', basis: '物联工情点位自动采集', source: 'monitor' },
+          { opType: '关闭', openCount: 0, openings: [], opTime: '2026-08-10 14:30', cycleVolumeWan: 125.28, operator: '周工', basis: '涨潮挡潮闭闸', source: 'monitor_edited' },
+          { opType: '开启', openCount: 3, openings: [], opTime: '2026-08-10 17:30', operator: '实时监测', basis: '物联工情点位自动采集', source: 'monitor' },
+        ] },
+        { projId: '16', projName: '临海浦闸', projType: 'sluice', totalCount: 6, unitWord: '孔', monitoredVol: 90.10, reviewedVol: null, note: '北排口门候潮自排', ops: [
+          { opType: '开启', openCount: 2, openings: [], opTime: '2026-08-10 09:30', operator: '实时监测', basis: '物联工情点位自动采集', source: 'monitor' },
+          { opType: '关闭', openCount: 0, openings: [], opTime: '2026-08-10 14:00', cycleVolumeWan: 87.48, operator: '周工', basis: '涨潮闭闸', source: 'monitor_edited' },
+          { opType: '开启', openCount: 2, openings: [], opTime: '2026-08-10 17:30', operator: '实时监测', basis: '物联工情点位自动采集', source: 'monitor' },
+        ] },
+        { projId: '5', projName: '蜀山大闸', projType: 'sluice', totalCount: 3, unitWord: '孔', monitoredVol: 81.40, reviewedVol: null, note: '调控姚江中游水位衔接', ops: [
+          { opType: '开启', openCount: 2, openings: [0.9, 0.9], opTime: '2026-08-10 10:00', operator: '李工', basis: '姚江干流控泄', source: 'monitor_edited' },
+          { opType: '关闭', openCount: 0, openings: [], opTime: '2026-08-10 15:00', cycleVolumeWan: 79.2, operator: '实时监测', basis: '物联工情点位自动采集', source: 'monitor' },
+          { opType: '开启', openCount: 1, openings: [], opTime: '2026-08-10 17:00', operator: '实时监测', basis: '物联工情点位自动采集', source: 'monitor' },
+        ] },
+        { projId: '22', projName: '通明闸', projType: 'sluice', totalCount: 4, unitWord: '孔', monitoredVol: 18.60, reviewedVol: null, note: '辅助分泄西上河区来水', ops: [
+          { opType: '开启', openCount: 2, openings: [], opTime: '2026-08-10 13:00', operator: '实时监测', basis: '物联工情点位自动采集', source: 'monitor' },
+        ] },
+        { projId: '14', projName: '姚江大闸', projType: 'sluice', totalCount: 36, unitWord: '孔', monitoredVol: 268.50, reviewedVol: null, note: '东泄总口门候潮排涝', ops: [
+          { opType: '开启', openCount: 12, openings: Array(12).fill(0.95), opTime: '2026-08-10 10:00', operator: '赵工', basis: '东泄总口门候潮排涝', source: 'monitor_edited' },
+          { opType: '关闭', openCount: 0, openings: [], opTime: '2026-08-10 15:00', cycleVolumeWan: 261.0, operator: '实时监测', basis: '物联工情点位自动采集', source: 'monitor' },
+          { opType: '开启', openCount: 10, openings: [], opTime: '2026-08-10 17:30', operator: '实时监测', basis: '物联工情点位自动采集', source: 'monitor' },
+        ] },
+        { projId: '20', projName: '斗门闸', projType: 'sluice', totalCount: 3, unitWord: '孔', monitoredVol: null, reviewedVol: null, note: '现场人工上报开闸排涝', ops: [
+          { opType: '开启', openCount: 2, openings: [0.8, 0.8], opTime: '2026-08-10 11:00', operator: '周工', basis: '现场人工上报开闸排涝', source: 'manual' },
+        ] },
+        { projId: '25', projName: '乐安湖泵站', projType: 'pump', totalCount: 6, unitWord: '台', monitoredVol: 96.40, reviewedVol: null, note: '高潮顶托时段强排守护主城区', ops: [
+          { opType: '开启', openCount: 2, openings: [], opTime: '2026-08-10 09:00', operator: '实时监测', basis: '物联工情点位自动采集', source: 'monitor' },
+          { opType: '加大流量', openCount: 3, openings: [], opTime: '2026-08-10 11:00', operator: '实时监测', basis: '物联工情点位自动采集', source: 'monitor' },
+          { opType: '关闭', openCount: 0, openings: [], opTime: '2026-08-10 14:00', cycleVolumeWan: 93.6, operator: '吴工', basis: '阶段强排结束停机', source: 'monitor_edited' },
+          { opType: '开启', openCount: 2, openings: [], opTime: '2026-08-10 15:30', operator: '实时监测', basis: '物联工情点位自动采集', source: 'monitor' },
+          { opType: '加大流量', openCount: 3, openings: [], opTime: '2026-08-10 17:00', operator: '实时监测', basis: '物联工情点位自动采集', source: 'monitor' },
+        ] },
+        { projId: '24', projName: '泗门泵站', projType: 'pump', totalCount: 4, unitWord: '台', monitoredVol: 31.20, reviewedVol: null, note: '北排强抽保障姚西北片区', ops: [
+          { opType: '开启', openCount: 2, openings: [], opTime: '2026-08-10 11:30', operator: '实时监测', basis: '物联工情点位自动采集', source: 'monitor' },
+        ] },
+        { projId: '26', projName: '侯青江泵站', projType: 'pump', totalCount: 4, unitWord: '台', monitoredVol: 70.80, reviewedVol: null, note: '主城区强排降渍', ops: [
+          { opType: '开启', openCount: 2, openings: [], opTime: '2026-08-10 10:00', operator: '实时监测', basis: '物联工情点位自动采集', source: 'monitor' },
+          { opType: '关闭', openCount: 0, openings: [], opTime: '2026-08-10 15:00', cycleVolumeWan: 72.0, operator: '王立群', basis: '水位回落停机', source: 'monitor_edited' },
+        ] },
+      ]
+    }
+    return [
+      { projId: '1', projName: '四明湖水库', projType: 'reservoir', totalCount: 3, unitWord: '孔', monitoredVol: 78.40, reviewedVol: 78.40, note: '汛限附近稳健控泄', ops: [
+        { opType: '开启', openCount: 1, openings: [0.6], opTime: '2026-06-19 08:00', operator: '陈工', basis: '梅汛期预泄腾库', source: 'monitor_edited' },
+        { opType: '关闭', openCount: 0, openings: [], opTime: '2026-06-21 14:00', cycleVolumeWan: 78.40, operator: '实时监测', basis: '物联工情点位自动采集', source: 'monitor' },
+      ] },
+      { projId: '13', projName: '双溪口水库', projType: 'reservoir', totalCount: 3, unitWord: '孔', monitoredVol: 54.20, reviewedVol: 54.20, note: '南部山区错峰拦蓄', ops: [
+        { opType: '开启', openCount: 1, openings: [], opTime: '2026-06-19 10:00', operator: '实时监测', basis: '物联工情点位自动采集', source: 'monitor' },
+        { opType: '关闭', openCount: 0, openings: [], opTime: '2026-06-21 16:00', cycleVolumeWan: 54.20, operator: '李工', basis: '来水回落关闭', source: 'monitor_edited' },
+      ] },
+      { projId: '2', projName: '梁辉水库', projType: 'reservoir', totalCount: 2, unitWord: '孔', monitoredVol: 46.80, reviewedVol: 46.80, note: '双峰间歇期腾库控泄', ops: [
+        { opType: '开启', openCount: 1, openings: [], opTime: '2026-06-19 09:00', operator: '实时监测', basis: '物联工情点位自动采集', source: 'monitor' },
+        { opType: '关闭', openCount: 0, openings: [], opTime: '2026-06-21 15:00', cycleVolumeWan: 46.80, operator: '实时监测', basis: '物联工情点位自动采集', source: 'monitor' },
+      ] },
+      { projId: '14', projName: '姚江大闸', projType: 'sluice', totalCount: 36, unitWord: '孔', monitoredVol: 192.50, reviewedVol: 192.50, note: '充分利用低潮窗口东排', ops: [
+        { opType: '开启', openCount: 10, openings: [], opTime: '2026-06-19 09:30', operator: '赵工', basis: '低潮窗口开闸东排', source: 'monitor_edited' },
+        { opType: '关闭', openCount: 0, openings: [], opTime: '2026-06-22 10:00', cycleVolumeWan: 192.50, operator: '实时监测', basis: '物联工情点位自动采集', source: 'monitor' },
+      ] },
+      { projId: '15', projName: '陶家路闸', projType: 'sluice', totalCount: 7, unitWord: '孔', monitoredVol: 88.20, reviewedVol: 88.20, note: '协同北排减轻干流压力', ops: [
+        { opType: '开启', openCount: 3, openings: [], opTime: '2026-06-19 11:00', operator: '周工', basis: '协同北排', source: 'manual' },
+        { opType: '关闭', openCount: 0, openings: [], opTime: '2026-06-22 08:00', cycleVolumeWan: 88.20, operator: '周工', basis: '水位回落闭闸', source: 'manual' },
+      ] },
+      { projId: '25', projName: '乐安湖泵站', projType: 'pump', totalCount: 6, unitWord: '台', monitoredVol: 51.60, reviewedVol: 51.60, note: '高潮期短时强排', ops: [
+        { opType: '开启', openCount: 2, openings: [], opTime: '2026-06-19 14:00', operator: '实时监测', basis: '物联工情点位自动采集', source: 'monitor' },
+        { opType: '关闭', openCount: 0, openings: [], opTime: '2026-06-21 20:00', cycleVolumeWan: 51.60, operator: '吴工', basis: '退水停机', source: 'monitor_edited' },
+      ] },
+    ]
+  }
+
+  function loadDispatchV6Summary(eventId, startTime, endTime) {
+    const metaMap = resolveDispatchProjectMetaMap()
+    const startMs = startTime ? parseStampMs(startTime) : NaN
+    const endMs = endTime ? parseStampMs(endTime) : NaN
+    const hasFilter = Number.isFinite(startMs) && Number.isFinite(endMs) && endMs >= startMs
+
+    const normalizeList = (rawEntries) => {
+      const results = []
+      rawEntries.forEach((entry) => {
+        const meta = metaMap[String(entry.projId)] || {
+          id: String(entry.projId),
+          name: entry.projName || `工程${entry.projId}`,
+          type: entry.projType || 'sluice',
+          totalCount: Number(entry.totalCount || 1),
+          unitWord: entry.unitWord || (entry.projType === 'pump' ? '台' : '孔'),
+        }
+        const sortedOps = (Array.isArray(entry.ops) ? entry.ops : [])
+          .filter((o) => o && o.opTime)
+          .filter((o) => {
+            if (!hasFilter) return true
+            const ms = parseStampMs(o.opTime)
+            return Number.isFinite(ms) && ms >= startMs && ms <= endMs
+          })
+          .sort((a, b) => String(a.opTime || '').localeCompare(String(b.opTime || '')))
+        if (!sortedOps.length) return
+
+        const last = sortedOps[sortedOps.length - 1]
+        const srcKey = DISPATCH_SOURCE_META[last.source] ? last.source : 'manual'
+        const srcMeta = DISPATCH_SOURCE_META[srcKey]
+        const settledVol = round(sortedOps.reduce((s, o) => {
+          return s + (o.opType === '关闭' && o.cycleVolumeWan != null && Number.isFinite(Number(o.cycleVolumeWan)) ? Number(o.cycleVolumeWan) : 0)
+        }, 0), 2)
+        const monitoredVol = entry.monitoredVol != null && Number.isFinite(Number(entry.monitoredVol)) ? round(Number(entry.monitoredVol), 2) : null
+        const reviewedVol = entry.reviewedVol != null && Number.isFinite(Number(entry.reviewedVol)) ? round(Number(entry.reviewedVol), 2) : null
+        // 按自定义时间段筛选时，仅统计该时段内已结算的启闭水量，避免误用整场次复核总量
+        const totalVol = hasFilter
+          ? settledVol
+          : (reviewedVol != null ? reviewedVol : (settledVol > 0 ? settledVol : (monitoredVol != null ? monitoredVol : 0)))
+        const lastOpenCount = last.opType === '关闭' ? 0 : Math.max(0, Math.round(Number(last.openCount) || 0))
+        const lastTimeFull = String(last.opTime || '').slice(0, 16)
+        const lastTime = lastTimeFull.length >= 16 ? lastTimeFull.slice(5, 16) : (lastTimeFull || '—')
+
+        const normOps = sortedOps.map((o, idx) => {
+          const oSrc = DISPATCH_SOURCE_META[o.source] ? o.source : 'manual'
+          const oCnt = o.opType === '关闭' ? 0 : Math.max(0, Math.round(Number(o.openCount) || 0))
+          return {
+            id: o.id || `dv6-${meta.id}-${idx + 1}`,
+            projId: meta.id,
+            projName: meta.name,
+            projType: meta.type,
+            totalCount: meta.totalCount,
+            unitWord: meta.unitWord,
+            opTime: String(o.opTime || '').slice(0, 16),
+            opType: o.opType || '开启',
+            opColor: DISPATCH_OP_COLOR[o.opType] || 'gray',
+            openCount: oCnt,
+            openings: Array.isArray(o.openings) ? o.openings.slice() : [],
+            source: oSrc,
+            sourceLabel: DISPATCH_SOURCE_META[oSrc].label,
+            sourceColor: DISPATCH_SOURCE_META[oSrc].color,
+            cycleVolumeWan: o.cycleVolumeWan != null && Number.isFinite(Number(o.cycleVolumeWan)) ? round(Number(o.cycleVolumeWan), 2) : null,
+            operator: o.operator || '—',
+            basis: o.basis || '—',
+          }
+        })
+
+        results.push({
+          projId: meta.id,
+          projName: meta.name,
+          projType: meta.type,
+          totalCount: meta.totalCount,
+          unitWord: meta.unitWord,
+          opCount: normOps.length,
+          lastOpType: last.opType || '关闭',
+          lastAction: last.opType || '关闭',
+          lastOpColor: DISPATCH_OP_COLOR[last.opType] || 'gray',
+          lastOpenCount,
+          lastTime,
+          lastTimeFull,
+          source: srcKey,
+          sourceLabel: srcMeta.label,
+          sourceColor: srcMeta.color,
+          settledVol,
+          monitoredVol,
+          reviewedVol,
+          totalVol: round(totalVol, 2),
+          reviewed: reviewedVol != null,
+          note: entry.note || last.basis || '—',
+          ops: normOps,
+        })
+      })
+      const typeRank = { reservoir: 0, sluice: 1, pump: 2 }
+      results.sort((a, b) => (typeRank[a.projType] ?? 9) - (typeRank[b.projType] ?? 9))
+      return results
+    }
+
+    try {
+      const raw = JSON.parse(global.localStorage.getItem(DISPATCH_RECORD_KEY) || 'null')
+      if (raw && raw.contexts && typeof raw.contexts === 'object') {
+        const ctxList = eventId
+          ? (raw.contexts[`flood:${eventId}`] ? [raw.contexts[`flood:${eventId}`]] : [])
+          : Object.keys(raw.contexts).filter((k) => k.startsWith('flood:')).map((k) => raw.contexts[k])
+        const merged = []
+        ctxList.forEach((ctx) => {
+          const evMap = (ctx && ctx.eventsByProject) || {}
+          const monMap = (ctx && ctx.monitoredVolumeByProject) || {}
+          const revMap = (ctx && ctx.reviewedVolumeByProject) || {}
+          Object.keys(evMap).forEach((pid) => {
+            const ops = Array.isArray(evMap[pid]) ? evMap[pid] : []
+            if (!ops.length) return
+            const revObj = revMap[pid]
+            merged.push({
+              projId: pid,
+              ops,
+              monitoredVol: monMap[pid] != null ? Number(monMap[pid]) : null,
+              reviewedVol: revObj && revObj.value != null ? Number(revObj.value) : null,
+            })
+          })
+        })
+        const parsed = normalizeList(merged)
+        if (parsed.length) return parsed
+        if (hasFilter && ctxList.length) return []
+      }
+    } catch (_) { /* ignore */ }
+
+    const fallbackEntries = eventId
+      ? buildFallbackDispatchV6(eventId)
+      : buildFallbackDispatchV6('ty-5').concat(buildFallbackDispatchV6('ty-7'))
+    return normalizeList(fallbackEntries)
+  }
   const KB_INTAKE_KEY = 'yy.kb.experienceIntake.v1'
 
   const BASIN_AREAS = [
@@ -38,8 +338,9 @@
   ]
 
   const STATUS_META = {
+    pending: { label: '待复盘', color: 'gray' },
     reviewing: { label: '复盘中', color: 'arcoblue' },
-    confirmed: { label: '已核定', color: 'green' },
+    confirmed: { label: '已复盘', color: 'green' },
     archived_typical: { label: '已入典型库', color: 'purple' },
   }
 
@@ -493,7 +794,7 @@
 
   // 按统计时段动态计算：全市 + 六大河区（平原防洪视角） + 四大水库库区（库群调度视角） + 逐时雨量与代表站实测水雨潮过程
   function computePeriodStats(replay) {
-    const startTime = replay.statStartTime || '2026-12-01 08:00'
+    const startTime = replay.statStartTime || '2026-08-10 08:00'
     const endTime = replay.statEndTime || addHoursStamp(startTime, 96)
     const hours = diffHours(startTime, endTime)
     const seedCode = Number(String(replay.eventCode || '202631').replace(/\D/g, '').slice(-3)) || 31
@@ -622,6 +923,11 @@
         yyPeakTime: yySeries.peakTime.slice(5, 16),
         yyOverWarnHrs: yySeries.overWarnHrs,
         yyOverEnsureHrs: yySeries.overEnsureHrs,
+        ztInitLevel: ztSeries.startVal,
+        ztObsMax,
+        ztPeakTime: ztSeries.peakTime.slice(5, 16),
+        ztOverWarnHrs: ztSeries.overWarnHrs,
+        ztOverEnsureHrs: ztSeries.overEnsureHrs,
         smhInitLevel: smhSeries.startVal,
         smhObsMax,
         smhEndLevel: smhSeries.endVal,
@@ -649,53 +955,8 @@
       ? OS.loadOrders().filter((o) => o && (o.eventId === replay.eventId || o.eventName === replay.eventName))
       : []
 
-    // 关联工程实际启闭记录
-    let dispatchList = []
-    try {
-      const raw = JSON.parse(global.localStorage.getItem(DISPATCH_RECORD_KEY) || 'null')
-      const byEv = raw && raw.recordsByEvent ? raw.recordsByEvent[replay.eventId] : null
-      if (byEv && typeof byEv === 'object') {
-        Object.keys(byEv).forEach((projName) => {
-          const item = byEv[projName]
-          const ops = Array.isArray(item && item.ops) ? item.ops : []
-          if (!ops.length) return
-          const vol = item.reviewedVol != null ? Number(item.reviewedVol) : Number(item.settledVol || 0)
-          dispatchList.push({
-            projName,
-            projType: item.projType || 'reservoir',
-            opCount: ops.length,
-            lastAction: ops[ops.length - 1]?.action || '关闭',
-            lastTime: ops[ops.length - 1]?.time || '—',
-            totalVol: round(vol, 2),
-            reviewed: item.reviewedVol != null,
-          })
-        })
-      }
-    } catch (_) { /* ignore */ }
-
-    if (!dispatchList.length) {
-      dispatchList = replay.eventId === 'ty-5'
-        ? [
-          { projName: '四明湖水库', projType: 'reservoir', opCount: 4, maxFlow: 80, lastAction: '开启', lastTime: '12-02 18:00', totalVol: 1018.0, reviewed: true, note: '提前预泄腾库并错峰拦蓄' },
-          { projName: '梁辉水库', projType: 'reservoir', opCount: 2, maxFlow: 65, lastAction: '关闭', lastTime: '12-02 15:30', totalVol: 604.8, reviewed: true, note: '维持安全泄量平稳错峰' },
-          { projName: '姚江大闸', projType: 'sluice', opCount: 5, maxFlow: 560, lastAction: '开启', lastTime: '12-02 17:30', totalVol: 2610.0, reviewed: false, note: '抢抓低潮窗口东排入甬江' },
-          { projName: '陶家路闸', projType: 'sluice', opCount: 3, maxFlow: 270, lastAction: '开启', lastTime: '12-02 17:30', totalVol: 1252.8, reviewed: false, note: '北排入杭州湾分泄平原涝水' },
-          { projName: '临海浦闸', projType: 'sluice', opCount: 3, maxFlow: 210, lastAction: '开启', lastTime: '12-02 17:30', totalVol: 874.8, reviewed: false, note: '北排口门候潮自排' },
-          { projName: '蜀山大闸', projType: 'sluice', opCount: 3, maxFlow: 240, lastAction: '开启', lastTime: '12-02 17:00', totalVol: 792.0, reviewed: false, note: '调控姚江中游水位衔接' },
-          { projName: '通明闸', projType: 'sluice', opCount: 2, maxFlow: 85, lastAction: '开启', lastTime: '12-02 13:00', totalVol: 426.0, reviewed: false, note: '辅助分泄西上河区来水' },
-          { projName: '乐安湖泵站', projType: 'pump', opCount: 3, maxFlow: 112, lastAction: '开启', lastTime: '12-02 16:00', totalVol: 936.0, reviewed: false, note: '高潮顶托时段强排守护主城区' },
-          { projName: '泗门泵站', projType: 'pump', opCount: 2, maxFlow: 96, lastAction: '开启', lastTime: '12-02 17:30', totalVol: 648.0, reviewed: false, note: '北排强抽保障姚西北片区' },
-          { projName: '侯青江泵站', projType: 'pump', opCount: 2, maxFlow: 76, lastAction: '关闭', lastTime: '12-02 15:30', totalVol: 384.0, reviewed: true, note: '主城区强排降渍' },
-        ]
-        : [
-          { projName: '四明湖水库', projType: 'reservoir', opCount: 2, maxFlow: 58, lastAction: '关闭', lastTime: '06-21 14:00', totalVol: 784.0, reviewed: true, note: '汛限附近稳健控泄' },
-          { projName: '双溪口水库', projType: 'reservoir', opCount: 2, maxFlow: 48, lastAction: '关闭', lastTime: '06-21 16:00', totalVol: 542.0, reviewed: true, note: '南部山区错峰拦蓄' },
-          { projName: '梁辉水库', projType: 'reservoir', opCount: 2, maxFlow: 52, lastAction: '关闭', lastTime: '06-21 15:00', totalVol: 468.0, reviewed: true, note: '双峰间歇期腾库控泄' },
-          { projName: '姚江大闸', projType: 'sluice', opCount: 4, maxFlow: 490, lastAction: '关闭', lastTime: '06-22 10:00', totalVol: 1925.0, reviewed: true, note: '充分利用低潮窗口东排' },
-          { projName: '陶家路闸', projType: 'sluice', opCount: 2, maxFlow: 230, lastAction: '关闭', lastTime: '06-22 08:00', totalVol: 882.0, reviewed: true, note: '协同北排减轻干流压力' },
-          { projName: '乐安湖泵站', projType: 'pump', opCount: 2, maxFlow: 90, lastAction: '关闭', lastTime: '06-21 20:00', totalVol: 516.0, reviewed: true, note: '高潮期短时强排' },
-        ]
-    }
+    // 关联工程实际启闭记录（对齐工程调度 v6：yy.field.projectDispatch.v6）
+    const dispatchList = loadDispatchV6Summary(replay.eventId)
 
     // 1) 关联应急响应记录 + 2) 关联历史告警记录（台风/暴雨/洪水预警等，均源自预警发布共享台账）
     const ACT_MAP = { start: '启动', upgrade: '升至', downgrade: '降至', adjust: '调整', end: '解除' }
@@ -712,12 +973,12 @@
     if (!rawResp.length) {
       rawResp = replay.eventId === 'ty-5'
         ? [
-          { id: 'rpl-wr-1', publisher: '省水利厅', level: 'IV级应急响应', action: 'start', active: false, startTime: '2026-12-01 08:00:00', endTime: '2026-12-02 09:00:00', basis: '受台风「烟花」外围环流影响，浙东流域出现集中强降雨', text: '启动水旱灾害防御Ⅳ级应急响应' },
-          { id: 'rpl-wr-2', publisher: '余姚市水利局', level: 'IV级应急响应', action: 'start', active: false, startTime: '2026-12-01 08:00:00', endTime: '2026-12-01 18:00:00', basis: '台风「烟花」靠近，预计未来 72h 面雨量超 120 mm', text: '启动防汛防台Ⅳ级应急响应' },
-          { id: 'rpl-wr-3', publisher: '宁波市水利局', level: 'III级应急响应', action: 'start', active: false, startTime: '2026-12-01 10:00:00', endTime: '2026-12-02 10:00:00', basis: '四明山区及姚江干流强降雨持续，叠加外江高潮顶托', text: '启动水旱灾害防御Ⅲ级应急响应' },
-          { id: 'rpl-wr-4', publisher: '余姚市水利局', level: 'II级应急响应', action: 'upgrade', active: false, startTime: '2026-12-01 18:00:00', endTime: '2026-12-05 08:00:00', basis: '四明湖超汛限、余姚站超警戒，全面执行库河联合调度令', text: '应急响应升至Ⅱ级' },
-          { id: 'rpl-wr-5', publisher: '省水利厅', level: 'III级应急响应', action: 'upgrade', active: false, startTime: '2026-12-02 09:00:00', endTime: '2026-12-05 08:00:00', basis: '姚江流域多站超警，省厅提升水旱灾害防御响应等级', text: '应急响应升至Ⅲ级' },
-          { id: 'rpl-wr-6', publisher: '宁波市水利局', level: 'II级应急响应', action: 'upgrade', active: false, startTime: '2026-12-02 10:00:00', endTime: '2026-12-05 08:00:00', basis: '余姚站接近保证水位，全市统筹姚江流域防洪排涝调度', text: '应急响应升至Ⅱ级' },
+          { id: 'rpl-wr-1', publisher: '省水利厅', level: 'IV级应急响应', action: 'start', active: false, startTime: '2026-08-10 08:00:00', endTime: '2026-08-11 09:00:00', basis: '受台风「烟花」外围环流影响，浙东流域出现集中强降雨', text: '启动水旱灾害防御Ⅳ级应急响应' },
+          { id: 'rpl-wr-2', publisher: '余姚市水利局', level: 'IV级应急响应', action: 'start', active: false, startTime: '2026-08-10 08:00:00', endTime: '2026-08-10 18:00:00', basis: '台风「烟花」靠近，预计未来 72h 面雨量超 120 mm', text: '启动防汛防台Ⅳ级应急响应' },
+          { id: 'rpl-wr-3', publisher: '宁波市水利局', level: 'III级应急响应', action: 'start', active: false, startTime: '2026-08-10 10:00:00', endTime: '2026-08-11 10:00:00', basis: '四明山区及姚江干流强降雨持续，叠加外江高潮顶托', text: '启动水旱灾害防御Ⅲ级应急响应' },
+          { id: 'rpl-wr-4', publisher: '余姚市水利局', level: 'II级应急响应', action: 'upgrade', active: false, startTime: '2026-08-10 18:00:00', endTime: '2026-08-14 08:00:00', basis: '四明湖超汛限、余姚站超警戒，全面执行库河联合调度令', text: '应急响应升至Ⅱ级' },
+          { id: 'rpl-wr-5', publisher: '省水利厅', level: 'III级应急响应', action: 'upgrade', active: false, startTime: '2026-08-11 09:00:00', endTime: '2026-08-14 08:00:00', basis: '姚江流域多站超警，省厅提升水旱灾害防御响应等级', text: '应急响应升至Ⅲ级' },
+          { id: 'rpl-wr-6', publisher: '宁波市水利局', level: 'II级应急响应', action: 'upgrade', active: false, startTime: '2026-08-11 10:00:00', endTime: '2026-08-14 08:00:00', basis: '余姚站接近保证水位，全市统筹姚江流域防洪排涝调度', text: '应急响应升至Ⅱ级' },
         ]
         : [
           { id: 'rpl-wr-m1', publisher: '余姚市水利局', level: 'IV级应急响应', action: 'start', active: false, startTime: '2026-06-18 09:00:00', endTime: '2026-06-19 14:00:00', basis: '梅汛期持续强降水，山区土壤饱和', text: '启动防汛Ⅳ级应急响应' },
@@ -752,9 +1013,9 @@
     if (!rawWarns.length) {
       rawWarns = replay.eventId === 'ty-5'
         ? [
-          { id: 'rpl-al-1', category: '台风预警', publisher: '余姚市气象台', level: '橙色预警', active: false, startTime: '2026-12-01 07:30:00', endTime: '2026-12-03 18:00:00', text: '台风「烟花」靠近，预计过程阵风 10～12 级并伴强降水', basis: '中央气象台台风路径与大风预报' },
-          { id: 'rpl-al-2', category: '暴雨预警', publisher: '余姚市气象台', level: '红色预警', active: false, startTime: '2026-12-01 16:20:00', endTime: '2026-12-02 20:00:00', text: '四明山区及主城区3小时降雨量超 80 mm，局部超 100 mm', basis: '雷达回波强降水中心停滞四明山区' },
-          { id: 'rpl-al-3', category: '洪水预警', publisher: '余姚市水利局', level: '橙色预警', active: false, startTime: '2026-12-02 06:00:00', endTime: '2026-12-04 16:00:00', text: '姚江余姚站水位超警戒并逼近保证水位 2.60 m，请沿江低洼片区做好防范', basis: '余姚站实测水位达 2.52 m 且外江高潮顶托' },
+          { id: 'rpl-al-1', category: '台风预警', publisher: '余姚市气象台', level: '橙色预警', active: false, startTime: '2026-08-10 07:30:00', endTime: '2026-08-12 18:00:00', text: '台风「烟花」靠近，预计过程阵风 10～12 级并伴强降水', basis: '中央气象台台风路径与大风预报' },
+          { id: 'rpl-al-2', category: '暴雨预警', publisher: '余姚市气象台', level: '红色预警', active: false, startTime: '2026-08-10 16:20:00', endTime: '2026-08-11 20:00:00', text: '四明山区及主城区3小时降雨量超 80 mm，局部超 100 mm', basis: '雷达回波强降水中心停滞四明山区' },
+          { id: 'rpl-al-3', category: '洪水预警', publisher: '余姚市水利局', level: '橙色预警', active: false, startTime: '2026-08-11 06:00:00', endTime: '2026-08-13 16:00:00', text: '姚江余姚站水位超警戒并逼近保证水位 2.60 m，请沿江低洼片区做好防范', basis: '余姚站实测水位达 2.52 m 且外江高潮顶托' },
         ]
         : [
           { id: 'rpl-al-m1', category: '暴雨预警', publisher: '余姚市气象台', level: '橙色预警', active: false, startTime: '2026-06-18 11:00:00', endTime: '2026-06-20 10:00:00', text: '梅雨锋面稳定维持，南部山区及上姚江片区持续强降雨', basis: '连续 24 小时面雨量超 80 mm' },
@@ -879,24 +1140,44 @@
     return { state: st, task: rTask, baseFound }
   }
 
-  // 新增一条复盘试算方案（调度优化 或 目标反算，挂载于隔离任务 RPLTASK-${replay.id}）
+  // 新增一条复盘试算方案（支持基于预报调度方案 或 基于实况降雨入流边界）
   function createReplayTrialRun(replay, opts) {
     const S = global.Forecast2Store
     const o = opts || {}
-    const { state, task, baseFound } = ensureReplayTrialTask(replay, o.baseTaskId, o.baseRunId)
+    const isObserved = o.basisMode === 'observed'
     const isReverse = o.kind === 'reverse-opt'
+    const { state, task, baseFound } = ensureReplayTrialTask(
+      replay,
+      isObserved ? '' : o.baseTaskId,
+      isObserved ? '' : o.baseRunId
+    )
     const seq = (task.runs || []).filter((r) => !r.isCompareMirror).length + 1
-    const runId = (isReverse ? 'RPLOPT-' : 'RPLRUN-') + Date.now().toString().slice(-4)
-    const runName = String(o.name || '').trim() || (isReverse ? `复盘目标反算-${pad2(seq)}` : `复盘调度优化-${pad2(seq)}`)
-    const srcRun = baseFound && baseFound.run ? baseFound.run : null
+    const runId = (isReverse ? 'RPLOPT-' : (isObserved ? 'RPLOBS-' : 'RPLRUN-')) + Date.now().toString().slice(-4)
+    const runName = String(o.name || '').trim() || (isReverse ? `复盘目标反算-${pad2(seq)}` : (isObserved ? `实况优化-${pad2(seq)}` : `复盘调度优化-${pad2(seq)}`))
+    const srcRun = (!isObserved && baseFound && baseFound.run) ? baseFound.run : null
+    const obsStartTime = isObserved ? (o.obsStartTime || replay.statStartTime || task.t0) : ''
+    const obsEndTime = isObserved ? (o.obsEndTime || replay.statEndTime || addHoursStamp(obsStartTime, task.leadHours || 72)) : ''
+    const obsRainMm = (isObserved && o.obsRainMm != null) ? round(Number(o.obsRainMm), 1) : null
+    const obsInflowPeak = (isObserved && o.obsInflowPeak != null) ? round(Number(o.obsInflowPeak), 1) : null
+    const obsDurationH = isObserved ? diffHours(obsStartTime, obsEndTime) : null
+    const baseTaskRain = Math.max(1, Number(task.rainTotalMm || 120.7))
+    const rainScaleDelta = (isObserved && obsRainMm != null)
+      ? round(Math.max(0.4, Math.min(2.2, obsRainMm / baseTaskRain)), 3)
+      : 1.0
 
     const newRun = {
       id: runId,
       name: runName,
       replayName: runName,
-      scope: task.scope || 'coupled',
+      scope: isObserved ? 'coupled' : (task.scope || 'coupled'),
       track: 'expert',
       calcKind: isReverse ? 'reverse-opt' : 'forward-manual',
+      basisMode: isObserved ? 'observed' : 'scheme',
+      obsStartTime,
+      obsEndTime,
+      obsDurationH,
+      obsRainMm,
+      obsInflowPeak,
       status: 'success',
       queue: 'P1',
       elapsedSec: isReverse ? 42 : 34,
@@ -906,12 +1187,12 @@
       reviewed: false,
       recommended: false,
       sourceRunId: srcRun ? srcRun.id : '',
-      baseTaskId: o.baseTaskId || (baseFound.task && baseFound.task.id) || '',
-      baseRunId: o.baseRunId || (srcRun && srcRun.id) || '',
-      baseSchemeLabel: srcRun ? `${baseFound.task.name} / ${srcRun.name}` : '',
+      baseTaskId: isObserved ? '' : (o.baseTaskId || (baseFound.task && baseFound.task.id) || ''),
+      baseRunId: isObserved ? '' : (o.baseRunId || (srcRun && srcRun.id) || ''),
+      baseSchemeLabel: srcRun ? `${baseFound.task.name} / ${srcRun.name}` : (isObserved ? `实况数据（${obsStartTime.slice(5, 16)} ~ ${obsEndTime.slice(5, 16)}）` : ''),
       preReleaseFlow: Number(o.preReleaseFlow != null ? o.preReleaseFlow : (isReverse ? 88 : 75)),
       pumpEarlyOffset: Number(o.pumpEarlyOffset != null ? o.pumpEarlyOffset : (isReverse ? 0.25 : 0.20)),
-      rainScaleDelta: 1.0,
+      rainScaleDelta,
       rainShiftDelta: 0,
       surgeDelta: 0,
       linkedOrderId: '',
@@ -933,8 +1214,10 @@
         ? clone(o.ruleChanges)
         : [
           {
-            target: isReverse ? '复盘目标反算' : '复盘调度优化',
-            broughtIn: `实测雨潮窗口（${task.t0} · ${task.leadHours}h）`,
+            target: isReverse ? '复盘目标反算' : (isObserved ? '实况边界调度优化' : '复盘调度优化'),
+            broughtIn: isObserved
+              ? `基于实况降雨入流边界 ${obsStartTime} ~ ${obsEndTime}`
+              : `实测雨潮窗口（${task.t0} · ${task.leadHours}h）`,
             edited: isReverse
               ? `目标余姚站 ≤ ${Number(o.targetYuyao || 2.45).toFixed(2)}m（反算四明湖控泄 ${Number(o.preReleaseFlow || 88)}m³/s · 泵站提前 ${Number(o.pumpEarlyOffset || 0.25).toFixed(2)}m）`
               : `四明湖控泄 ${Number(o.preReleaseFlow || 75)}m³/s · 泵站提前 ${Number(o.pumpEarlyOffset || 0.20).toFixed(2)}m`,
@@ -981,7 +1264,7 @@
     const FT = global.FieldTyphoonStore
     const state = S ? S.loadState() : { tasks: [] }
     const tyList = FT && typeof FT.read === 'function' ? FT.read() : []
-    const evYanhua = tyList.find((e) => e.id === 'ty-5') || { id: 'ty-5', name: '烟花', code: '202631', type: 'typhoon', startTime: '2026-12-01 08:00', endTime: '' }
+    const evYanhua = tyList.find((e) => e.id === 'ty-5') || { id: 'ty-5', name: '烟花', code: '202631', type: 'typhoon', startTime: '2026-08-10 08:00', endTime: '2026-08-14 08:00' }
     const evMeiyu = tyList.find((e) => e.id === 'ty-7') || { id: 'ty-7', name: '梅汛期强暴雨', code: '202606', type: 'rainstorm', startTime: '2026-06-18 08:00', endTime: '2026-06-22 18:00' }
 
     const win1 = resolveEventTimeWindow(evYanhua)
@@ -1162,10 +1445,31 @@
   function loadReplays() {
     try {
       const raw = JSON.parse(global.localStorage.getItem(REPLAY_KEY) || 'null')
-      if (Array.isArray(raw) && raw.length) return raw
+      if (Array.isArray(raw) && raw.length) {
+        const migKey = REPLAY_KEY + '.yanhuaAugAligned'
+        let migrated = false
+        try { migrated = global.localStorage.getItem(migKey) === '1' } catch (_) { /* ignore */ }
+        if (!migrated) {
+          let changed = false
+          const next = raw.map((rep) => {
+            if (!rep || rep.eventId !== 'ty-5') return rep
+            const st = String(rep.statStartTime || '')
+            if (!st || st.startsWith('2026-12-01')) {
+              changed = true
+              return { ...rep, statStartTime: '2026-08-10 08:00', statEndTime: '2026-08-14 08:00' }
+            }
+            return rep
+          })
+          if (changed) saveReplays(next)
+          try { global.localStorage.setItem(migKey, '1') } catch (_) { /* ignore */ }
+          return next
+        }
+        return raw
+      }
     } catch (_) { /* ignore */ }
     const seed = createSeedReplays()
     saveReplays(seed)
+    try { global.localStorage.setItem(REPLAY_KEY + '.yanhuaAugAligned', '1') } catch (_) { /* ignore */ }
     return seed
   }
 
@@ -1295,7 +1599,7 @@
     const sec2Accuracy = confirmedLinks.length
       ? `依据 GB/T 22482-2008《水文情报预报规范》（实测水雨潮数据按方案起报时段调取自数据整编清洗库），本场次共关联已推送预报调度方案 ${linked.length} 套，已完成精度核定 ${confirmedLinks.length} 套：\n` +
         schemeGrades.map((g, i) => `${i + 1}. ${g.name}（${g.window}）：评定为「${g.grade}」，合格率 ${g.qrPct}，平均 NSE ${g.avgNse}，主要误差原因：${g.causes}。`).join('\n')
-      : `本场次共关联已推送预报调度方案 ${linked.length} 套，当前尚未完成精度核定，请在「方案评定」中点击各方案「精度评定」完成核定。`
+      : `本场次共关联已推送预报调度方案 ${linked.length} 套，当前尚未完成精度核定，请在「方案复盘」中点击各方案「精度评定」完成核定。`
 
     const trialOnly = (Array.isArray(unifiedRows) ? unifiedRows : []).filter((r) => r && !r.isLinked)
     const bs = s.benefitStats || {}
@@ -1305,11 +1609,11 @@
 
     const sec4Issues = summaryBlocks.some((b) => b.issues)
       ? summaryBlocks.filter((b) => b.issues).map((b) => `【${b.name}】\n${b.issues}`).join('\n\n')
-      : '可在「方案评定」中点击各已推送方案的「复盘总结」补充存在问题与薄弱环节。'
+      : '可在「方案复盘」中点击各已推送方案的「复盘总结」补充存在问题与薄弱环节。'
 
     const sec5Suggestions = summaryBlocks.some((b) => b.suggestions)
       ? summaryBlocks.filter((b) => b.suggestions).map((b) => `【${b.name}】\n${b.suggestions}`).join('\n\n')
-      : '可在「方案评定」中点击各已推送方案的「复盘总结」补充模型率定与预案优化建议。'
+      : '可在「方案复盘」中点击各已推送方案的「复盘总结」补充模型率定与预案优化建议。'
 
     return {
       docNo: `洪复〔${String(s.statStartTime || '2026').slice(0, 4)}〕${replay.eventCode || '01'}号`,
@@ -1355,8 +1659,11 @@
       : ''
 
     const dispTbl = (rep.dispatchList || []).length
-      ? `<table><thead><tr><th>工程名称</th><th>操作次数</th><th>末次状态 / 时间</th><th>累计下泄/排量 (万m³)</th><th>水量复核</th></tr></thead>
-         <tbody>${rep.dispatchList.map((d) => `<tr><td>${esc(d.projName)}</td><td>${esc(d.opCount)} 次</td><td>${esc(d.lastAction)}（${esc(d.lastTime)}）</td><td>${esc(d.totalVol)}</td><td>${d.reviewed ? '已复核' : '待复核'}</td></tr>`).join('')}</tbody></table>`
+      ? `<table><thead><tr><th>工程名称</th><th>操作次数</th><th>末次工况 / 时间</th><th>数据来源</th><th>累计下泄/排量 (万m³)</th><th>水量复核</th></tr></thead>
+         <tbody>${rep.dispatchList.map((d) => {
+           const cntTxt = d.lastAction !== '关闭' && d.totalCount ? ` · ${d.lastOpenCount || 0}/${d.totalCount}${d.unitWord || '孔'}` : ''
+           return `<tr><td>${esc(d.projName)}</td><td>${esc(d.opCount)} 次</td><td>${esc(d.lastAction)}${esc(cntTxt)}（${esc(d.lastTime)}）</td><td>${esc(d.sourceLabel || '人工录入')}</td><td>${esc(d.totalVol)}</td><td>${d.reviewed ? '已复核' : '待复核'}</td></tr>`
+         }).join('')}</tbody></table>`
       : ''
 
     const trialTbl = (rep.trials || []).length
@@ -1589,6 +1896,9 @@
     computePeriodStats,
     evaluateReplayAccuracy,
     buildArchiveSnapshot,
+    loadDispatchV6Summary,
+    DISPATCH_OP_COLOR,
+    DISPATCH_SOURCE_META,
     ensureReplayTrialTask,
     createReplayTrialRun,
     syncMirrorRunForCompare,

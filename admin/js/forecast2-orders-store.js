@@ -121,7 +121,7 @@
       }
     } catch (_) { /* ignore */ }
     return [
-      { id: 'ty-5', name: '烟花', code: '202631', type: 'typhoon', startTime: '2026-12-01 08:00', endTime: '' },
+      { id: 'ty-5', name: '烟花', code: '202631', type: 'typhoon', startTime: '2026-08-10 08:00', endTime: '2026-08-14 08:00' },
       { id: 'ty-6', name: '查帕卡', code: '202632', type: 'typhoon', startTime: '2026-12-04 00:00', endTime: '' },
       { id: 'ty-7', name: '梅汛期强暴雨', code: '202606', type: 'rainstorm', startTime: '2026-06-18 08:00', endTime: '2026-06-22 18:00' },
     ]
@@ -144,8 +144,8 @@
       toUnit: '市防汛防台抗旱指挥部',
       fromUnit: '市水利局（水旱灾害防御中心）',
       ccUnit: '各骨干水库管理处、流域重点闸泵管理单位、沿江镇（街道）防指',
-      effectiveRange: '2026-12-01 09:30 至 2026-12-04 09:30',
-      createdAt: '2026-12-01 09:05',
+      effectiveRange: '2026-08-10 09:30 至 2026-08-13 09:30',
+      createdAt: '2026-08-10 09:05',
       situationText: '截至起报时刻，四明湖水库水位接近汛限，未来 72 小时余姚市累计面雨量 128.4 mm，外江存在高潮顶托窗口。',
       decisionText: '经会商比选，建议采纳「库河联合调度-20260810-003」方案：四明湖提前预泄至 14.80 m 腾库迎洪，沿江口门候潮抢排，骨干泵站提前预降底水。',
       reservoirActions: [
@@ -164,13 +164,13 @@
       reviewer: '陈工',
       approver: '李国平',
       flowStatus: '外部已下发调度令',
-      externalOrderNo: '余防指〔2026〕1201-01号',
+      externalOrderNo: '余防指〔2026〕0810-01号',
       externalOrderUnit: '市防汛防台抗旱指挥部',
     },
     {
       id: 'ADV-SEED-2',
       kind: 'advice',
-      docNo: '防调建〔2026〕1201-02号',
+      docNo: '防调建〔2026〕0810-02号',
       title: '防洪工程联合调度建议单',
       eventId: 'ty-5',
       eventName: '烟花',
@@ -182,8 +182,8 @@
       toUnit: '市防汛防台抗旱指挥部',
       fromUnit: '市水利局（水旱灾害防御中心）',
       ccUnit: '各骨干水库管理处、流域重点闸泵管理单位',
-      effectiveRange: '2026-12-01 20:00 至 2026-12-03 20:00',
-      createdAt: '2026-12-01 19:15',
+      effectiveRange: '2026-08-10 20:00 至 2026-08-12 20:00',
+      createdAt: '2026-08-10 19:15',
       situationText: '鉴于台风外围螺旋雨带滞留，南部山区及北排片雨强持续偏强，建议增调梁辉水库与双溪口水库协同控泄，临海浦闸、蜀山大闸与慈江泵站联动抢排。',
       decisionText: '经对「库河联合调度-20260810-004」开展复核诊断，建议增开北部及姚西骨干排涝工程，压低平原河网底水，预留后续暴雨槽蓄空间。',
       reservoirActions: [
@@ -211,13 +211,13 @@
   const ORDERS_SEED = [
     {
       id: 'ORD-SEED-02',
-      orderNo: '余防指〔2026〕1201-03号',
+      orderNo: '余防指〔2026〕0810-03号',
       title: '台风「烟花」次轮强降雨库河控泄与北排强排调度令',
       eventId: 'ty-5',
       eventName: '烟花',
       issuer: '市防汛防台抗旱指挥部',
       issueMethod: '红头文件',
-      effectiveTime: '2026-12-01 17:30',
+      effectiveTime: '2026-08-10 17:30',
       endedTime: '',
       status: 'active',
       linkedAdviceId: '',
@@ -225,64 +225,64 @@
       linkedTaskId: 'T-20260810-1800',
       linkedRunId: 'V1-PRE80',
       linkedRunName: '库河联合调度-20260810-003',
-      orderText: '自 12 月 1 日 17:30 起：四明湖水库加大控泄至 65 m³/s，陆埠水库做好控泄准备（≤ 40 m³/s），姚江大闸落潮抢排，乐安湖、泗门泵站持续开机抢排。',
+      orderText: '自 8 月 10 日 17:30 起：四明湖水库加大控泄至 65 m³/s，陆埠水库做好控泄准备（≤ 40 m³/s），姚江大闸落潮抢排，乐安湖、泗门泵站持续开机抢排。',
       remark: '当前场次重点执行调令。',
       attachments: [
-        { id: 'ord-att-2', name: '余防指1201-03号调令.pdf', sizeText: '528 KB', uploadedAt: '2026-12-01 17:32' },
-        { id: 'ord-att-3', name: '防指会商传真签批页.jpg', sizeText: '640 KB', uploadedAt: '2026-12-01 17:33' },
+        { id: 'ord-att-2', name: '余防指0810-03号调令.pdf', sizeText: '528 KB', uploadedAt: '2026-08-10 17:32' },
+        { id: 'ord-att-3', name: '防指会商传真签批页.jpg', sizeText: '640 KB', uploadedAt: '2026-08-10 17:33' },
       ],
       items: [
-        { id: 'oi-21', projId: '1', projName: '四明湖水库', projType: 'reservoir', controlTarget: '控泄 65 m³/s（开度 ≥ 0.60 m）', execWindow: '12-01 17:30 起连续执行', note: '注意下游行洪安全' },
-        { id: 'oi-22', projId: '4', projName: '陆埠水库', projType: 'reservoir', controlTarget: '开闸控泄 ≤ 40 m³/s（防超汛限）', execWindow: '12-01 18:00 起', note: '' },
+        { id: 'oi-21', projId: '1', projName: '四明湖水库', projType: 'reservoir', controlTarget: '控泄 65 m³/s（开度 ≥ 0.60 m）', execWindow: '08-10 17:30 起连续执行', note: '注意下游行洪安全' },
+        { id: 'oi-22', projId: '4', projName: '陆埠水库', projType: 'reservoir', controlTarget: '开闸控泄 ≤ 40 m³/s（防超汛限）', execWindow: '08-10 18:00 起', note: '' },
         { id: 'oi-23', projId: '14', projName: '姚江大闸', projType: 'sluice', controlTarget: '开闸 10 孔落潮抢排（开度 1.10 m）', execWindow: '低潮自排窗口', note: '' },
-        { id: 'oi-24', projId: '25', projName: '乐安湖泵站', projType: 'pump', controlTarget: '保持 3 台机组连续强排', execWindow: '12-01 17:30 起', note: '' },
-        { id: 'oi-25', projId: '24', projName: '泗门泵站', projType: 'pump', controlTarget: '开机 2 台北排二通道抢排', execWindow: '12-01 17:30 起', note: '' },
+        { id: 'oi-24', projId: '25', projName: '乐安湖泵站', projType: 'pump', controlTarget: '保持 3 台机组连续强排', execWindow: '08-10 17:30 起', note: '' },
+        { id: 'oi-25', projId: '24', projName: '泗门泵站', projType: 'pump', controlTarget: '开机 2 台北排二通道抢排', execWindow: '08-10 17:30 起', note: '' },
       ],
       createdBy: '王立群',
-      createdAt: '2026-12-01 17:32',
-      updatedAt: '2026-12-01 17:32',
+      createdAt: '2026-08-10 17:32',
+      updatedAt: '2026-08-10 17:32',
     },
     {
       id: 'ORD-SEED-01',
-      orderNo: '余防指〔2026〕1201-01号',
+      orderNo: '余防指〔2026〕0810-01号',
       title: '四明湖水库前期预泄及沿江口门候潮抢排调度令',
       eventId: 'ty-5',
       eventName: '烟花',
       issuer: '市防汛防台抗旱指挥部',
       issueMethod: '红头文件',
-      effectiveTime: '2026-12-01 09:30',
-      endedTime: '2026-12-01 17:30',
+      effectiveTime: '2026-08-10 09:30',
+      endedTime: '2026-08-10 17:30',
       status: 'ended',
       linkedAdviceId: 'ADV-SEED-1',
       linkedAdviceNo: '防调建〔2026〕0810-01号',
       linkedTaskId: 'T-20260810-1800',
       linkedRunId: 'V1-PRE80',
       linkedRunName: '库河联合调度-20260810-003',
-      orderText: '接市防指会商决定：自 12 月 1 日 09:30 起，四明湖水库开启泄洪闸按 50 m³/s 预泄腾库；陶家路闸、姚江大闸抓住低潮窗口全力抢排；乐安湖泵站提前开机预降内河底水。',
+      orderText: '接市防指会商决定：自 8 月 10 日 09:30 起，四明湖水库开启泄洪闸按 50 m³/s 预泄腾库；陶家路闸、姚江大闸抓住低潮窗口全力抢排；乐安湖泵站提前开机预降内河底水。',
       remark: '首轮预泄调度令，已完成阶段任务并结束。',
       attachments: [
-        { id: 'ord-att-1', name: '余防指1201-01号红头调度令.pdf', sizeText: '412 KB', uploadedAt: '2026-12-01 09:32' },
+        { id: 'ord-att-1', name: '余防指0810-01号红头调度令.pdf', sizeText: '412 KB', uploadedAt: '2026-08-10 09:32' },
       ],
       items: [
-        { id: 'oi-1', projId: '1', projName: '四明湖水库', projType: 'reservoir', controlTarget: '控泄 50 m³/s（目标 14.80 m）', execWindow: '12-01 09:30 ~ 16:30', note: '预泄腾库' },
+        { id: 'oi-1', projId: '1', projName: '四明湖水库', projType: 'reservoir', controlTarget: '控泄 50 m³/s（目标 14.80 m）', execWindow: '08-10 09:30 ~ 16:30', note: '预泄腾库' },
         { id: 'oi-2', projId: '15', projName: '陶家路闸', projType: 'sluice', controlTarget: '开闸 3 孔候潮自排（开度 1.2 m）', execWindow: '低潮自排窗口', note: '' },
         { id: 'oi-3', projId: '14', projName: '姚江大闸', projType: 'sluice', controlTarget: '开闸 12 孔候潮抢排', execWindow: '低潮自排窗口', note: '' },
-        { id: 'oi-4', projId: '25', projName: '乐安湖泵站', projType: 'pump', controlTarget: '开机 2~3 台强排（2.40 m 起排）', execWindow: '12-01 09:30 起', note: '' },
+        { id: 'oi-4', projId: '25', projName: '乐安湖泵站', projType: 'pump', controlTarget: '开机 2~3 台强排（2.40 m 起排）', execWindow: '08-10 09:30 起', note: '' },
       ],
       createdBy: '王立群',
-      createdAt: '2026-12-01 09:32',
-      updatedAt: '2026-12-01 17:30',
+      createdAt: '2026-08-10 09:32',
+      updatedAt: '2026-08-10 17:30',
     },
     {
       id: 'ORD-SEED-03',
-      orderNo: '余水调〔2026〕1201-02号',
+      orderNo: '余水调〔2026〕0810-02号',
       title: '侯青江城区河网应急抢排口头指令补录',
       eventId: 'ty-5',
       eventName: '烟花',
       issuer: '余姚市水利局',
       issueMethod: '电话口令补录',
-      effectiveTime: '2026-12-01 09:50',
-      endedTime: '2026-12-01 15:30',
+      effectiveTime: '2026-08-10 09:50',
+      endedTime: '2026-08-10 15:30',
       status: 'ended',
       linkedAdviceId: '',
       linkedAdviceNo: '',
@@ -292,15 +292,15 @@
       orderText: '接市水利局值班长电话口令：立即开启侯青江泵站 2 台机组抽排城区内河积水，蜀山大闸配合控泄稳流，内河水位回落至 2.00 m 以下后停机结束。',
       remark: '应急补录调令，已结束归档。',
       attachments: [
-        { id: 'ord-att-4', name: '局值班电话指令记录单.pdf', sizeText: '215 KB', uploadedAt: '2026-12-01 10:02' },
+        { id: 'ord-att-4', name: '局值班电话指令记录单.pdf', sizeText: '215 KB', uploadedAt: '2026-08-10 10:02' },
       ],
       items: [
-        { id: 'oi-31', projId: '26', projName: '侯青江泵站', projType: 'pump', controlTarget: '开机 2 台强排（至内河 < 2.00 m）', execWindow: '12-01 09:50 ~ 15:30', note: '' },
-        { id: 'oi-32', projId: '5', projName: '蜀山大闸', projType: 'sluice', controlTarget: '开闸 1~2 孔配合干流稳流', execWindow: '12-01 09:50 ~ 15:30', note: '' },
+        { id: 'oi-31', projId: '26', projName: '侯青江泵站', projType: 'pump', controlTarget: '开机 2 台强排（至内河 < 2.00 m）', execWindow: '08-10 09:50 ~ 15:30', note: '' },
+        { id: 'oi-32', projId: '5', projName: '蜀山大闸', projType: 'sluice', controlTarget: '开闸 1~2 孔配合干流稳流', execWindow: '08-10 09:50 ~ 15:30', note: '' },
       ],
       createdBy: '陈工',
-      createdAt: '2026-12-01 10:00',
-      updatedAt: '2026-12-01 15:35',
+      createdAt: '2026-08-10 10:00',
+      updatedAt: '2026-08-10 15:35',
     },
     {
       id: 'ORD-SEED-04',
@@ -339,13 +339,47 @@
     })
   }
 
+  function shiftYanhuaText(val) {
+    if (typeof val === 'string') {
+      return val
+        .replace(/2026-12-01/g, '2026-08-10')
+        .replace(/2026-12-02/g, '2026-08-11')
+        .replace(/2026-12-03/g, '2026-08-12')
+        .replace(/2026-12-04/g, '2026-08-13')
+        .replace(/2026-12-05/g, '2026-08-14')
+        .replace(/1201-/g, '0810-')
+        .replace(/12-01/g, '08-10')
+        .replace(/12 月 1 日/g, '8 月 10 日')
+    }
+    if (Array.isArray(val)) return val.map(shiftYanhuaText)
+    if (val && typeof val === 'object') {
+      const out = {}
+      Object.keys(val).forEach((k) => { out[k] = shiftYanhuaText(val[k]) })
+      return out
+    }
+    return val
+  }
+
   function loadOrders() {
     try {
       const raw = JSON.parse(global.localStorage.getItem(ORDERS_KEY) || 'null')
-      if (Array.isArray(raw) && raw.length) return normalizeOrders(raw)
+      if (Array.isArray(raw) && raw.length) {
+        const list = normalizeOrders(raw)
+        const migKey = ORDERS_KEY + '.yanhuaAugAligned'
+        let migrated = false
+        try { migrated = global.localStorage.getItem(migKey) === '1' } catch (_) { /* ignore */ }
+        if (!migrated) {
+          const next = list.map((o) => (o && o.eventId === 'ty-5' ? shiftYanhuaText(o) : o))
+          saveOrders(next)
+          try { global.localStorage.setItem(migKey, '1') } catch (_) { /* ignore */ }
+          return next
+        }
+        return list
+      }
     } catch (_) { /* ignore */ }
     const seeded = clone(ORDERS_SEED)
     saveOrders(seeded)
+    try { global.localStorage.setItem(ORDERS_KEY + '.yanhuaAugAligned', '1') } catch (_) { /* ignore */ }
     return seeded
   }
 
@@ -360,17 +394,27 @@
       const raw = JSON.parse(global.localStorage.getItem(ADVICE_KEY) || 'null')
       if (Array.isArray(raw) && raw.length) {
         const events = getFloodEvents()
-        return raw.map((x) => {
+        let list = raw.map((x) => {
           if (x && !x.eventId && x.eventName) {
             const ev = events.find((e) => e.name === x.eventName)
             if (ev) return { ...x, eventId: ev.id }
           }
           return x
         })
+        const migKey = ADVICE_KEY + '.yanhuaAugAligned'
+        let migrated = false
+        try { migrated = global.localStorage.getItem(migKey) === '1' } catch (_) { /* ignore */ }
+        if (!migrated) {
+          list = list.map((a) => (a && (a.eventId === 'ty-5' || a.eventName === '烟花') ? shiftYanhuaText(a) : a))
+          saveAdvices(list)
+          try { global.localStorage.setItem(migKey, '1') } catch (_) { /* ignore */ }
+        }
+        return list
       }
     } catch (_) { /* ignore */ }
     const seeded = clone(ADVICE_SEED)
     saveAdvices(seeded)
+    try { global.localStorage.setItem(ADVICE_KEY + '.yanhuaAugAligned', '1') } catch (_) { /* ignore */ }
     return seeded
   }
 

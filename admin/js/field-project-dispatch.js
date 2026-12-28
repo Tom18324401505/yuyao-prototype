@@ -1,15 +1,15 @@
 /**
- * 工程调度模块 v5.0
+ * 工程调度模块 v6.0
  * - 工程级运行状态驱动调度：4 类标准操作类型「开启」「加大流量」「减少流量」「关闭」；
- * - 移除「操作后流量」手工录入，水库/水闸支持按开启孔数逐孔填写开度（含统一开度快捷填充）；
- * - 精简重复板块：操作记录 Tab 专注状态栏、表单与操作台账；调度时间轴 Tab 移除重复轮次表与审计日志；
- * - 时间轴顶部新增三口径水量核对（启闭轮次总累计 / 场次监测累计 / 最终复核累计），支持人工复核修正；
- * - 时间轴最早期固定记录台风/洪水场次起始时刻的工程初始状态，并支持按操作类型筛选。
+ * - 联动工程档案「工程级工情物联网点位（启闭总状态 + 开启孔数/闸门数/机组数）」；
+ * - 支持一键带入本场次实时监测变位记录及单次表单带入当前实况，带入后可逐条编辑修正并保留原监测溯源；
+ * - 未接入实时监测或通信中断的工程自动降级为纯人工录入，支持快捷跳转工程档案补配点位；
+ * - 实时监测仅提供工程级开启数量，逐孔开度改为可选补填。
  */
 ;(function () {
   const cfg = window.FieldWorkPage || { pageKey: 'field/dispatch', title: '工程调度' }
-  const STORAGE_KEY = 'yy.field.projectDispatch.v5'
-  const FALLBACK_REF_TIME = '2026-12-01 20:00'
+  const STORAGE_KEY = 'yy.field.projectDispatch.v6'
+  const FALLBACK_REF_TIME = '2026-08-10 20:00'
 
   const TYPE_LABEL = { reservoir: '水库', sluice: '水闸', pump: '泵站' }
   const TYPE_COLOR = { reservoir: 'arcoblue', sluice: 'green', pump: 'orange' }
@@ -18,6 +18,11 @@
     加大流量: 'orange',
     减少流量: 'arcoblue',
     关闭: 'gray',
+  }
+  const SOURCE_META = {
+    manual: { label: '人工录入', color: 'gray' },
+    monitor: { label: '实时监测', color: 'cyan' },
+    monitor_edited: { label: '监测·已改', color: 'orange' },
   }
 
   const PRIORITY_RESERVOIRS = ['四明湖水库', '梁辉水库', '陆埠水库', '双溪口水库', '车厩水库']
@@ -124,12 +129,36 @@
     if (proj.type === 'pump') {
       return round2(cnt * (proj.singlePumpFlow || 0))
     }
-    const arr = Array.isArray(openings) && openings.length ? openings : Array(cnt).fill(0.5)
+    const refCap = Number(proj.maxDischarge || proj.designFlow || proj.safeDischarge || 80)
+    const arr = Array.isArray(openings) ? openings.filter((v) => Number.isFinite(Number(v)) && Number(v) > 0) : []
+    if (!arr.length) {
+      const ratio = Math.min(1, cnt / Math.max(1, proj.totalCount || 1)) * 0.55
+      return round2(Math.max(0, refCap * Math.pow(ratio, 0.85)))
+    }
     const sumOp = arr.reduce((s, v) => s + Math.max(0, Number(v) || 0), 0)
     const maxTotal = Math.max(1, (proj.totalCount || 1) * (proj.maxOpening || 3.5))
-    const refCap = Number(proj.maxDischarge || proj.designFlow || proj.safeDischarge || 80)
     const ratio = Math.min(1, sumOp / maxTotal)
     return round2(Math.max(0, refCap * Math.pow(ratio, 0.85)))
+  }
+
+  function resolveLiveDispatch(proj) {
+    const empty = {
+      hasIot: false,
+      commOnline: false,
+      statusPoint: null,
+      countPoint: null,
+      liveRunning: null,
+      liveStatusText: '未接入',
+      liveOpenCount: null,
+      updatedAt: '',
+      realtimeEvents: [],
+      configHref: proj ? `./engineering-detail.html?type=${encodeURIComponent(proj.type)}&id=${encodeURIComponent(proj.id)}&tab=monitor` : '',
+    }
+    if (!proj || !window.EngineeringArchive || typeof window.EngineeringArchive.resolveLiveDispatchMonitor !== 'function') {
+      return empty
+    }
+    const res = window.EngineeringArchive.resolveLiveDispatchMonitor(proj.id)
+    return Object.assign({}, empty, res || {})
   }
 
   /**
@@ -339,11 +368,13 @@
       id: 'op-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 6),
       opType: '开启',
       openCount: 0,
-      openings: [], // 多孔开度数组（m）；泵站或关闭为空数组
+      openings: [], // 多孔开度数组（m），可选；实时监测仅到工程级开启数量，默认为空数组
       opTime: '',
       cycleVolumeWan: null, // 仅「关闭」记录存该次启闭结算总水量（万方）
       operator: '王立群',
       basis: '',
+      source: 'manual', // manual | monitor | monitor_edited
+      originalMonitor: null,
       attachments: [],
     }, partial)
   }
@@ -353,7 +384,7 @@
       id: 'att-' + Math.random().toString(36).slice(2, 8),
       name,
       sizeText: sizeText || '320 KB',
-      uploadedAt: uploadedAt || '2026-12-01 10:10',
+      uploadedAt: uploadedAt || '2026-08-10 10:10',
     }
   }
 
@@ -368,67 +399,74 @@
       floodEvents[pid] = ops.map((o, idx) => makeRow({ id: `seed-f-${pid}-${idx + 1}`, ...o }))
       if (monitoredVol != null) floodMonitored[pid] = round2(monitoredVol)
       if (reviewedVol != null) {
-        floodReviewed[pid] = { value: round2(reviewedVol), reviewedAt: '2026-12-01 19:00', reviewer: '王立群' }
+        floodReviewed[pid] = { value: round2(reviewedVol), reviewedAt: '2026-08-10 19:00', reviewer: '王立群' }
       }
     }
 
-    // 烟花场次（起始 2026-12-01 08:00）：全部操作时刻严格晚于场次起始时刻
+    // 烟花场次（起始 2026-08-10 08:00）：全部操作时刻严格晚于场次起始时刻
+    // 四明湖水库：前 4 条已带入/修正，19:30 最新监测变位（加大流量至 2 孔）留待值班员点击「带入实时监测」
     addSeed('四明湖水库', [
-      { opType: '开启', openCount: 1, openings: [0.5], opTime: '2026-12-01 10:00', operator: '陈工', basis: '余防指〔2026〕1201-01号', attachments: [makeAtt('余防指1201-01号调度令.pdf', '412 KB', '2026-12-01 10:05')] },
-      { opType: '加大流量', openCount: 2, openings: [0.65, 0.85], opTime: '2026-12-01 13:00', operator: '陈工', basis: '余防指〔2026〕1201-01号', attachments: [makeAtt('四明湖加大泄洪现场.jpg', '1.2 MB', '2026-12-01 13:04')] },
-      { opType: '关闭', openCount: 0, openings: [], opTime: '2026-12-01 16:00', cycleVolumeWan: 99.36, operator: '陈工', basis: '首轮预泄结束', attachments: [makeAtt('首轮闭闸确认单.pdf', '268 KB', '2026-12-01 16:06')] },
-      { opType: '开启', openCount: 1, openings: [0.6], opTime: '2026-12-01 18:00', operator: '王立群', basis: '余防指〔2026〕1201-03号', attachments: [makeAtt('次轮开启现场.jpg', '980 KB', '2026-12-01 18:05')] },
+      { opType: '开启', openCount: 1, openings: [0.5], opTime: '2026-08-10 10:00', operator: '陈工', basis: '余防指〔2026〕0810-01号', source: 'monitor_edited', originalMonitor: { opTime: '2026-08-10 10:00', opType: '开启', openCount: 1 }, attachments: [makeAtt('余防指0810-01号调度令.pdf', '412 KB', '2026-08-10 10:05')] },
+      { opType: '加大流量', openCount: 2, openings: [0.65, 0.85], opTime: '2026-08-10 13:00', operator: '陈工', basis: '余防指〔2026〕0810-01号', source: 'monitor_edited', originalMonitor: { opTime: '2026-08-10 13:00', opType: '加大流量', openCount: 2 }, attachments: [makeAtt('四明湖加大泄洪现场.jpg', '1.2 MB', '2026-08-10 13:04')] },
+      { opType: '关闭', openCount: 0, openings: [], opTime: '2026-08-10 16:00', cycleVolumeWan: 99.36, operator: '实时监测', basis: '物联工情点位自动采集', source: 'monitor', originalMonitor: { opTime: '2026-08-10 16:00', opType: '关闭', openCount: 0 }, attachments: [makeAtt('首轮闭闸确认单.pdf', '268 KB', '2026-08-10 16:06')] },
+      { opType: '开启', openCount: 1, openings: [], opTime: '2026-08-10 18:00', operator: '实时监测', basis: '物联工情点位自动采集', source: 'monitor', originalMonitor: { opTime: '2026-08-10 18:00', opType: '开启', openCount: 1 }, attachments: [makeAtt('次轮开启现场.jpg', '980 KB', '2026-08-10 18:05')] },
     ], 104.20, 101.80)
 
+    // 梁辉水库：前 2 条已带入，18:30 监测再次开启（1孔）待带入
     addSeed('梁辉水库', [
-      { opType: '开启', openCount: 1, openings: [0.6], opTime: '2026-12-01 09:30', operator: '李工', basis: '预泄腾库' },
-      { opType: '关闭', openCount: 0, openings: [], opTime: '2026-12-01 15:30', cycleVolumeWan: 60.48, operator: '李工', basis: '水位降至汛限以下' },
+      { opType: '开启', openCount: 1, openings: [], opTime: '2026-08-10 09:30', operator: '实时监测', basis: '物联工情点位自动采集', source: 'monitor', originalMonitor: { opTime: '2026-08-10 09:30', opType: '开启', openCount: 1 } },
+      { opType: '关闭', openCount: 0, openings: [], opTime: '2026-08-10 15:30', cycleVolumeWan: 60.48, operator: '李工', basis: '水位降至汛限以下', source: 'monitor_edited', originalMonitor: { opTime: '2026-08-10 15:30', opType: '关闭', openCount: 0 } },
     ], 62.15, null)
 
     addSeed('陶家路闸', [
-      { opType: '开启', openCount: 3, openings: [1.2, 1.2, 1.0], opTime: '2026-12-01 09:00', operator: '周工', basis: '候潮自排窗口开启', attachments: [makeAtt('陶家路闸启闭确认单.pdf', '310 KB', '2026-12-01 09:05')] },
-      { opType: '减少流量', openCount: 2, openings: [0.8, 0.8], opTime: '2026-12-01 12:00', operator: '周工', basis: '潮位回涨减流' },
-      { opType: '关闭', openCount: 0, openings: [], opTime: '2026-12-01 14:30', cycleVolumeWan: 125.28, operator: '周工', basis: '涨潮挡潮闭闸' },
-      { opType: '开启', openCount: 3, openings: [1.0, 1.0, 0.9], opTime: '2026-12-01 17:30', operator: '周工', basis: '次轮低潮抢排' },
+      { opType: '开启', openCount: 3, openings: [1.2, 1.2, 1.0], opTime: '2026-08-10 09:00', operator: '周工', basis: '候潮自排窗口开启', source: 'monitor_edited', originalMonitor: { opTime: '2026-08-10 09:00', opType: '开启', openCount: 3 }, attachments: [makeAtt('陶家路闸启闭确认单.pdf', '310 KB', '2026-08-10 09:05')] },
+      { opType: '减少流量', openCount: 2, openings: [], opTime: '2026-08-10 12:00', operator: '实时监测', basis: '物联工情点位自动采集', source: 'monitor', originalMonitor: { opTime: '2026-08-10 12:00', opType: '减少流量', openCount: 2 } },
+      { opType: '关闭', openCount: 0, openings: [], opTime: '2026-08-10 14:30', cycleVolumeWan: 125.28, operator: '周工', basis: '涨潮挡潮闭闸', source: 'monitor_edited', originalMonitor: { opTime: '2026-08-10 14:30', opType: '关闭', openCount: 0 } },
+      { opType: '开启', openCount: 3, openings: [], opTime: '2026-08-10 17:30', operator: '实时监测', basis: '物联工情点位自动采集', source: 'monitor', originalMonitor: { opTime: '2026-08-10 17:30', opType: '开启', openCount: 3 } },
     ], 129.60, null)
 
     addSeed('临海浦闸', [
-      { opType: '开启', openCount: 2, openings: [1.0, 0.9], opTime: '2026-12-01 09:30', operator: '周工', basis: '候潮自排' },
-      { opType: '关闭', openCount: 0, openings: [], opTime: '2026-12-01 14:00', cycleVolumeWan: 87.48, operator: '周工', basis: '涨潮闭闸' },
-      { opType: '开启', openCount: 2, openings: [0.85, 0.85], opTime: '2026-12-01 17:30', operator: '周工', basis: '低潮复开排水' },
+      { opType: '开启', openCount: 2, openings: [], opTime: '2026-08-10 09:30', operator: '实时监测', basis: '物联工情点位自动采集', source: 'monitor', originalMonitor: { opTime: '2026-08-10 09:30', opType: '开启', openCount: 2 } },
+      { opType: '关闭', openCount: 0, openings: [], opTime: '2026-08-10 14:00', cycleVolumeWan: 87.48, operator: '周工', basis: '涨潮闭闸', source: 'monitor_edited', originalMonitor: { opTime: '2026-08-10 14:00', opType: '关闭', openCount: 0 } },
+      { opType: '开启', openCount: 2, openings: [], opTime: '2026-08-10 17:30', operator: '实时监测', basis: '物联工情点位自动采集', source: 'monitor', originalMonitor: { opTime: '2026-08-10 17:30', opType: '开启', openCount: 2 } },
     ], 90.10, null)
 
     addSeed('蜀山大闸', [
-      { opType: '开启', openCount: 2, openings: [0.9, 0.9], opTime: '2026-12-01 10:00', operator: '李工', basis: '姚江干流控泄' },
-      { opType: '关闭', openCount: 0, openings: [], opTime: '2026-12-01 15:00', cycleVolumeWan: 79.2, operator: '李工', basis: '干流稳流阶段闭闸' },
-      { opType: '开启', openCount: 1, openings: [1.0], opTime: '2026-12-01 17:00', operator: '李工', basis: '保持单孔过流' },
+      { opType: '开启', openCount: 2, openings: [0.9, 0.9], opTime: '2026-08-10 10:00', operator: '李工', basis: '姚江干流控泄', source: 'monitor_edited', originalMonitor: { opTime: '2026-08-10 10:00', opType: '开启', openCount: 2 } },
+      { opType: '关闭', openCount: 0, openings: [], opTime: '2026-08-10 15:00', cycleVolumeWan: 79.2, operator: '实时监测', basis: '物联工情点位自动采集', source: 'monitor', originalMonitor: { opTime: '2026-08-10 15:00', opType: '关闭', openCount: 0 } },
+      { opType: '开启', openCount: 1, openings: [], opTime: '2026-08-10 17:00', operator: '实时监测', basis: '物联工情点位自动采集', source: 'monitor', originalMonitor: { opTime: '2026-08-10 17:00', opType: '开启', openCount: 1 } },
     ], 81.40, null)
 
     addSeed('通明闸', [
-      { opType: '开启', openCount: 2, openings: [1.1, 1.0], opTime: '2026-12-01 13:00', operator: '赵工', basis: '边界下泄调度' },
+      { opType: '开启', openCount: 2, openings: [], opTime: '2026-08-10 13:00', operator: '实时监测', basis: '物联工情点位自动采集', source: 'monitor', originalMonitor: { opTime: '2026-08-10 13:00', opType: '开启', openCount: 2 } },
     ], 18.60, null)
 
     addSeed('姚江大闸', [
-      { opType: '开启', openCount: 12, openings: Array(12).fill(0.95), opTime: '2026-12-01 10:00', operator: '赵工', basis: '东泄总口门候潮排涝' },
-      { opType: '关闭', openCount: 0, openings: [], opTime: '2026-12-01 15:00', cycleVolumeWan: 261.0, operator: '赵工', basis: '潮位顶托闭闸' },
-      { opType: '开启', openCount: 10, openings: Array(10).fill(1.1), opTime: '2026-12-01 17:30', operator: '赵工', basis: '落潮抢排' },
+      { opType: '开启', openCount: 12, openings: Array(12).fill(0.95), opTime: '2026-08-10 10:00', operator: '赵工', basis: '东泄总口门候潮排涝', source: 'monitor_edited', originalMonitor: { opTime: '2026-08-10 10:00', opType: '开启', openCount: 12 } },
+      { opType: '关闭', openCount: 0, openings: [], opTime: '2026-08-10 15:00', cycleVolumeWan: 261.0, operator: '实时监测', basis: '物联工情点位自动采集', source: 'monitor', originalMonitor: { opTime: '2026-08-10 15:00', opType: '关闭', openCount: 0 } },
+      { opType: '开启', openCount: 10, openings: [], opTime: '2026-08-10 17:30', operator: '实时监测', basis: '物联工情点位自动采集', source: 'monitor', originalMonitor: { opTime: '2026-08-10 17:30', opType: '开启', openCount: 10 } },
     ], 268.50, null)
 
+    // 斗门闸（无实时监测点位）：纯人工录入示例
+    addSeed('斗门闸', [
+      { opType: '开启', openCount: 2, openings: [0.8, 0.8], opTime: '2026-08-10 11:00', operator: '周工', basis: '现场人工上报开闸排涝', source: 'manual' },
+    ], null, null)
+
     addSeed('乐安湖泵站', [
-      { opType: '开启', openCount: 2, openings: [], opTime: '2026-12-01 09:00', operator: '吴工', basis: '内河超警强排', attachments: [makeAtt('乐安湖泵站运行日志.pdf', '185 KB', '2026-12-01 09:10')] },
-      { opType: '加大流量', openCount: 3, openings: [], opTime: '2026-12-01 11:00', operator: '吴工', basis: '雨强增大增开泵组' },
-      { opType: '关闭', openCount: 0, openings: [], opTime: '2026-12-01 14:00', cycleVolumeWan: 93.6, operator: '吴工', basis: '阶段强排结束停机' },
-      { opType: '开启', openCount: 2, openings: [], opTime: '2026-12-01 15:30', operator: '吴工', basis: '水位复涨复开强排' },
-      { opType: '加大流量', openCount: 3, openings: [], opTime: '2026-12-01 17:00', operator: '吴工', basis: '增开至 3 台运行' },
+      { opType: '开启', openCount: 2, openings: [], opTime: '2026-08-10 09:00', operator: '实时监测', basis: '物联工情点位自动采集', source: 'monitor', originalMonitor: { opTime: '2026-08-10 09:00', opType: '开启', openCount: 2 }, attachments: [makeAtt('乐安湖泵站运行日志.pdf', '185 KB', '2026-08-10 09:10')] },
+      { opType: '加大流量', openCount: 3, openings: [], opTime: '2026-08-10 11:00', operator: '实时监测', basis: '物联工情点位自动采集', source: 'monitor', originalMonitor: { opTime: '2026-08-10 11:00', opType: '加大流量', openCount: 3 } },
+      { opType: '关闭', openCount: 0, openings: [], opTime: '2026-08-10 14:00', cycleVolumeWan: 93.6, operator: '吴工', basis: '阶段强排结束停机', source: 'monitor_edited', originalMonitor: { opTime: '2026-08-10 14:00', opType: '关闭', openCount: 0 } },
+      { opType: '开启', openCount: 2, openings: [], opTime: '2026-08-10 15:30', operator: '实时监测', basis: '物联工情点位自动采集', source: 'monitor', originalMonitor: { opTime: '2026-08-10 15:30', opType: '开启', openCount: 2 } },
+      { opType: '加大流量', openCount: 3, openings: [], opTime: '2026-08-10 17:00', operator: '实时监测', basis: '物联工情点位自动采集', source: 'monitor', originalMonitor: { opTime: '2026-08-10 17:00', opType: '加大流量', openCount: 3 } },
     ], 96.40, null)
 
     addSeed('泗门泵站', [
-      { opType: '开启', openCount: 2, openings: [], opTime: '2026-12-01 11:30', operator: '吴工', basis: '北排二通道抢排' },
+      { opType: '开启', openCount: 2, openings: [], opTime: '2026-08-10 11:30', operator: '实时监测', basis: '物联工情点位自动采集', source: 'monitor', originalMonitor: { opTime: '2026-08-10 11:30', opType: '开启', openCount: 2 } },
     ], 31.20, null)
 
     addSeed('侯青江泵站', [
-      { opType: '开启', openCount: 2, openings: [], opTime: '2026-12-01 10:00', operator: '王立群', basis: '城区河网强排' },
-      { opType: '关闭', openCount: 0, openings: [], opTime: '2026-12-01 15:00', cycleVolumeWan: 72.0, operator: '王立群', basis: '水位回落停机' },
+      { opType: '开启', openCount: 2, openings: [], opTime: '2026-08-10 10:00', operator: '实时监测', basis: '物联工情点位自动采集', source: 'monitor', originalMonitor: { opTime: '2026-08-10 10:00', opType: '开启', openCount: 2 } },
+      { opType: '关闭', openCount: 0, openings: [], opTime: '2026-08-10 15:00', cycleVolumeWan: 72.0, operator: '王立群', basis: '水位回落停机', source: 'monitor_edited', originalMonitor: { opTime: '2026-08-10 15:00', opType: '关闭', openCount: 0 } },
     ], 70.80, null)
 
     // 兴利调度（供水补水）示例
@@ -441,15 +479,15 @@
       if (monitoredVol != null) benefitMonitored[pid] = round2(monitoredVol)
     }
     addBenefit('四明湖水库', [
-      { opType: '开启', openCount: 1, openings: [0.35], opTime: '2026-12-01 06:00', operator: '陈工', basis: '城镇供水补水' },
-      { opType: '关闭', openCount: 0, openings: [], opTime: '2026-12-01 12:00', cycleVolumeWan: 25.92, operator: '陈工', basis: '补水完成关闭' },
+      { opType: '开启', openCount: 1, openings: [0.35], opTime: '2026-08-10 06:00', operator: '陈工', basis: '城镇供水补水' },
+      { opType: '关闭', openCount: 0, openings: [], opTime: '2026-08-10 12:00', cycleVolumeWan: 25.92, operator: '陈工', basis: '补水完成关闭' },
     ], 26.40)
     addBenefit('通明闸', [
-      { opType: '开启', openCount: 1, openings: [0.5], opTime: '2026-12-01 08:00', operator: '赵工', basis: '灌区引水' },
-      { opType: '关闭', openCount: 0, openings: [], opTime: '2026-12-01 14:00', cycleVolumeWan: 34.56, operator: '赵工', basis: '引水完毕闭闸' },
+      { opType: '开启', openCount: 1, openings: [0.5], opTime: '2026-08-10 08:00', operator: '赵工', basis: '灌区引水' },
+      { opType: '关闭', openCount: 0, openings: [], opTime: '2026-08-10 14:00', cycleVolumeWan: 34.56, operator: '赵工', basis: '引水完毕闭闸' },
     ], 35.10)
     addBenefit('牟山湖泵站', [
-      { opType: '开启', openCount: 1, openings: [], opTime: '2026-12-01 10:00', operator: '吴工', basis: '农业灌溉提水' },
+      { opType: '开启', openCount: 1, openings: [], opTime: '2026-08-10 10:00', operator: '吴工', basis: '农业灌溉提水' },
     ], 11.80)
 
     return {
@@ -470,10 +508,41 @@
     }
   }
 
+  function shiftYanhuaText(val) {
+    if (typeof val === 'string') {
+      return val
+        .replace(/2026-12-01/g, '2026-08-10')
+        .replace(/2026-12-02/g, '2026-08-11')
+        .replace(/2026-12-03/g, '2026-08-12')
+        .replace(/2026-12-04/g, '2026-08-13')
+        .replace(/2026-12-05/g, '2026-08-14')
+        .replace(/1201-/g, '0810-')
+    }
+    if (Array.isArray(val)) return val.map(shiftYanhuaText)
+    if (val && typeof val === 'object') {
+      const out = {}
+      Object.keys(val).forEach((k) => { out[k] = shiftYanhuaText(val[k]) })
+      return out
+    }
+    return val
+  }
+
   function loadStore(catalog) {
     try {
       const raw = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null')
-      if (raw && raw.contexts && typeof raw.contexts === 'object') return raw
+      if (raw && raw.contexts && typeof raw.contexts === 'object') {
+        const migKey = STORAGE_KEY + '.yanhuaAugAligned'
+        let migrated = false
+        try { migrated = localStorage.getItem(migKey) === '1' } catch (_) { /* ignore */ }
+        if (!migrated) {
+          ;['flood:ty-5', 'benefit:supply'].forEach((ck) => {
+            if (raw.contexts[ck]) raw.contexts[ck] = shiftYanhuaText(raw.contexts[ck])
+          })
+          saveStore(raw)
+          try { localStorage.setItem(migKey, '1') } catch (_) { /* ignore */ }
+        }
+        return raw
+      }
     } catch (_) { /* ignore */ }
     return buildSeedStore(catalog)
   }
@@ -525,10 +594,10 @@
     valid.forEach((op) => {
       const isClose = op.opType === '关闭'
       const nextCount = isClose ? 0 : Math.max(0, Math.round(Number(op.openCount) || 0))
-      const rawOps = Array.isArray(op.openings) ? op.openings : []
-      const nextOpenings = (isPump || isClose)
+      const rawOps = Array.isArray(op.openings) ? op.openings.filter((v) => Number.isFinite(Number(v)) && Number(v) > 0) : []
+      const nextOpenings = (isPump || isClose || !rawOps.length)
         ? []
-        : Array.from({ length: nextCount }, (_, i) => round2(rawOps[i] != null ? rawOps[i] : (rawOps[0] != null ? rawOps[0] : 0.5)))
+        : Array.from({ length: nextCount }, (_, i) => round2(rawOps[i] != null ? rawOps[i] : rawOps[0]))
       const nextFlow = isClose ? 0 : estimateLiveFlow(proj, nextCount, nextOpenings)
 
       const beforeCount = curOpenCount
@@ -592,6 +661,8 @@
         autoVolWan,
         operator: op.operator || '值班员',
         basis: op.basis || '',
+        source: op.source || 'manual',
+        originalMonitor: op.originalMonitor || null,
         attachments: Array.isArray(op.attachments) ? op.attachments : [],
       })
 
@@ -656,13 +727,17 @@
       const catalog = buildEngineeringCatalog()
       const typhoons = (window.FieldTyphoonStore && typeof window.FieldTyphoonStore.read === 'function')
         ? (window.FieldTyphoonStore.read() || [])
-        : [{ id: 'ty-5', name: '烟花', code: '202631', type: 'typhoon', startTime: '2026-12-01 08:00', endTime: '' }]
+        : [{ id: 'ty-5', name: '烟花', code: '202631', type: 'typhoon', startTime: '2026-08-10 08:00', endTime: '2026-08-14 08:00' }]
       const store = loadStore(catalog)
       const qs = new URLSearchParams(location.search)
       const qsEventId = qs.get('eventId') || ''
       const qsProjectName = qs.get('projectName') || ''
       const evHit = qsEventId && typhoons.find((t) => t.id === qsEventId)
-      const defaultFloodId = (evHit || typhoons.find((t) => t.id === 'ty-5') || typhoons.find((t) => !t.endTime) || typhoons[0] || {}).id || 'ty-5'
+      const ctxEventId = window.FieldTyphoonStore && typeof window.FieldTyphoonStore.resolvePageEventId === 'function'
+        ? window.FieldTyphoonStore.resolvePageEventId({ allowAll: false })
+        : ''
+      const ctxHit = ctxEventId && typhoons.find((t) => t.id === ctxEventId)
+      const defaultFloodId = (evHit || ctxHit || typhoons.find((t) => t.id === 'ty-5') || typhoons.find((t) => !t.endTime) || typhoons[0] || {}).id || 'ty-5'
       const projHit = qsProjectName && catalog.find((p) => p.name === qsProjectName)
       const defaultProject = projHit || catalog.find((p) => p.name === '四明湖水库') || catalog[0] || null
       return {
@@ -676,6 +751,8 @@
         timelineFilters: TIMELINE_FILTERS,
         timelineFilter: 'all',
         typeFilter: 'all',
+        monitorFilter: 'all',
+        monitorVersion: 0,
         keyword: '',
         page: 1,
         pageSize: 10,
@@ -688,11 +765,14 @@
         formMode: 'new',
         editingOpId: '',
         batchOpeningVal: 0.5,
+        formFillOpenings: false,
+        formOriginalMonitor: null,
+        formSourceBefore: 'manual',
         form: {
           opType: '开启',
           opTime: '',
           openCount: 1,
-          openings: [0.5],
+          openings: [],
           cycleVolumeWan: 0,
           operator: currentUserName(),
           basis: '',
@@ -744,9 +824,10 @@
         if (this.dispatchMode === 'flood' && this.activeTyphoon && this.activeTyphoon.startTime) {
           return this.activeTyphoon.startTime
         }
-        return '2026-12-01 00:00'
+        return '2026-08-10 00:00'
       },
       projectRows() {
+        void this.monitorVersion
         const ctx = this.currentContext
         const eventsMap = ctx.eventsByProject || {}
         const monMap = ctx.monitoredVolumeByProject || {}
@@ -755,6 +836,11 @@
         return this.catalog.map((proj) => {
           const ops = eventsMap[proj.id] || []
           const stats = computeProjectStats(proj, ops)
+          const liveMonitor = resolveLiveDispatch(proj)
+          const existingKeys = new Set(ops.map((o) => `${String(o.opTime || '').trim()}|${o.opType}`))
+          const pendingMonitorEvents = liveMonitor.commOnline
+            ? (liveMonitor.realtimeEvents || []).filter((ev) => !existingKeys.has(`${String(ev.opTime || '').trim()}|${ev.opType}`))
+            : []
           const cycleVol = round2(stats.settledVolumeWan || 0)
           const storedMon = monMap[proj.id]
           const monitoredVol = storedMon != null ? round2(storedMon) : (cycleVol > 0 ? round2(cycleVol * 1.03) : 0)
@@ -783,6 +869,8 @@
             isBoundary,
             opsCount: ops.length,
             stats,
+            liveMonitor,
+            pendingMonitorEvents,
             reconciliation,
             effectiveVolumeWan: reviewedVol,
           }
@@ -792,6 +880,8 @@
         const kw = String(this.keyword || '').trim().toLowerCase()
         return this.projectRows.filter((p) => {
           if (this.typeFilter !== 'all' && p.type !== this.typeFilter) return false
+          if (this.monitorFilter === 'connected' && !(p.liveMonitor && p.liveMonitor.hasIot)) return false
+          if (this.monitorFilter === 'manual' && (p.liveMonitor && p.liveMonitor.hasIot)) return false
           if (kw && !p.name.toLowerCase().includes(kw) && !(p.code || '').toLowerCase().includes(kw)) return false
           return true
         })
@@ -944,10 +1034,16 @@
         if (!st.isRunning) {
           return `当前未开启（0 / ${this.selectedProject.totalCount} ${u}）`
         }
-        if (this.selectedProject.type === 'pump') {
-          return `运行 ${st.currentOpenCount} / ${this.selectedProject.totalCount} ${u}`
+        if (this.selectedProject.type === 'pump' || !st.currentOpenings.length) {
+          return `${this.selectedProject.type === 'pump' ? '运行' : '开启'} ${st.currentOpenCount} / ${this.selectedProject.totalCount} ${u}`
         }
         return `开启 ${st.currentOpenCount} / ${this.selectedProject.totalCount} ${u} · 开度 ${formatOpenings(st.currentOpenings)}`
+      },
+      selectedLiveMonitor() {
+        return (this.selectedProject && this.selectedProject.liveMonitor) || resolveLiveDispatch(null)
+      },
+      selectedPendingMonitorCount() {
+        return (this.selectedProject && this.selectedProject.pendingMonitorEvents) ? this.selectedProject.pendingMonitorEvents.length : 0
       },
       formTitle() {
         if (this.formMode === 'edit') return `编辑操作记录（${this.form.opType}）`
@@ -965,6 +1061,11 @@
       },
     },
     watch: {
+      selectedEventId(val) {
+        if (val && window.FieldTyphoonStore && typeof window.FieldTyphoonStore.setActiveEventId === 'function') {
+          window.FieldTyphoonStore.setActiveEventId(val)
+        }
+      },
       selectedProjectId() {
         this.formOpen = false
         this.reviewEditing = false
@@ -975,11 +1076,13 @@
         this.reviewEditing = false
       },
       typeFilter() { this.page = 1 },
+      monitorFilter() { this.page = 1 },
       keyword() { this.page = 1 },
     },
     mounted() {
       this._syncArchive = () => {
         this.catalog = buildEngineeringCatalog()
+        this.monitorVersion += 1
       }
       window.addEventListener('storage', this._syncArchive)
       window.addEventListener('focus', this._syncArchive)
@@ -993,6 +1096,14 @@
     methods: {
       typeColor(type) { return TYPE_COLOR[type] || 'arcoblue' },
       opTagColor(opType) { return OP_TAG_COLOR[opType] || 'arcoblue' },
+      sourceMeta(source) { return SOURCE_META[source] || SOURCE_META.manual },
+      monitorOriginText(orig, proj) {
+        if (!orig) return ''
+        const u = proj ? unitWord(proj.type) : '孔'
+        return orig.opType === '关闭'
+          ? `原监测：${shortStamp(orig.opTime)} 关闭`
+          : `原监测：${shortStamp(orig.opTime)} ${orig.opType} ${orig.openCount} ${u}`
+      },
       shortStamp,
       unitWord,
       countLabel,
@@ -1042,22 +1153,12 @@
 
         if (opType === '开启') {
           openCount = 1
-          openings = isPump ? [] : [0.5]
         } else if (opType === '加大流量') {
           openCount = Math.min(proj.totalCount, Math.max(1, st.currentOpenCount + (st.currentOpenCount < proj.totalCount ? 1 : 0)))
-          if (!isPump) {
-            const raised = (st.currentOpenings || []).map((v) => round2(Math.min(proj.maxOpening, v + 0.2)))
-            openings = this.resizeOpenings(raised, openCount, raised.length ? raised[raised.length - 1] : 0.6)
-          }
         } else if (opType === '减少流量') {
           openCount = Math.max(1, st.currentOpenCount - (st.currentOpenCount > 1 ? 1 : 0))
-          if (!isPump) {
-            const lowered = (st.currentOpenings || []).map((v) => round2(Math.max(0.1, v - 0.15)))
-            openings = this.resizeOpenings(lowered, openCount, lowered.length ? lowered[0] : 0.4)
-          }
         } else if (opType === '关闭') {
           openCount = 0
-          openings = []
         }
 
         const est = opType === '关闭'
@@ -1066,7 +1167,10 @@
 
         this.formMode = 'new'
         this.editingOpId = ''
-        this.batchOpeningVal = openings.length ? openings[0] : 0.5
+        this.formFillOpenings = false
+        this.formOriginalMonitor = null
+        this.formSourceBefore = 'manual'
+        this.batchOpeningVal = 0.5
         this.formAutoVolHint = est
         this.form = {
           opType,
@@ -1090,13 +1194,18 @@
         const isPump = proj.type === 'pump'
         const isClose = raw.opType === '关闭'
         const cnt = isClose ? 0 : Math.max(1, Math.round(Number(raw.openCount) || 1))
-        const opsArr = (isPump || isClose) ? [] : this.resizeOpenings(raw.openings, cnt, 0.5)
+        const rawOpenings = Array.isArray(raw.openings) ? raw.openings.filter((v) => Number.isFinite(Number(v)) && Number(v) > 0) : []
+        const hasOpenings = !isPump && !isClose && rawOpenings.length > 0
+        const opsArr = hasOpenings ? this.resizeOpenings(rawOpenings, cnt, 0.5) : []
         const autoHint = isClose
           ? { hours: node.cycleDurationH || 0, autoVolWan: node.autoVolWan != null ? node.autoVolWan : (raw.cycleVolumeWan || 0) }
           : { hours: 0, autoVolWan: 0 }
 
         this.formMode = 'edit'
         this.editingOpId = raw.id
+        this.formFillOpenings = hasOpenings
+        this.formOriginalMonitor = raw.originalMonitor ? clone(raw.originalMonitor) : null
+        this.formSourceBefore = raw.source || 'manual'
         this.batchOpeningVal = opsArr.length ? opsArr[0] : 0.5
         this.formAutoVolHint = autoHint
         this.form = {
@@ -1105,16 +1214,121 @@
           openCount: cnt,
           openings: opsArr,
           cycleVolumeWan: isClose ? (raw.cycleVolumeWan != null ? round2(raw.cycleVolumeWan) : autoHint.autoVolWan) : null,
-          operator: raw.operator || currentUserName(),
+          operator: raw.operator === '实时监测' ? currentUserName() : (raw.operator || currentUserName()),
           basis: raw.basis || '',
           attachments: Array.isArray(raw.attachments) ? clone(raw.attachments) : [],
         }
         this.formOpen = true
         this.rightTab = 'records'
       },
-      onFormCountChange(val) {
+      toggleFormOpenings() {
         const proj = this.selectedProject
         if (!proj || proj.type === 'pump' || this.form.opType === '关闭') return
+        if (this.formFillOpenings) {
+          this.formFillOpenings = false
+          this.form.openings = []
+        } else {
+          this.formFillOpenings = true
+          this.form.openings = this.resizeOpenings(this.form.openings, this.form.openCount, this.batchOpeningVal || 0.5)
+        }
+      },
+      applyLiveToForm() {
+        const proj = this.selectedProject
+        if (!proj) return
+        const lm = proj.liveMonitor
+        if (!lm || !lm.commOnline) {
+          ArcoVue.Message.warning('当前工程未接入在线实时监测点位')
+          return
+        }
+        const liveTime = lm.updatedAt || this.form.opTime
+        const liveCnt = lm.liveOpenCount != null ? Math.min(proj.totalCount, Math.max(0, lm.liveOpenCount)) : (lm.liveRunning ? 1 : 0)
+        if (this.form.opType === '关闭') {
+          this.form.opTime = liveTime
+          this.onFormTimeChange(liveTime)
+        } else {
+          if (liveCnt <= 0) {
+            ArcoVue.Message.warning('实时监测当前显示为「关闭（0）」状态，请改为人工填写或执行关闭')
+            return
+          }
+          this.form.opTime = liveTime
+          this.form.openCount = liveCnt
+          if (this.formFillOpenings && proj.type !== 'pump') {
+            this.form.openings = this.resizeOpenings(this.form.openings, liveCnt, this.batchOpeningVal || 0.5)
+          }
+        }
+        if (!this.form.basis) this.form.basis = '带入实时监测实况'
+        this.formOriginalMonitor = {
+          opTime: liveTime,
+          opType: this.form.opType,
+          openCount: this.form.opType === '关闭' ? 0 : liveCnt,
+        }
+        this.formSourceBefore = 'monitor'
+        ArcoVue.Message.success('已带入当前实时监测数据，可直接修改后提交')
+      },
+      importRealtimeMonitorEvents(overwrite) {
+        const proj = this.selectedProject
+        if (!proj) return
+        const lm = proj.liveMonitor
+        if (!lm || !lm.hasIot) {
+          ArcoVue.Message.warning('该工程未关联工情物联网点位，仅支持人工录入')
+          return
+        }
+        if (!lm.commOnline) {
+          ArcoVue.Message.warning('该工程工情监测点位通信中断，暂无法带入')
+          return
+        }
+        const events = Array.isArray(lm.realtimeEvents) ? lm.realtimeEvents : []
+        if (!events.length) {
+          ArcoVue.Message.info('当前场次暂无新的实时监测启闭变位记录')
+          return
+        }
+        if (!this.currentContext.eventsByProject) this.currentContext.eventsByProject = {}
+        const curList = overwrite ? [] : clone(this.currentContext.eventsByProject[proj.id] || [])
+        const existingKeys = new Set(curList.map((o) => `${String(o.opTime || '').trim()}|${o.opType}`))
+        const toAdd = events.filter((ev) => !existingKeys.has(`${String(ev.opTime || '').trim()}|${ev.opType}`))
+        if (!toAdd.length && !overwrite) {
+          ArcoVue.Modal.confirm({
+            title: '实时监测已全部带入',
+            content: `本场次实时监测共 ${events.length} 条变位记录均已在台账中，是否按实时监测重新覆盖带入？（已手工修改的记录将被还原）`,
+            okText: '重新覆盖带入',
+            onOk: () => this.importRealtimeMonitorEvents(true),
+          })
+          return
+        }
+        const working = curList.slice()
+        toAdd.forEach((ev) => {
+          const isClose = ev.opType === '关闭'
+          const count = isClose ? 0 : Math.min(proj.totalCount, Math.max(1, Math.round(Number(ev.openCount) || 1)))
+          let cycleVolumeWan = null
+          if (isClose) {
+            const tmpStats = computeProjectStats(proj, working)
+            const est = estimateCloseCycle(tmpStats.activeCyclePreview, ev.opTime)
+            cycleVolumeWan = est.autoVolWan
+          }
+          working.push(makeRow({
+            opType: ev.opType,
+            openCount: count,
+            openings: [],
+            opTime: ev.opTime,
+            cycleVolumeWan,
+            operator: '实时监测',
+            basis: '物联工情点位自动采集',
+            source: 'monitor',
+            originalMonitor: { opTime: ev.opTime, opType: ev.opType, openCount: count },
+          }))
+        })
+        this.currentContext.eventsByProject[proj.id] = working
+        saveStore(this.store)
+        this.formOpen = false
+        ArcoVue.Message.success(
+          overwrite
+            ? `已按实时监测重新带入 ${toAdd.length} 条启闭记录，可点击各行「编辑」修改`
+            : `已带入 ${toAdd.length} 条实时监测启闭记录，可点击各行「编辑」修改`,
+        )
+      },
+      onFormCountChange(val) {
+        const proj = this.selectedProject
+        if (!proj || proj.type === 'pump' || this.form.opType === '关闭' || !this.formFillOpenings) return
         const n = Math.max(1, Math.min(proj.totalCount, Math.round(Number(val) || 1)))
         this.form.openings = this.resizeOpenings(this.form.openings, n, 0.5)
       },
@@ -1151,7 +1365,7 @@
             ArcoVue.Message.warning(`${countLabel(proj.type)}须在 1 ~ ${proj.totalCount} ${unitWord(proj.type)}之间`)
             return
           }
-          if (!isPump) {
+          if (!isPump && this.formFillOpenings) {
             normalizedOpenings = this.resizeOpenings(this.form.openings, count, 0.5)
             for (let i = 0; i < normalizedOpenings.length; i += 1) {
               const v = Number(normalizedOpenings[i])
@@ -1185,14 +1399,27 @@
         const list = clone(this.currentContext.eventsByProject[proj.id] || [])
         const operator = String(this.form.operator || currentUserName()).trim() || '值班员'
         const basis = String(this.form.basis || '').trim()
+        const finalCount = opType === '关闭' ? 0 : Math.round(Number(this.form.openCount) || 1)
+        let nextSource = this.formSourceBefore || 'manual'
+        if (this.formMode === 'edit' && (this.formSourceBefore === 'monitor' || this.formSourceBefore === 'monitor_edited')) {
+          nextSource = 'monitor_edited'
+        } else if (this.formMode === 'new' && this.formOriginalMonitor) {
+          const sameAsMonitor = this.formOriginalMonitor.opTime === opTime
+            && this.formOriginalMonitor.opType === opType
+            && Number(this.formOriginalMonitor.openCount) === finalCount
+            && !normalizedOpenings.length
+          nextSource = sameAsMonitor ? 'monitor' : 'monitor_edited'
+        }
         const payload = {
           opType,
-          openCount: opType === '关闭' ? 0 : Math.round(Number(this.form.openCount) || 1),
+          openCount: finalCount,
           openings: (isPump || opType === '关闭') ? [] : normalizedOpenings,
           opTime,
           cycleVolumeWan: opType === '关闭' ? round2(this.form.cycleVolumeWan) : null,
           operator,
           basis,
+          source: nextSource,
+          originalMonitor: this.formOriginalMonitor ? clone(this.formOriginalMonitor) : null,
           attachments: clone(this.form.attachments || []),
         }
 
@@ -1406,6 +1633,11 @@
           <div class="pd-list-head">
             <h2 class="pro-menu-title">工程调度列表</h2>
             <a-space size="small" wrap>
+              <a-radio-group v-model="monitorFilter" type="button" size="small">
+                <a-radio value="all">全部来源</a-radio>
+                <a-radio value="connected">已接入监测</a-radio>
+                <a-radio value="manual">仅人工录入</a-radio>
+              </a-radio-group>
               <a-radio-group v-model="typeFilter" type="button" size="small">
                 <a-radio value="all">全部 ({{ typeCounts.all }})</a-radio>
                 <a-radio value="reservoir">水库 ({{ typeCounts.reservoir }})</a-radio>
@@ -1419,14 +1651,15 @@
             <table class="pd-edit-table pd-list-table pd-list-table--full">
               <thead>
                 <tr>
-                  <th style="min-width:142px;">工程名称</th>
-                  <th style="width:68px;">类型</th>
-                  <th style="width:82px;">运行状态</th>
-                  <th style="width:110px;">开启孔数/泵组</th>
-                  <th style="width:138px;">开度</th>
-                  <th style="width:112px;">最近操作时间</th>
-                  <th style="width:84px;">操作人</th>
-                  <th style="width:146px;">累计水量</th>
+                  <th style="min-width:138px;">工程名称</th>
+                  <th style="width:64px;">类型</th>
+                  <th style="width:154px;">实时监测实况</th>
+                  <th style="width:76px;">调度状态</th>
+                  <th style="width:104px;">开启孔数/泵组</th>
+                  <th style="width:124px;">开度</th>
+                  <th style="width:108px;">最近操作时间</th>
+                  <th style="width:78px;">操作人</th>
+                  <th style="width:136px;">累计水量</th>
                   <th style="width:82px;text-align:center;">操作</th>
                 </tr>
               </thead>
@@ -1451,6 +1684,16 @@
                   </td>
                   <td><a-tag size="small" :color="typeColor(row.type)">{{ row.typeLabel }}</a-tag></td>
                   <td>
+                    <template v-if="row.liveMonitor && row.liveMonitor.hasIot && row.liveMonitor.commOnline">
+                      <span class="pd-mon-chip" :class="row.liveMonitor.liveRunning ? 'is-running' : 'is-closed'">
+                        {{ row.liveMonitor.liveStatusText }}<template v-if="row.liveMonitor.liveOpenCount !== null"> · {{ row.liveMonitor.liveOpenCount }}{{ unitWord(row.type) }}</template>
+                      </span>
+                      <a-tag v-if="row.pendingMonitorEvents && row.pendingMonitorEvents.length" size="mini" color="arcoblue" style="margin-left:4px;">+{{ row.pendingMonitorEvents.length }}待带入</a-tag>
+                    </template>
+                    <a-tag v-else-if="row.liveMonitor && row.liveMonitor.hasIot" size="mini" color="orange">通信中断</a-tag>
+                    <a-tag v-else size="mini" color="gray">仅人工录入</a-tag>
+                  </td>
+                  <td>
                     <span class="pd-status-pill" :class="'is-' + row.stats.status">
                       <i class="pd-sdot"></i>{{ row.stats.statusLabel }}
                     </span>
@@ -1460,7 +1703,7 @@
                     <span v-else class="pd-muted">0 / {{ row.totalCount }} {{ unitWord(row.type) }}</span>
                   </td>
                   <td class="pd-num" :title="formatOpeningsFull(row.stats.currentOpenings)">
-                    <span v-if="row.type !== 'pump' && row.stats.isRunning" class="pd-opening-cell">{{ formatOpenings(row.stats.currentOpenings) }}</span>
+                    <span v-if="row.type !== 'pump' && row.stats.isRunning && row.stats.currentOpenings.length" class="pd-opening-cell">{{ formatOpenings(row.stats.currentOpenings) }}</span>
                     <span v-else class="pd-muted">—</span>
                   </td>
                   <td class="pd-num">
@@ -1484,7 +1727,7 @@
                   </td>
                 </tr>
                 <tr v-if="!pagedProjects.length">
-                  <td colspan="9" style="text-align:center;padding:28px;" class="pd-muted">暂无匹配工程</td>
+                  <td colspan="10" style="text-align:center;padding:28px;" class="pd-muted">暂无匹配工程</td>
                 </tr>
               </tbody>
             </table>
@@ -1574,6 +1817,41 @@
                   </div>
                 </div>
 
+                <!-- 工程级实时工情监测实况条 -->
+                <div class="pd-monitor-bar" :class="selectedLiveMonitor.commOnline ? 'is-online' : (selectedLiveMonitor.hasIot ? 'is-offline' : 'is-none')">
+                  <div class="pd-monitor-bar-left">
+                    <template v-if="selectedLiveMonitor.hasIot && selectedLiveMonitor.commOnline">
+                      <a-tag size="small" :color="selectedLiveMonitor.liveRunning ? 'green' : 'gray'">实时监测：{{ selectedLiveMonitor.liveStatusText }}</a-tag>
+                      <span class="pd-monitor-val">
+                        {{ selectedCountLabel }}：<b>{{ selectedLiveMonitor.liveOpenCount !== null ? selectedLiveMonitor.liveOpenCount : '—' }}</b> / {{ selectedProject.totalCount }} {{ selectedUnitWord }}
+                      </span>
+                      <span v-if="selectedLiveMonitor.updatedAt" class="pd-monitor-time">更新 {{ shortStamp(selectedLiveMonitor.updatedAt) }}</span>
+                    </template>
+                    <template v-else-if="selectedLiveMonitor.hasIot">
+                      <a-tag size="small" color="orange">实时监测：通信中断</a-tag>
+                      <span class="pd-monitor-time">当前无法自动获取工情，请人工录入</span>
+                    </template>
+                    <template v-else>
+                      <a-tag size="small" color="gray">未接入实时监测</a-tag>
+                      <span class="pd-monitor-time">该工程未配置工情点位，仅支持人工录入</span>
+                    </template>
+                  </div>
+                  <a-space size="small">
+                    <a-button
+                      v-if="selectedLiveMonitor.hasIot && selectedLiveMonitor.commOnline"
+                      size="mini"
+                      type="outline"
+                      @click="importRealtimeMonitorEvents(false)"
+                    >
+                      <template #icon><icon-download /></template>
+                      {{ selectedPendingMonitorCount > 0 ? ('带入实时监测 (' + selectedPendingMonitorCount + ')') : '带入实时监测' }}
+                    </a-button>
+                    <a-link :href="selectedLiveMonitor.configHref" target="_blank" style="font-size:12px;">
+                      {{ selectedLiveMonitor.hasIot ? '点位配置' : '去配置点位' }}
+                    </a-link>
+                  </a-space>
+                </div>
+
                 <div class="pd-state-bar">
                   <span class="pd-state-info">{{ currentConditionText }}</span>
                   <a-space size="small">
@@ -1587,8 +1865,19 @@
                 <!-- 内联状态变更 / 编辑表单 -->
                 <div v-if="formOpen" class="pd-action-panel">
                   <div class="pd-action-panel-head">
-                    <strong>{{ formTitle }}</strong>
-                    <a-button type="text" size="mini" @click="formOpen = false">取消</a-button>
+                    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                      <strong>{{ formTitle }}</strong>
+                      <a-tag v-if="formOriginalMonitor" size="mini" color="cyan">{{ monitorOriginText(formOriginalMonitor, selectedProject) }}</a-tag>
+                    </div>
+                    <a-space size="mini">
+                      <a-button
+                        v-if="formMode === 'new' && selectedLiveMonitor.commOnline"
+                        size="mini"
+                        type="outline"
+                        @click="applyLiveToForm"
+                      >带入当前实况</a-button>
+                      <a-button type="text" size="mini" @click="formOpen = false">取消</a-button>
+                    </a-space>
                   </div>
 
                   <div class="pd-action-grid">
@@ -1623,17 +1912,22 @@
                         <a-input v-model="form.operator" size="small" placeholder="值班员姓名" />
                       </label>
 
-                      <!-- 多孔开度输入区（水库/水闸） -->
+                      <!-- 逐孔开度（可选补填，水库/水闸） -->
                       <div v-if="selectedProject.type !== 'pump'" class="pd-action-field pd-action-field--full">
                         <div class="pd-opening-head">
-                          <span>开度（m）· 支持逐孔填写（当前 {{ form.openCount }} 孔）</span>
-                          <div v-if="form.openCount >= 2" class="pd-opening-batch">
-                            <span class="pd-muted">统一开度</span>
-                            <a-input-number v-model="batchOpeningVal" :min="0.05" :max="selectedProject.maxOpening" :precision="2" :step="0.1" size="mini" style="width:76px;" />
-                            <a-button size="mini" type="outline" @click="applyBatchOpening">批量填入</a-button>
-                          </div>
+                          <span>逐孔开度（m，可选）</span>
+                          <a-space size="mini">
+                            <template v-if="formFillOpenings && form.openCount >= 2">
+                              <span class="pd-muted">统一开度</span>
+                              <a-input-number v-model="batchOpeningVal" :min="0.05" :max="selectedProject.maxOpening" :precision="2" :step="0.1" size="mini" style="width:76px;" />
+                              <a-button size="mini" type="outline" @click="applyBatchOpening">批量填入</a-button>
+                            </template>
+                            <a-button size="mini" type="text" @click="toggleFormOpenings">
+                              {{ formFillOpenings ? '清空开度' : '补填逐孔开度' }}
+                            </a-button>
+                          </a-space>
                         </div>
-                        <div class="pd-openings-wrap">
+                        <div v-if="formFillOpenings" class="pd-openings-wrap">
                           <label v-for="(val, i) in form.openings" :key="'hole-' + i" class="pd-opening-item">
                             <span>孔 {{ i + 1 }}</span>
                             <a-input-number
@@ -1670,7 +1964,7 @@
 
                     <label class="pd-action-field pd-action-field--full">
                       <span>调度依据</span>
-                      <a-input v-model="form.basis" size="small" placeholder="如：余防指〔2026〕1201-01号 / 候潮排水" allow-clear />
+                      <a-input v-model="form.basis" size="small" placeholder="如：余防指〔2026〕0810-01号 / 候潮排水" allow-clear />
                     </label>
                   </div>
 
@@ -1696,14 +1990,15 @@
                   <table class="pd-edit-table pd-rec-table">
                     <thead>
                       <tr>
-                        <th style="width:38px;text-align:center;">序号</th>
-                        <th style="width:98px;">操作时间</th>
-                        <th style="width:80px;">操作类型</th>
-                        <th style="width:78px;">{{ selectedCountLabel }}</th>
-                        <th v-if="selectedProject.type !== 'pump'" style="width:136px;">开度</th>
-                        <th style="width:108px;">本轮{{ selectedVolTerm }}</th>
+                        <th style="width:36px;text-align:center;">序号</th>
+                        <th style="width:94px;">操作时间</th>
+                        <th style="width:74px;">操作类型</th>
+                        <th style="width:76px;">数据来源</th>
+                        <th style="width:74px;">{{ selectedCountLabel }}</th>
+                        <th v-if="selectedProject.type !== 'pump'" style="width:118px;">开度</th>
+                        <th style="width:98px;">本轮{{ selectedVolTerm }}</th>
                         <th>附件</th>
-                        <th style="width:88px;text-align:center;">操作</th>
+                        <th style="width:84px;text-align:center;">操作</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -1711,6 +2006,12 @@
                         <td style="text-align:center;color:var(--color-text-3);">{{ idx + 1 }}</td>
                         <td class="pd-num">{{ shortStamp(node.opTime) }}</td>
                         <td><a-tag size="small" :color="opTagColor(node.opType)">{{ node.opType }}</a-tag></td>
+                        <td>
+                          <a-tooltip v-if="node.originalMonitor" :content="monitorOriginText(node.originalMonitor, selectedProject)">
+                            <a-tag size="mini" :color="sourceMeta(node.source).color">{{ sourceMeta(node.source).label }}</a-tag>
+                          </a-tooltip>
+                          <a-tag v-else size="mini" :color="sourceMeta(node.source).color">{{ sourceMeta(node.source).label }}</a-tag>
+                        </td>
                         <td class="pd-num">
                           <template v-if="node.isClose">0 {{ selectedUnitWord }}</template>
                           <template v-else>{{ node.afterCount }} / {{ selectedProject.totalCount }} {{ selectedUnitWord }}</template>
@@ -1739,8 +2040,8 @@
                         </td>
                       </tr>
                       <tr v-if="!selectedOpsNodes.length">
-                        <td :colspan="selectedProject.type !== 'pump' ? 8 : 7" style="text-align:center;padding:24px;" class="pd-muted">
-                          暂无调度操作记录，点击上方「开启」开始本轮调度
+                        <td :colspan="selectedProject.type !== 'pump' ? 9 : 8" style="text-align:center;padding:24px;" class="pd-muted">
+                          {{ selectedLiveMonitor.commOnline ? '暂无调度操作记录，可点击上方「带入实时监测」或「开启」开始记录' : '暂无调度操作记录，点击上方「开启」人工录入本轮调度' }}
                         </td>
                       </tr>
                     </tbody>
@@ -1788,8 +2089,11 @@
                           </template>
                           <template v-else>
                             开启孔数：{{ seg.beforeCount }} → {{ seg.afterCount }} {{ selectedUnitWord }}（共 {{ selectedProject.totalCount }} {{ selectedUnitWord }}）
-                            · 开度：{{ seg.beforeOpenings.length ? formatOpenings(seg.beforeOpenings) : '0.00 m' }} → {{ seg.afterOpenings.length ? formatOpenings(seg.afterOpenings) : '0.00 m' }}
+                            <template v-if="seg.beforeOpenings.length || seg.afterOpenings.length">
+                              · 开度：{{ seg.beforeOpenings.length ? formatOpenings(seg.beforeOpenings) : '—' }} → {{ seg.afterOpenings.length ? formatOpenings(seg.afterOpenings) : '—' }}
+                            </template>
                           </template>
+                          <a-tag size="mini" :color="sourceMeta(seg.source).color" style="margin-left:6px;vertical-align:middle;">{{ sourceMeta(seg.source).label }}</a-tag>
                         </div>
                         <div class="pd-tl-vol">
                           <template v-if="seg.cycleSettledVol !== null">

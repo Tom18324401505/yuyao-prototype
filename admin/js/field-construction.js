@@ -18,6 +18,14 @@
         contentTemplate: TEMPLATE,
         seed: [
           {
+            id: 'ct-yh-1',
+            typhoonId: 'ty-5',
+            typhoon: '烟花',
+            content: '台风「烟花」影响期间，全市7处在建水利工程已全部落实停工撤离及围堰度汛措施，水利局带队巡查18人次覆盖全部3处重点工程。',
+            effectiveTime: '2026-08-10 14:00',
+            createdAt: '2026-08-10 14:15:30',
+          },
+          {
             id: 'ct-1',
             typhoonId: 'ty-1',
             typhoon: '30号蔷薇',

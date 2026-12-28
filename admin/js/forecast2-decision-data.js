@@ -75,6 +75,35 @@
     const levees = rivers.length ? (b.leveeSegments || []) : []
     const gates = rivers.length ? (b.gateResults || []) : []
     const pumps = rivers.length ? (b.pumpResults || []) : []
+    const tides = rivers.length ? (b.tideStations || []).map((td) => {
+      const series = (td.series || []).map((pt) => ({
+        ...pt,
+        obsHeadDiff: (pt.obsInner != null && pt.obsTide != null) ? S.round(pt.obsInner - pt.obsTide, 2) : null,
+      }))
+      const fcPts = series.filter((pt) => pt.relHour >= 0)
+      const maxHeadDiff = fcPts.length ? Math.max(...fcPts.map((pt) => Number(pt.headDiff || -99))) : null
+      const innerPeak = fcPts.length ? Math.max(...fcPts.map((pt) => Number(pt.innerLevel || -99))) : null
+      const drainWindows = (td.windows || []).filter((w) => w.type === 'drain')
+      const firstDrain = drainWindows[0] || null
+      const obsH = b.obsHorizon != null ? Number(b.obsHorizon) : 36
+      const obsPts = series.filter((pt) => pt.relHour >= 0 && pt.relHour <= obsH && pt.obsInner != null && pt.obsTide != null)
+      const obsDrainHrs = obsPts.filter((pt) => pt.obsInner > pt.obsTide).length
+      const obsBackwaterHrs = obsPts.length - obsDrainHrs
+      const obsMaxHeadDiff = obsPts.length ? Math.max(...obsPts.map((pt) => Number(pt.obsHeadDiff))) : null
+      const obsMaxTide = obsPts.length ? Math.max(...obsPts.map((pt) => Number(pt.obsTide))) : null
+      return {
+        ...td,
+        series,
+        maxHeadDiff: finite(maxHeadDiff) ? S.round(maxHeadDiff, 2) : null,
+        innerPeak: finite(innerPeak) ? S.round(innerPeak, 2) : null,
+        drainWindowCount: drainWindows.length,
+        firstDrainText: firstDrain ? `${firstDrain.start.slice(6)}~${firstDrain.end.slice(6)} (${firstDrain.hours}h)` : '无自排窗',
+        obsDrainHrs: obsPts.length ? obsDrainHrs : null,
+        obsBackwaterHrs: obsPts.length ? obsBackwaterHrs : null,
+        obsMaxHeadDiff: finite(obsMaxHeadDiff) ? S.round(obsMaxHeadDiff, 2) : null,
+        obsMaxTide: finite(obsMaxTide) ? S.round(obsMaxTide, 2) : null,
+      }
+    }) : []
 
     const worst = levees.filter((x) => finite(x.freeboard)).sort((a, b2) => a.freeboard - b2.freeboard)[0] || null
     const stageMatrix = res.length ? S.computeReservoirStageMatrix(b, t, 'all') : null
@@ -137,6 +166,9 @@
         {
           id: 'res' + x.spec.key,
           kind: 'reservoir',
+          entityId: 'res:' + x.spec.key,
+          metricId: 'level',
+          metricLabel: '库水位',
           label: x.spec.name + ' · 库水位',
           src: x,
           key: 'level',
@@ -150,7 +182,10 @@
         {
           id: 'flow' + x.spec.key,
           kind: 'resflow',
-          label: x.spec.name + ' · 出库流量',
+          entityId: 'res:' + x.spec.key,
+          metricId: 'outflow',
+          metricLabel: '下泄流量',
+          label: x.spec.name + ' · 下泄流量',
           src: x,
           key: 'outflow',
           obsKey: 'obsOutflow',
@@ -158,25 +193,215 @@
           limit: x.spec.safeDischarge,
           mark: '安全泄量',
         },
+        {
+          id: 'inflow' + x.spec.key,
+          kind: 'resinflow',
+          entityId: 'res:' + x.spec.key,
+          metricId: 'inflow',
+          metricLabel: '入库流量',
+          label: x.spec.name + ' · 入库流量',
+          src: x,
+          key: 'inflow',
+          obsKey: null,
+          unit: 'm³/s',
+        },
+        {
+          id: 'rainRes' + x.spec.key,
+          kind: 'resrain',
+          entityId: 'res:' + x.spec.key,
+          metricId: 'rain',
+          metricLabel: '库区降雨',
+          label: x.spec.name + ' · 库区降雨',
+          src: x,
+          key: 'rain',
+          obsKey: null,
+          unit: 'mm',
+          markType: 'bar',
+        },
       ]),
-      ...gates.map((x) => ({
-        id: 'flowEng' + x.key,
-        kind: 'gate',
-        label: x.name + ' · 过闸流量',
-        src: x,
-        key: 'flow',
-        obsKey: 'obsFlow',
-        unit: 'm³/s',
-      })),
-      ...pumps.map((x) => ({
-        id: 'flowEng' + x.key,
-        kind: 'pump',
-        label: x.name + ' · 排涝流量',
-        src: x,
-        key: 'flow',
-        obsKey: 'obsFlow',
-        unit: 'm³/s',
-      })),
+      ...levees.flatMap((lv) => {
+        const repSt = rivers.find((s) => s.key === lv.stationKey) || rivers[0]
+        const lvSeries = (repSt?.series || []).map((pt) => ({
+          ...pt,
+          freeboard: finite(lv.minCrest) && finite(pt.level) ? S.round(lv.minCrest - pt.level, 2) : null,
+          obsFreeboard: finite(lv.minCrest) && pt.observed != null ? S.round(lv.minCrest - pt.observed, 2) : null,
+        }))
+        const lvSrc = { ...lv, series: lvSeries }
+        return [
+          {
+            id: 'leveeLv' + lv.key,
+            kind: 'levee',
+            entityId: 'levee:' + lv.key,
+            metricId: 'level',
+            metricLabel: '沿程代表水位',
+            label: lv.name.split('（')[0] + ' · 沿程水位',
+            src: lvSrc,
+            key: 'level',
+            obsKey: 'observed',
+            unit: 'm',
+            limit: lv.ensure,
+            mark: '保证',
+            limit2: lv.minCrest,
+            mark2: '有效堤顶',
+          },
+          {
+            id: 'leveeFb' + lv.key,
+            kind: 'levee',
+            entityId: 'levee:' + lv.key,
+            metricId: 'freeboard',
+            metricLabel: '动态安全超高',
+            label: lv.name.split('（')[0] + ' · 安全超高',
+            src: lvSrc,
+            key: 'freeboard',
+            obsKey: 'obsFreeboard',
+            unit: 'm',
+            limit: 0,
+            mark: '漫堤红线',
+          },
+        ]
+      }),
+      ...gates.flatMap((x) => [
+        {
+          id: 'flowEng' + x.key,
+          kind: 'gate',
+          entityId: 'gate:' + x.key,
+          metricId: 'flow',
+          metricLabel: '过闸流量',
+          label: x.name + ' · 过闸流量',
+          src: x,
+          key: 'flow',
+          obsKey: 'obsFlow',
+          unit: 'm³/s',
+          limit: x.designFlow,
+          mark: '设计流量',
+        },
+        {
+          id: 'openEng' + x.key,
+          kind: 'gate',
+          entityId: 'gate:' + x.key,
+          metricId: 'opening',
+          metricLabel: '闸门开度',
+          label: x.name + ' · 闸门开度',
+          src: x,
+          key: 'opening',
+          obsKey: 'obsOpening',
+          unit: 'm',
+          stepLine: true,
+          extraField: 'openHoles',
+          extraSuffix: `/${x.totalHoles || x.availHoles || 0}孔`,
+        },
+        {
+          id: 'innerEng' + x.key,
+          kind: 'gate',
+          entityId: 'gate:' + x.key,
+          metricId: 'inner',
+          metricLabel: '闸上内河水位',
+          label: x.name + ' · 闸上水位',
+          src: x,
+          key: 'inner',
+          obsKey: 'obsInner',
+          unit: 'm',
+        },
+        {
+          id: 'outerEng' + x.key,
+          kind: 'gate',
+          entityId: 'gate:' + x.key,
+          metricId: 'outer',
+          metricLabel: x.hasTide ? '闸下外江潮位' : '闸下水位',
+          label: x.name + (x.hasTide ? ' · 外江潮位' : ' · 闸下水位'),
+          src: x,
+          key: 'outer',
+          obsKey: 'obsOuter',
+          unit: 'm',
+        },
+      ]),
+      ...pumps.flatMap((x) => [
+        {
+          id: 'flowEng' + x.key,
+          kind: 'pump',
+          entityId: 'pump:' + x.key,
+          metricId: 'flow',
+          metricLabel: '抽排流量',
+          label: x.name + ' · 抽排流量',
+          src: x,
+          key: 'flow',
+          obsKey: 'obsFlow',
+          unit: 'm³/s',
+          limit: x.designFlow,
+          mark: '设计流量',
+        },
+        {
+          id: 'unitsEng' + x.key,
+          kind: 'pump',
+          entityId: 'pump:' + x.key,
+          metricId: 'units',
+          metricLabel: '开机台数',
+          label: x.name + ' · 开机台数',
+          src: x,
+          key: 'units',
+          obsKey: 'obsUnits',
+          unit: '台',
+          stepLine: true,
+          limit: x.availUnits,
+          mark: '可用台数',
+        },
+        {
+          id: 'levelEng' + x.key,
+          kind: 'pump',
+          entityId: 'pump:' + x.key,
+          metricId: 'level',
+          metricLabel: '站前水位',
+          label: x.name + ' · 站前水位',
+          src: x,
+          key: 'level',
+          obsKey: 'obsLevel',
+          unit: 'm',
+          limit: x.effStart,
+          mark: '开机水位',
+          limit2: x.stopLevel,
+          mark2: '停机水位',
+        },
+      ]),
+      ...tides.flatMap((td) => [
+        {
+          id: 'tideHead' + td.key,
+          kind: 'tide',
+          entityId: 'tide:' + td.key,
+          metricId: 'headDiff',
+          metricLabel: '自排水头差',
+          label: td.name + ' · 自排水头差（内河−外潮）',
+          src: td,
+          key: 'headDiff',
+          obsKey: 'obsHeadDiff',
+          unit: 'm',
+          limit: 0,
+          mark: '自排临界(0m)',
+        },
+        {
+          id: 'tideInner' + td.key,
+          kind: 'tide',
+          entityId: 'tide:' + td.key,
+          metricId: 'innerLevel',
+          metricLabel: '对照内河水位',
+          label: td.name + ' · 对照内河水位',
+          src: td,
+          key: 'innerLevel',
+          obsKey: 'obsInner',
+          unit: 'm',
+        },
+        {
+          id: 'tideTotal' + td.key,
+          kind: 'tide',
+          entityId: 'tide:' + td.key,
+          metricId: 'total',
+          metricLabel: '外江合成潮位',
+          label: td.name + ' · 外江合成潮位',
+          src: td,
+          key: 'total',
+          obsKey: 'obsTide',
+          unit: 'm',
+        },
+      ]),
     ]
 
     const risk = overLimitRes.slice().sort((a, b2) => Number(b2.stats.riskStatus === '超设计') - Number(a.stats.riskStatus === '超设计'))
@@ -190,6 +415,7 @@
       levees,
       gates,
       pumps,
+      tides,
       worst,
       joint,
       yyStation,
@@ -655,38 +881,71 @@
   function chart(cols, obj, showObserved = false) {
     if (!obj || !cols.length) return null
     const children = []
-    const obsH = Number(cols[0]?.b?.obsHorizon || 36)
+    const obsH = cols[0]?.b?.obsHorizon != null ? Number(cols[0].b.obsHorizon) : 36
 
-    if (showObserved && obj.obsKey) {
-      const obsSeries = (obj.src?.series || [])
-        .filter((x) => x.relHour >= 0 && x.relHour <= obsH && x[obj.obsKey] != null)
-        .map((x) => ({ h: x.relHour, v: Number(x[obj.obsKey]), time: x.short }))
-      if (obsSeries.length) {
+    if (obj.markType === 'bar') {
+      const barData = []
+      cols.forEach((c) => {
+        const source = c.objects.find((x) => x.id === obj.id)
+        ;(source?.src?.series || []).filter((x) => x.relHour >= 0).forEach((x) => {
+          barData.push({ h: x.relHour, v: Number(x[obj.key] || 0), time: x.short, series: c.short })
+        })
+      })
+      children.push({
+        type: 'interval',
+        data: barData,
+        encode: { x: 'h', y: 'v', color: 'series' },
+        transform: [{ type: 'dodgeX' }],
+        style: { fillOpacity: 0.82, radiusTopLeft: 2, radiusTopRight: 2 },
+        tooltip: { title: 'time', items: [(d) => ({ name: d.series + '（降雨）', value: `${d.v} ${obj.unit}` })] },
+      })
+    } else {
+      if (showObserved && obj.obsKey) {
+        const obsSeries = (obj.src?.series || [])
+          .filter((x) => x.relHour >= 0 && x.relHour <= obsH && x[obj.obsKey] != null)
+          .map((x) => ({ h: x.relHour, v: Number(x[obj.obsKey]), time: x.short }))
+        if (obsSeries.length) {
+          children.push({
+            type: 'line',
+            data: obsSeries,
+            encode: { x: 'h', y: 'v', shape: obj.stepLine ? 'hv' : 'line' },
+            style: { stroke: '#1D2129', lineWidth: 2.4 },
+            tooltip: { title: 'time', items: [{ field: 'v', name: '实测过程(实线)', color: '#1D2129', valueFormatter: (v) => `${v} ${obj.unit}` }] },
+          })
+        }
+      }
+
+      cols.forEach((c, i) => {
+        const source = c.objects.find((x) => x.id === obj.id)
+        const data = (source?.src?.series || []).filter((x) => x.relHour >= 0).map((x) => ({
+          h: x.relHour,
+          v: x[obj.key],
+          time: x.short,
+          extra: obj.extraField ? x[obj.extraField] : null,
+          state: x.state || '',
+        }))
         children.push({
           type: 'line',
-          data: obsSeries,
-          encode: { x: 'h', y: 'v' },
-          style: { stroke: '#1D2129', lineWidth: 2.4 },
-          tooltip: { title: 'time', items: [{ field: 'v', name: '实测过程(实线)', color: '#1D2129', valueFormatter: (v) => `${v} ${obj.unit}` }] },
+          data,
+          encode: { x: 'h', y: 'v', shape: obj.stepLine ? 'hv' : 'line' },
+          style: {
+            stroke: c.color,
+            lineWidth: i === 0 ? 1.9 : 2.3,
+            lineDash: i === 0 ? [3, 3] : [7, 4],
+          },
+          tooltip: {
+            title: 'time',
+            items: [
+              (d) => {
+                const base = `${d.v != null ? d.v : '—'} ${obj.unit}`
+                const extraStr = obj.extraField && d.extra != null ? `（开 ${d.extra}${obj.extraSuffix || ''}）` : ''
+                return { name: c.short + '（预报）', value: base + extraStr, color: c.color }
+              },
+            ],
+          },
         })
-      }
-    }
-
-    cols.forEach((c, i) => {
-      const source = c.objects.find((x) => x.id === obj.id)
-      const data = (source?.src?.series || []).filter((x) => x.relHour >= 0).map((x) => ({ h: x.relHour, v: x[obj.key], time: x.short }))
-      children.push({
-        type: 'line',
-        data,
-        encode: { x: 'h', y: 'v' },
-        style: {
-          stroke: c.color,
-          lineWidth: i === 0 ? 1.9 : 2.3,
-          lineDash: i === 0 ? [3, 3] : [7, 4],
-        },
-        tooltip: { title: 'time', items: [{ field: 'v', name: c.short + '（预报）', color: c.color, valueFormatter: (v) => `${v} ${obj.unit}` }] },
       })
-    })
+    }
 
     if (finite(obj.limit)) {
       children.push({
@@ -708,6 +967,13 @@
     }
 
     const time = new Map((obj.src?.series || []).map((x) => [x.relHour, x.short]))
+    const scaleCfg = {
+      x: { tickCount: 7, nice: false },
+      y: { zero: Boolean(obj.markType === 'bar' || obj.stepLine || obj.unit === 'm³/s' || obj.unit === '台' || obj.unit === 'mm'), nice: true, tickCount: 5 },
+    }
+    if (obj.markType === 'bar') {
+      scaleCfg.color = { domain: cols.map((c) => c.short), range: cols.map((c) => c.color) }
+    }
     return {
       type: 'view',
       children,
@@ -716,7 +982,7 @@
       paddingBottom: 34,
       paddingLeft: 52,
       paddingRight: 28,
-      scale: { x: { tickCount: 7, nice: false }, y: { zero: false, nice: true, tickCount: 5 } },
+      scale: scaleCfg,
       axis: {
         x: { title: false, labelFormatter: (v) => time.get(Number(v)) || `+${v}h`, labelAutoHide: true, labelAutoRotate: false },
         y: { title: false, grid: true },
@@ -1275,6 +1541,140 @@
     return { sameRef, benefits, costs, actions, reverseCompare }
   }
 
+  function leveeOverviewChart(cols) {
+    if (!cols || !cols.length || !cols[0].levees || !cols[0].levees.length) return null
+    const data = []
+    cols.forEach((c) => {
+      ;(c.levees || []).forEach((lv) => {
+        if (!finite(lv.freeboard)) return
+        data.push({
+          levee: lv.name.split('（')[0],
+          value: Number(lv.freeboard),
+          maxLevel: lv.maxLevel,
+          risk: lv.risk,
+          series: c.title,
+          isReverse: c.run.calcKind === 'reverse-opt',
+        })
+      })
+    })
+    if (!data.length) return null
+    const vals = data.map((d) => d.value).concat([0, 0.5])
+    const minY = Math.floor((Math.min(...vals) - 0.15) * 10) / 10
+    const maxY = Math.ceil((Math.max(...vals) + 0.25) * 10) / 10
+    return {
+      type: 'view',
+      paddingTop: 12,
+      paddingBottom: 36,
+      paddingLeft: 52,
+      paddingRight: 24,
+      legend: false,
+      scale: {
+        y: { domainMin: minY, domainMax: maxY, nice: true, tickCount: 5 },
+        color: { domain: cols.map((c) => c.title), range: cols.map((c) => c.color) },
+      },
+      axis: {
+        x: { title: false, labelAutoRotate: false },
+        y: { title: false, grid: true, labelFormatter: (v) => `${Number(v).toFixed(1)}m` },
+      },
+      interaction: { tooltip: { shared: true } },
+      children: [
+        {
+          type: 'interval',
+          data,
+          encode: { x: 'levee', y: 'value', color: 'series' },
+          transform: [{ type: 'dodgeX' }],
+          style: { radiusTopLeft: 3, radiusTopRight: 3, fillOpacity: (d) => (d.isReverse ? 0.45 : 0.92) },
+          tooltip: {
+            title: 'levee',
+            items: [(d) => ({ name: d.series, value: `余高 ${d.value.toFixed(2)} m（${d.risk} · 最高 ${d.maxLevel}m）` })],
+          },
+        },
+        {
+          type: 'lineY',
+          data: [{ y: 0 }],
+          encode: { y: 'y' },
+          style: { stroke: '#F53F3F', lineDash: [4, 3], lineWidth: 1.5 },
+          tooltip: false,
+        },
+        {
+          type: 'lineY',
+          data: [{ y: 0.5 }],
+          encode: { y: 'y' },
+          style: { stroke: '#FF7D00', lineDash: [5, 3], lineWidth: 1.2 },
+          tooltip: false,
+        },
+      ],
+    }
+  }
+
+  function tideOverviewChart(cols, showObserved = false) {
+    if (!cols || !cols.length || !cols[0].tides || !cols[0].tides.length) return null
+    const data = []
+    const domain = []
+    const range = []
+    if (showObserved) {
+      domain.push('实况')
+      range.push('#1D2129')
+      ;(cols[0].tides || []).forEach((td) => {
+        if (finite(td.obsDrainHrs)) {
+          data.push({
+            station: td.name,
+            value: Number(td.obsDrainHrs),
+            backwater: td.obsBackwaterHrs,
+            maxHead: td.obsMaxHeadDiff,
+            series: '实况',
+            isReverse: false,
+          })
+        }
+      })
+    }
+    cols.forEach((c) => {
+      domain.push(c.title)
+      range.push(c.color)
+      ;(c.tides || []).forEach((td) => {
+        data.push({
+          station: td.name,
+          value: Number(td.drainHrs || 0),
+          backwater: td.backwaterHrs || 0,
+          maxHead: td.maxHeadDiff,
+          series: c.title,
+          isReverse: c.run.calcKind === 'reverse-opt',
+        })
+      })
+    })
+    if (!data.length) return null
+    return {
+      type: 'view',
+      paddingTop: 12,
+      paddingBottom: 36,
+      paddingLeft: 52,
+      paddingRight: 24,
+      legend: false,
+      scale: {
+        y: { domainMin: 0, nice: true, tickCount: 5 },
+        color: { domain, range },
+      },
+      axis: {
+        x: { title: false, labelAutoRotate: false },
+        y: { title: false, grid: true, labelFormatter: (v) => `${v}h` },
+      },
+      interaction: { tooltip: { shared: true } },
+      children: [
+        {
+          type: 'interval',
+          data,
+          encode: { x: 'station', y: 'value', color: 'series' },
+          transform: [{ type: 'dodgeX' }],
+          style: { radiusTopLeft: 3, radiusTopRight: 3, fillOpacity: (d) => (d.isReverse ? 0.45 : 0.92) },
+          tooltip: {
+            title: 'station',
+            items: [(d) => ({ name: d.series, value: `可自排 ${d.value}h / 顶托 ${d.backwater ?? '—'}h（最大水头差 ${d.maxHead != null ? (d.maxHead >= 0 ? '+' : '') + d.maxHead + 'm' : '—'}）` })],
+          },
+        },
+      ],
+    }
+  }
+
   global.F2Decision = {
     colors,
     fmt,
@@ -1291,6 +1691,8 @@
     chainTradeoff,
     chart,
     focusStationsChart,
+    leveeOverviewChart,
+    tideOverviewChart,
     radarChart,
     tradeoffPanel,
     boundary,

@@ -487,10 +487,10 @@
           || runs.find((r) => r.recommended && r.status === 'success')
           || runs.find((r) => r.status === 'success')
           || runs[0]
-        location.href = S.navUrl('forecast2-diagnosis.html', task.id, targetRun ? targetRun.id : '')
+        location.href = S.navUrl('forecast2-integrated.html', task.id, targetRun ? targetRun.id : '')
       },
-      goExpert(task, run) { location.href = S.navUrl('forecast2-quick.html', task.id, run ? run.id : '', { mode: 'expert', action: 'optimize' }) },
-      goDiagnosis(task, run) { location.href = S.navUrl('forecast2-diagnosis.html', task.id, run ? run.id : '') },
+      goExpert(task, run) { location.href = S.navUrl('forecast2-diagnosis.html', task.id, run ? run.id : '') },
+      goDiagnosis(task, run) { location.href = S.navUrl('forecast2-integrated.html', task.id, run ? run.id : '') },
       goDecision(task) { location.href = S.navUrl('forecast2-decision.html', task.id) },
       goQuickMode() {
         location.href = S.navUrl('forecast2-quick.html')
@@ -842,7 +842,7 @@
                   </a-form-item>
                 </a-col>
                 <a-col :xs="24" :sm="12" :lg="6">
-                  <a-form-item label="调度范围" style="margin-bottom:0;">
+                  <a-form-item label="预报调度范围" style="margin-bottom:0;">
                     <a-select v-model="filter.scope" allow-clear placeholder="全部范围">
                       <a-option value="">全部范围</a-option>
                       <a-option value="coupled">联合预报调度</a-option>
@@ -886,7 +886,7 @@
         <a-card class="general-card">
           <div class="pro-toolbar f2-tasks-head-bar">
             <div class="pro-toolbar-main" style="flex-shrink:0;">
-              <h2 class="pro-menu-title">预报调度一体化</h2>
+              <h2 class="pro-menu-title">预报调度成果</h2>
               <span class="f2-sub-meta">共 {{ filteredTasks.length }} 个</span>
             </div>
             <div class="f2-tasks-head-right">
@@ -950,7 +950,7 @@
                       <div class="pro-table-ops">
                         <a-button size="mini" type="text" @click="goNewRunExpert(record)">新增调度</a-button>
                         <a-button v-if="(record.runs || []).length > 1" size="mini" type="text" @click="goDecision(record)">方案比选</a-button>
-                        <a-button size="mini" type="text" @click="goTaskResult(record)">成果</a-button>
+                        <a-button size="mini" type="text" @click="goTaskResult(record)">推演</a-button>
                       </div>
                     </template>
                   </a-table-column>
@@ -1009,9 +1009,9 @@
                               <a-button v-if="run.status === 'success'" size="mini" type="text" :status="isPushedRun(record, run) ? 'success' : 'normal'" @click="openPushConfirm(record, run)">
                                 {{ isPushedRun(record, run) ? '已推送' : '推送' }}
                               </a-button>
-                              <a-button v-if="run.status === 'success'" size="mini" type="text" @click="goDiagnosis(record, run)">成果</a-button>
+                              <a-button v-if="run.status === 'success'" size="mini" type="text" @click="goDiagnosis(record, run)">推演</a-button>
                               <a-button v-if="run.status === 'success' || run.status === 'draft'" size="mini" type="text" @click="goExpert(record, run)">
-                                优化
+                                调优
                               </a-button>
                               <a-button v-if="isResOnlyScope(runScopeMeta(record, run).key) && run.status === 'success'" size="mini" type="text" title="引用本水库方案出库过程，发起平原河网调度计算" @click="launchPlainFromReservoir(record, run)">转平原计算</a-button>
                               <a-button v-if="(runScopeMeta(record, run).key === 'coupled' || runScopeMeta(record, run).key === 'plain') && run.status === 'success'" size="mini" type="text" title="转为小流域预报（下期规划功能）" @click="launchWatershedFromRun(record, run)">转小流域预报</a-button>
@@ -1102,7 +1102,7 @@
           <a-descriptions v-if="pushModal.task && pushModal.run" :column="1" size="small" bordered>
             <a-descriptions-item label="预报任务">{{ pushModal.task.name }}</a-descriptions-item>
             <a-descriptions-item label="调度方案">{{ pushModal.run.name }}</a-descriptions-item>
-            <a-descriptions-item label="调度范围">{{ runScopeMeta(pushModal.task, pushModal.run).label }}</a-descriptions-item>
+            <a-descriptions-item label="预报调度范围">{{ runScopeMeta(pushModal.task, pushModal.run).label }}</a-descriptions-item>
             <a-descriptions-item label="推送人">{{ currentUserName() }}</a-descriptions-item>
           </a-descriptions>
         </a-modal>
@@ -1122,7 +1122,7 @@
                 </a-form-item>
               </a-col>
               <a-col :span="6">
-                <a-form-item label="调度范围">
+                <a-form-item label="预报调度范围">
                   <a-select v-model="matrixModal.scope">
                     <a-option value="coupled">联合预报调度</a-option>
                     <a-option value="reservoir">水库群调度</a-option>
@@ -1234,7 +1234,7 @@
 
             <a-row :gutter="12">
               <a-col :span="12">
-                <a-form-item label="默认调度范围">
+                <a-form-item label="默认预报调度范围">
                   <a-select v-model="policyDraft.defaultScope">
                     <a-option value="coupled">联合预报调度</a-option>
                     <a-option value="reservoir">水库群</a-option>
@@ -1344,5 +1344,5 @@
     `,
   }
 
-  mountProPage({ pageKey: 'forecast2/tasks', title: '预报调度一体化', pageComponent: Page, breadcrumb: true })
+  mountProPage({ pageKey: 'forecast2/tasks', title: '预报调度成果', pageComponent: Page, breadcrumb: true })
 })()

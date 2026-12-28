@@ -1,6 +1,15 @@
 ;(function () {
   const D = window.FieldWorkData
+  const TyphoonStore = window.FieldTyphoonStore
   const cfg = window.FieldWorkPage || { pageKey: 'field/rescue', title: '应急抢险' }
+
+  function formatEventLabel(item) {
+    if (!item) return ''
+    if (TyphoonStore && typeof TyphoonStore.eventDisplayLabel === 'function') {
+      return TyphoonStore.eventDisplayLabel(item)
+    }
+    return item.name || ''
+  }
 
   const STATUS = {
     pending: { label: '待处置', color: 'gray' },
@@ -20,8 +29,10 @@
   const SEED = [
     {
       id: 'xq-1',
-      no: 'XQ2026112601',
-      time: '2026-11-26 09:15',
+      typhoonId: 'ty-5',
+      typhoon: '烟花',
+      no: 'XQ2026081201',
+      time: '2026-08-12 09:15',
       town: '凤山街道',
       place: '姚江干流右岸 K3+200',
       type: '管涌',
@@ -34,15 +45,17 @@
       description: '堤脚出现管涌，涌水浑浊，直径约 15 cm，距堤脚 6 m。',
       plan: '采用反滤围井处理，四周用编织袋装土围护，内填砂石反滤料，安排专人监测涌水变化。',
       records: [
-        { time: '2026-11-26 09:15', text: '巡查发现堤脚管涌，立即上报', note: '现场设置警戒，禁止人员靠近', tone: 'danger' },
-        { time: '2026-11-26 09:50', text: '市专业抢险队进场，开始反滤围井施工', note: '投入 30 人、编织袋 2000 只', tone: 'warning' },
-        { time: '2026-11-26 11:20', text: '围井完成，涌水变清，险情基本稳定', note: '继续观测，安排 2 人值守', tone: 'primary' },
+        { time: '2026-08-12 09:15', text: '巡查发现堤脚管涌，立即上报', note: '现场设置警戒，禁止人员靠近', tone: 'danger' },
+        { time: '2026-08-12 09:50', text: '市专业抢险队进场，开始反滤围井施工', note: '投入 30 人、编织袋 2000 只', tone: 'warning' },
+        { time: '2026-08-12 11:20', text: '围井完成，涌水变清，险情基本稳定', note: '继续观测，安排 2 人值守', tone: 'primary' },
       ],
     },
     {
       id: 'xq-2',
-      no: 'XQ2026112602',
-      time: '2026-11-26 08:40',
+      typhoonId: 'ty-5',
+      typhoon: '烟花',
+      no: 'XQ2026081202',
+      time: '2026-08-12 08:40',
       town: '阳明街道',
       place: '侯青江左岸桩号 K1+450',
       type: '渗漏',
@@ -55,14 +68,16 @@
       description: '护岸背水侧出现渗水，渗水清澈，未见带沙。',
       plan: '铺设土工膜并压重反滤，设置排水沟导渗，加密观测。',
       records: [
-        { time: '2026-11-26 08:40', text: '巡查发现护岸渗水', note: '渗水清澈，无明显带沙', tone: 'warning' },
-        { time: '2026-11-26 10:10', text: '完成土工膜铺设与压重', note: '渗水量明显减小，险情已控制', tone: 'success' },
+        { time: '2026-08-12 08:40', text: '巡查发现护岸渗水', note: '渗水清澈，无明显带沙', tone: 'warning' },
+        { time: '2026-08-12 10:10', text: '完成土工膜铺设与压重', note: '渗水量明显减小，险情已控制', tone: 'success' },
       ],
     },
     {
       id: 'xq-3',
-      no: 'XQ2026112503',
-      time: '2026-11-25 21:30',
+      typhoonId: 'ty-5',
+      typhoon: '烟花',
+      no: 'XQ2026081103',
+      time: '2026-08-11 21:30',
       town: '梁弄镇',
       place: '梁辉溪右岸 K2+800',
       type: '滑坡',
@@ -75,15 +90,17 @@
       description: '岸坡发生局部滑坡，滑塌长度约 25 m，未造成人员伤亡，威胁下方村道。',
       plan: '封闭下方村道，坡脚打木桩并堆砌沙袋反压，坡面覆盖彩条布防雨，设置观测点。',
       records: [
-        { time: '2026-11-25 21:30', text: '发现岸坡滑坡，封闭下方村道', note: '设置警戒线，安排人员值守', tone: 'danger' },
-        { time: '2026-11-25 23:10', text: '抢险队伍进场，坡脚反压', note: '投入挖机 2 台、木桩 300 根', tone: 'warning' },
-        { time: '2026-11-26 10:00', text: '坡面覆盖完成，持续观测', note: '滑坡体暂未继续发展', tone: 'primary' },
+        { time: '2026-08-11 21:30', text: '发现岸坡滑坡，封闭下方村道', note: '设置警戒线，安排人员值守', tone: 'danger' },
+        { time: '2026-08-11 23:10', text: '抢险队伍进场，坡脚反压', note: '投入挖机 2 台、木桩 300 根', tone: 'warning' },
+        { time: '2026-08-12 10:00', text: '坡面覆盖完成，持续观测', note: '滑坡体暂未继续发展', tone: 'primary' },
       ],
     },
     {
       id: 'xq-4',
-      no: 'XQ2026112504',
-      time: '2026-11-25 19:10',
+      typhoonId: 'ty-5',
+      typhoon: '烟花',
+      no: 'XQ2026081104',
+      time: '2026-08-11 19:10',
       town: '马渚镇',
       place: '牟山湖圩堤东段',
       type: '漫溢',
@@ -96,12 +113,14 @@
       description: '圩堤东段水位接近堤顶，局部出现漫溢。',
       plan: '抢筑子堤挡水，开启排涝泵站降低圩内水位，安排巡查值守。',
       records: [
-        { time: '2026-11-25 19:10', text: '发现圩堤漫溢，组织抢筑子堤', note: '投入 40 人、沙袋 3000 只', tone: 'danger' },
-        { time: '2026-11-25 23:40', text: '子堤抢筑完成，漫溢停止', note: '开启 2 台水泵排涝', tone: 'success' },
+        { time: '2026-08-11 19:10', text: '发现圩堤漫溢，组织抢筑子堤', note: '投入 40 人、沙袋 3000 只', tone: 'danger' },
+        { time: '2026-08-11 23:40', text: '子堤抢筑完成，漫溢停止', note: '开启 2 台水泵排涝', tone: 'success' },
       ],
     },
     {
       id: 'xq-5',
+      typhoonId: 'ty-1',
+      typhoon: '30号蔷薇',
       no: 'XQ2026112405',
       time: '2026-11-24 16:20',
       town: '梨洲街道',
@@ -122,6 +141,8 @@
     },
     {
       id: 'xq-6',
+      typhoonId: 'ty-1',
+      typhoon: '30号蔷薇',
       no: 'XQ2026112406',
       time: '2026-11-24 11:05',
       town: '丈亭镇',
@@ -148,10 +169,18 @@
     name: 'RescuePage',
     mixins: [D.narrowMixin],
     data() {
+      const typhoons = TyphoonStore && typeof TyphoonStore.read === 'function' ? TyphoonStore.read() : []
+      const initTyphoonId = TyphoonStore && typeof TyphoonStore.resolvePageEventId === 'function'
+        ? TyphoonStore.resolvePageEventId({ allowAll: true })
+        : ''
+      const defaultCreateTyphoonId = TyphoonStore && typeof TyphoonStore.getActiveEventId === 'function'
+        ? TyphoonStore.getActiveEventId({ allowAll: false })
+        : ''
       return {
         statusMap: STATUS,
         levelMap: LEVEL,
         list: clone(SEED),
+        typhoons,
         townOptions: D.townshipOptions,
         typeOptions: ['管涌', '渗漏', '滑坡', '漫溢', '决口', '其他'].map((value) => ({ label: value, value })),
         levelOptions: [
@@ -166,20 +195,27 @@
           { label: '已控制', value: 'controlled' },
           { label: '已解除', value: 'resolved' },
         ],
-        form: { type: '', level: '', status: '', keyword: '' },
-        query: { type: '', level: '', status: '', keyword: '' },
+        form: { typhoonId: initTyphoonId, type: '', level: '', status: '', keyword: '' },
+        query: { typhoonId: initTyphoonId, type: '', level: '', status: '', keyword: '' },
         selectedId: '',
         drawerVisible: false,
         createVisible: false,
-        createForm: { town: '凤山街道', place: '', type: '管涌', level: 'normal', description: '', reporter: '' },
+        createForm: { typhoonId: defaultCreateTyphoonId, town: '凤山街道', place: '', type: '管涌', level: 'normal', description: '', reporter: '' },
         progressVisible: false,
         progressForm: { status: 'fighting', text: '', forces: '', note: '' },
       }
     },
     computed: {
+      typhoonOptions() {
+        return (this.typhoons || []).map((item) => ({
+          label: formatEventLabel(item),
+          value: item.id,
+        }))
+      },
       filtered() {
         const q = String(this.query.keyword || '').trim()
         return this.list.filter((item) => {
+          if (this.query.typhoonId && item.typhoonId !== this.query.typhoonId) return false
           if (this.query.type && item.type !== this.query.type) return false
           if (this.query.level && item.level !== this.query.level) return false
           if (this.query.status && item.status !== this.query.status) return false
@@ -191,16 +227,18 @@
         return this.list.find((item) => item.id === this.selectedId) || null
       },
       stats() {
+        const scope = this.filtered
         return [
-          { label: '当前险情', value: this.list.length, unit: '处', extra: '含已控制与已解除', tone: 'primary' },
-          { label: '重大及以上', value: this.list.filter((item) => ['major', 'special'].includes(item.level)).length, unit: '处', extra: '需重点跟踪处置', tone: 'danger' },
-          { label: '抢险中', value: this.list.filter((item) => item.status === 'fighting').length, unit: '处', extra: '现场正在抢险', tone: 'warning' },
-          { label: '今日新增', value: this.list.filter((item) => item.time.slice(0, 10) === '2026-11-26').length, unit: '处', extra: '2026-11-26 上报', tone: 'danger' },
+          { label: '当前险情', value: scope.length, unit: '处', extra: '含已控制与已解除', tone: 'primary' },
+          { label: '重大及以上', value: scope.filter((item) => ['major', 'special'].includes(item.level)).length, unit: '处', extra: '需重点跟踪处置', tone: 'danger' },
+          { label: '抢险中', value: scope.filter((item) => item.status === 'fighting').length, unit: '处', extra: '现场正在抢险', tone: 'warning' },
+          { label: '今日新增', value: scope.filter((item) => item.time.slice(0, 10) === '2026-11-26').length, unit: '处', extra: '2026-11-26 上报', tone: 'danger' },
         ]
       },
       columns() {
         return [
           { title: '险情编号', dataIndex: 'no', width: 155 },
+          { title: '洪水场次', dataIndex: 'typhoon', width: 130, slotName: 'typhoon' },
           { title: '发生时间', dataIndex: 'time', width: 150 },
           { title: '地点', dataIndex: 'place', minWidth: 200, slotName: 'place' },
           { title: '险情类型', dataIndex: 'type', width: 95, slotName: 'type' },
@@ -213,22 +251,45 @@
         ]
       },
       tableScrollX() {
-        return 1310
+        return 1440
       },
       drawerWidth() {
         return this.isNarrow ? '100%' : 760
       },
     },
     methods: {
+      eventLabelOf(row) {
+        if (!row || !row.typhoonId) return '—'
+        const hit = (this.typhoons || []).find((item) => item.id === row.typhoonId)
+        return hit ? formatEventLabel(hit) : (row.typhoon || '—')
+      },
+      onFilterTyphoonChange(val) {
+        const nextId = val || ''
+        this.form.typhoonId = nextId
+        this.query = { ...this.query, typhoonId: nextId }
+        if (TyphoonStore && typeof TyphoonStore.setActiveEventId === 'function') {
+          TyphoonStore.setActiveEventId(nextId)
+        }
+      },
       search() {
-        this.query = { ...this.form }
+        const nextId = this.form.typhoonId || ''
+        this.query = { ...this.form, typhoonId: nextId }
+        if (TyphoonStore && typeof TyphoonStore.setActiveEventId === 'function') {
+          TyphoonStore.setActiveEventId(nextId)
+        }
       },
       reset() {
-        this.form = { type: '', level: '', status: '', keyword: '' }
-        this.query = { type: '', level: '', status: '', keyword: '' }
+        this.form = { typhoonId: '', type: '', level: '', status: '', keyword: '' }
+        this.query = { typhoonId: '', type: '', level: '', status: '', keyword: '' }
+        if (TyphoonStore && typeof TyphoonStore.setActiveEventId === 'function') {
+          TyphoonStore.setActiveEventId('')
+        }
       },
       refresh() {
         this.list = clone(SEED)
+        if (TyphoonStore && typeof TyphoonStore.read === 'function') {
+          this.typhoons = TyphoonStore.read()
+        }
         ArcoVue.Message.success('已刷新')
       },
       openDetail(record) {
@@ -236,11 +297,18 @@
         this.drawerVisible = true
       },
       openCreate() {
-        this.createForm = { town: '凤山街道', place: '', type: '管涌', level: 'normal', description: '', reporter: '' }
+        const defaultTyphoonId = TyphoonStore && typeof TyphoonStore.getActiveEventId === 'function'
+          ? TyphoonStore.getActiveEventId({ allowAll: false })
+          : ''
+        this.createForm = { typhoonId: defaultTyphoonId, town: '凤山街道', place: '', type: '管涌', level: 'normal', description: '', reporter: '' }
         this.createVisible = true
       },
       saveCreate() {
         const form = this.createForm
+        if (!form.typhoonId) {
+          ArcoVue.Message.warning('请选择洪水场次')
+          return
+        }
         if (!String(form.place || '').trim()) {
           ArcoVue.Message.warning('请填写险情地点')
           return
@@ -253,9 +321,12 @@
           ArcoVue.Message.warning('请填写上报人')
           return
         }
+        const hitEv = (this.typhoons || []).find((item) => item.id === form.typhoonId)
         const stamp = D.nowStamp()
         this.list.unshift({
           id: 'xq-' + Date.now(),
+          typhoonId: form.typhoonId,
+          typhoon: hitEv ? hitEv.name : '',
           no: 'XQ' + stamp.slice(0, 10).replace(/-/g, '') + String(this.list.length + 1).padStart(2, '0'),
           time: stamp,
           town: form.town,
@@ -319,26 +390,31 @@
         </a-card>
 
         <a-card class="general-card pro-page-card">
-          <a-row class="pro-search-panel pro-search-panel--single">
+          <a-row class="pro-search-panel">
             <a-col :flex="isNarrow ? '100%' : 1">
-              <a-form class="pro-search-form is-collapsed" :model="form" :layout="isNarrow ? 'vertical' : 'horizontal'" :label-col-props="isNarrow ? undefined : { flex: '6em' }" :wrapper-col-props="isNarrow ? undefined : { flex: 1 }" label-align="left">
+              <a-form class="pro-search-form" :model="form" :layout="isNarrow ? 'vertical' : 'horizontal'" :label-col-props="isNarrow ? undefined : { flex: '6em' }" :wrapper-col-props="isNarrow ? undefined : { flex: 1 }" label-align="left">
                 <a-row :gutter="16">
-                  <a-col :xs="24" :sm="12" :md="6">
+                  <a-col :xs="24" :sm="12" :md="8">
+                    <a-form-item field="typhoonId" label="洪水场次">
+                      <a-select v-model="form.typhoonId" :options="typhoonOptions" placeholder="全部场次" allow-clear allow-search @change="onFilterTyphoonChange" />
+                    </a-form-item>
+                  </a-col>
+                  <a-col :xs="24" :sm="12" :md="8">
                     <a-form-item field="type" label="险情类型">
                       <a-select v-model="form.type" :options="typeOptions" placeholder="全部" allow-clear />
                     </a-form-item>
                   </a-col>
-                  <a-col :xs="24" :sm="12" :md="6">
+                  <a-col :xs="24" :sm="12" :md="8">
                     <a-form-item field="level" label="等级">
                       <a-select v-model="form.level" :options="levelOptions" placeholder="全部" allow-clear />
                     </a-form-item>
                   </a-col>
-                  <a-col :xs="24" :sm="12" :md="6">
+                  <a-col :xs="24" :sm="12" :md="8">
                     <a-form-item field="status" label="状态">
                       <a-select v-model="form.status" :options="statusOptions" placeholder="全部" allow-clear />
                     </a-form-item>
                   </a-col>
-                  <a-col :xs="24" :sm="12" :md="6">
+                  <a-col :xs="24" :sm="12" :md="8">
                     <a-form-item field="keyword" label="关键字">
                       <a-input v-model="form.keyword" placeholder="险情编号 / 地点 / 工程" allow-clear @press-enter="search" />
                     </a-form-item>
@@ -346,7 +422,7 @@
                 </a-row>
               </a-form>
             </a-col>
-            <a-col :flex="isNarrow ? '100%' : 'none'" class="pro-search-actions is-collapsed" :class="{ 'is-mobile': isNarrow }">
+            <a-col :flex="isNarrow ? '100%' : 'none'" class="pro-search-actions" :class="{ 'is-mobile': isNarrow }">
               <a-button type="primary" @click="search"><template #icon><icon-search /></template>查询</a-button>
               <a-button @click="reset">重置</a-button>
             </a-col>
@@ -369,6 +445,10 @@
             :scroll="{ x: tableScrollX }"
             row-key="id"
           >
+            <template #typhoon="{ record }">
+              <a-tag v-if="record.typhoonId" size="small" color="arcoblue">{{ eventLabelOf(record) }}</a-tag>
+              <span v-else>—</span>
+            </template>
             <template #place="{ record }">
               <div class="fw-cell-main">{{ record.town }}</div>
               <div class="fw-cell-sub">{{ record.place }}</div>
@@ -397,6 +477,7 @@
               <h4 class="fw-detail-title">险情信息</h4>
               <div class="fw-kv-grid">
                 <div class="fw-kv"><span class="fw-kv-label">险情编号</span><span class="fw-kv-value">{{ selected.no }}</span></div>
+                <div class="fw-kv"><span class="fw-kv-label">洪水场次</span><span class="fw-kv-value">{{ eventLabelOf(selected) }}</span></div>
                 <div class="fw-kv"><span class="fw-kv-label">发生时间</span><span class="fw-kv-value">{{ selected.time }}</span></div>
                 <div class="fw-kv"><span class="fw-kv-label">险情类型</span><span class="fw-kv-value">{{ selected.type }}</span></div>
                 <div class="fw-kv"><span class="fw-kv-label">险情等级</span><span class="fw-kv-value">{{ levelMap[selected.level].label }}</span></div>
@@ -436,6 +517,11 @@
         <a-modal v-model:visible="createVisible" title="登记险情" :width="isNarrow ? '96%' : 560" unmount-on-close :mask-closable="false">
           <a-form :model="createForm" layout="vertical">
             <a-row :gutter="16">
+              <a-col :span="24">
+                <a-form-item label="洪水场次" required>
+                  <a-select v-model="createForm.typhoonId" :options="typhoonOptions" placeholder="请选择洪水场次" allow-search />
+                </a-form-item>
+              </a-col>
               <a-col :xs="24" :sm="12">
                 <a-form-item label="所在乡镇" required>
                   <a-select v-model="createForm.town" :options="townOptions" allow-search />

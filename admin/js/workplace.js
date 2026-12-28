@@ -201,25 +201,36 @@
     },
   ]
 
-  const DEFAULT_METRIC_KEYS = ['rain24', 'rainFc', 'overLimit', 'overWarn', 'gates', 'plans']
+  const DEFAULT_METRIC_KEYS = ['rain24', 'resOutflow', 'drainCapacity', 'liveWaterRisk', 'reportRate', 'tideNextWindow']
 
-  // 日常值守精简为 7 个高频模块（每行跨度均凑满 12）
+  const DEFAULT_QUICK_KEYS = [
+    'forecast2/situation',
+    'forecast2/quick/coupled',
+    'forecast2/tasks',
+    'forecast2/diagnosis',
+    'forecast2/decision',
+    'schemes/joint',
+    'forecast2/replay',
+  ]
+
+  // 日常值守默认视图配置（2 行 6 个 1/3 宽模块 + 6 项实测/风险运行指标）
   const BUILTIN_VIEWS = [
     {
       id: 'view-daily',
       name: '日常值守',
       icon: 'icon-home',
       scene: 'daily',
-      desc: '高频常态值守视图，聚焦任务、实况、场次与消息',
+      desc: '高频常态值守视图，聚焦场次、实况、快捷入口、消息、文档与任务',
       builtin: true,
       metricKeys: DEFAULT_METRIC_KEYS.slice(),
+      quickKeys: DEFAULT_QUICK_KEYS.slice(),
       modules: [
-        { key: 'todos', span: 8 },
-        { key: 'duty', span: 4 },
-        { key: 'typhoon', span: 6 },
-        { key: 'monitor', span: 6 },
-        { key: 'messages', span: 6 },
-        { key: 'quick', span: 6 },
+        { key: 'typhoon', span: 4 },
+        { key: 'monitor', span: 4 },
+        { key: 'quick', span: 4 },
+        { key: 'messages', span: 4 },
+        { key: 'knowledge', span: 4 },
+        { key: 'todos', span: 4 },
       ],
     },
     {
@@ -333,16 +344,6 @@
     { id: 'k2', type: '模型报告', name: '姚江流域一维水动力模型率定报告', date: '2026-04-02' },
     { id: 'k3', type: '调度规程', name: '四明湖水库汛期预泄错峰调度规程', date: '2026-06-18' },
     { id: 'k4', type: '应急预案', name: '余姚市防洪排涝联合调度应急预案', date: '2026-05-09' },
-  ]
-
-  const DEFAULT_QUICK_KEYS = [
-    'forecast2/situation',
-    'forecast2/quick/coupled',
-    'forecast2/tasks',
-    'forecast2/diagnosis',
-    'forecast2/decision',
-    'schemes/joint',
-    'forecast2/replay',
   ]
 
   const QUICK_FALLBACK_ENTRIES = [

@@ -62,6 +62,9 @@
       mixins: [D.narrowMixin],
       data() {
         const first = tabs[0]
+        const initTyphoonId = global.FieldTyphoonStore && typeof global.FieldTyphoonStore.resolvePageEventId === 'function'
+          ? global.FieldTyphoonStore.resolvePageEventId({ allowAll: true })
+          : ''
         return {
           pageTitle: options.title,
           tabs,
@@ -71,8 +74,8 @@
             return map
           }, {}),
           typhoons: global.FieldTyphoonStore ? global.FieldTyphoonStore.read() : [],
-          form: emptyForm(),
-          query: emptyForm(),
+          form: { typhoonId: initTyphoonId, keyword: '', dateRange: [] },
+          query: { typhoonId: initTyphoonId, keyword: '', dateRange: [] },
           selectedKeys: [],
           page: 1,
           pageSize: 10,
@@ -154,21 +157,41 @@
           this.activeTab = key
           this.selectedKeys = []
           this.page = 1
-          this.form = emptyForm()
-          this.query = emptyForm()
+          const ctxId = global.FieldTyphoonStore && typeof global.FieldTyphoonStore.getActiveEventId === 'function'
+            ? global.FieldTyphoonStore.getActiveEventId({ allowAll: true })
+            : ''
+          this.form = { typhoonId: ctxId, keyword: '', dateRange: [] }
+          this.query = { typhoonId: ctxId, keyword: '', dateRange: [] }
+        },
+        onFilterTyphoonChange(val) {
+          const nextId = val || ''
+          this.form.typhoonId = nextId
+          this.query = { ...this.query, typhoonId: nextId }
+          this.page = 1
+          this.selectedKeys = []
+          if (global.FieldTyphoonStore && typeof global.FieldTyphoonStore.setActiveEventId === 'function') {
+            global.FieldTyphoonStore.setActiveEventId(nextId)
+          }
         },
         search() {
+          const nextId = this.form.typhoonId || ''
           this.query = {
-            typhoonId: this.form.typhoonId || '',
+            typhoonId: nextId,
             keyword: this.form.keyword,
             dateRange: (this.form.dateRange || []).slice(),
+          }
+          if (global.FieldTyphoonStore && typeof global.FieldTyphoonStore.setActiveEventId === 'function') {
+            global.FieldTyphoonStore.setActiveEventId(nextId)
           }
           this.page = 1
           this.selectedKeys = []
         },
         reset() {
-          this.form = emptyForm()
-          this.query = emptyForm()
+          this.form = { typhoonId: '', keyword: '', dateRange: [] }
+          this.query = { typhoonId: '', keyword: '', dateRange: [] }
+          if (global.FieldTyphoonStore && typeof global.FieldTyphoonStore.setActiveEventId === 'function') {
+            global.FieldTyphoonStore.setActiveEventId('')
+          }
           this.page = 1
           this.selectedKeys = []
         },
@@ -185,6 +208,10 @@
           this.page = 1
         },
         defaultTyphoonId() {
+          if (global.FieldTyphoonStore && typeof global.FieldTyphoonStore.getActiveEventId === 'function') {
+            const active = global.FieldTyphoonStore.getActiveEventId({ allowAll: false })
+            if (active) return active
+          }
           const prefer = this.typhoons.find((item) => item.id === 'ty-1') || this.typhoons[0]
           return prefer ? prefer.id : undefined
         },
@@ -333,6 +360,7 @@
                           placeholder="全部场次"
                           allow-clear
                           allow-search
+                          @change="onFilterTyphoonChange"
                         />
                       </a-form-item>
                     </a-col>

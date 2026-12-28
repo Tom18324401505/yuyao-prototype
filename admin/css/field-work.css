@@ -552,8 +552,25 @@
 }
 
 /* ---------- 台风卡片 ---------- */
+.fw-typhoon.list-search-table-page {
+  gap: 12px;
+}
+
+.fw-typhoon > .arco-card {
+  margin-bottom: 0;
+}
+
+.fw-typhoon > .arco-card:last-child {
+  margin-bottom: 0;
+}
+
+.fw-typhoon .general-card > .arco-card-body {
+  padding: 14px 18px;
+}
+
 .fw-typhoon .pro-toolbar {
-  padding-bottom: 12px;
+  margin-bottom: 12px;
+  padding-bottom: 10px;
   border-bottom: 1px solid var(--color-border-2);
 }
 
@@ -579,23 +596,30 @@
 .fw-typhoon-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 14px;
+  gap: 12px;
 }
 
 .fw-typhoon-card {
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  padding: 14px 16px 10px;
+  gap: 10px;
+  padding: 14px 16px;
   border: 1px solid var(--color-border-2);
   border-radius: 8px;
+  background: var(--color-bg-2);
   min-width: 0;
-  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  cursor: pointer;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease, transform 0.15s ease;
 }
 
 .fw-typhoon-card:hover {
-  border-color: rgba(37, 99, 235, 0.45);
-  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.06);
+  border-color: rgb(var(--primary-5));
+  box-shadow: 0 4px 12px rgba(22, 93, 255, 0.08);
+}
+
+.fw-typhoon-card:focus-visible {
+  outline: 2px solid rgb(var(--primary-6));
+  outline-offset: 2px;
 }
 
 .fw-typhoon-head {
@@ -634,11 +658,17 @@
 
 .fw-status-dot.is-active i { background: #16a34a; }
 .fw-status-dot.is-ended i { background: #9ca3af; }
+.fw-status-dot.is-reviewing { color: rgb(var(--primary-6)); }
+.fw-status-dot.is-reviewing i { background: rgb(var(--primary-6)); }
+.fw-status-dot.is-replayed { color: #0d9488; }
+.fw-status-dot.is-replayed i { background: #0d9488; }
+.fw-status-dot.is-archived { color: #722ed1; }
+.fw-status-dot.is-archived i { background: #722ed1; }
 
 .fw-typhoon-lines {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 4px;
   font-size: 13px;
   line-height: 20px;
   color: var(--color-text-2);
@@ -654,7 +684,7 @@
 }
 
 .fw-typhoon-progress {
-  padding-top: 12px;
+  padding-top: 10px;
   border-top: 1px solid var(--color-border-2);
 }
 
@@ -675,7 +705,7 @@
 }
 
 .fw-typhoon-progress-row + .fw-typhoon-progress-row {
-  margin-top: 6px;
+  margin-top: 4px;
 }
 
 .fw-brief-link {
@@ -693,12 +723,47 @@
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  gap: 2px;
+  gap: 4px;
   margin-top: auto;
+  padding-top: 8px;
+  border-top: 1px solid var(--color-border-1);
+}
+
+.fw-typhoon-foot > .arco-btn {
+  padding: 0 8px;
+  height: 26px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  line-height: 1;
+}
+
+.fw-typhoon-foot > .arco-btn .arco-btn-icon {
+  margin-right: 0;
+  display: inline-flex;
+  align-items: center;
+  font-size: 13px;
+}
+
+.fw-typhoon-pager {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--color-border-1);
 }
 
 .fw-btn-edit.arco-btn {
   color: rgb(var(--primary-6));
+}
+
+.fw-btn-replay.arco-btn {
+  color: #0d9488;
+  font-weight: 500;
 }
 
 /* ---------- 水雨情简报 ---------- */
@@ -2609,4 +2674,73 @@
   margin-top: 6px;
   font-size: 11.5px;
   color: var(--color-text-3);
+}
+
+/* ---------- 工程调度 v6.0：工程级实时监测实况条与来源标识 ---------- */
+.pd-monitor-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  padding: 8px 12px;
+  margin-bottom: 10px;
+  border-radius: 6px;
+  border: 1px solid var(--color-border-2);
+  background: var(--color-fill-1);
+  font-size: 12.5px;
+}
+
+.pd-monitor-bar.is-online {
+  border-color: rgba(var(--primary-6), 0.24);
+  background: rgba(var(--primary-6), 0.03);
+}
+
+.pd-monitor-bar.is-offline {
+  border-color: rgba(245, 158, 11, 0.35);
+  background: rgba(245, 158, 11, 0.06);
+}
+
+.pd-monitor-bar-left {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  min-width: 0;
+}
+
+.pd-monitor-val {
+  color: var(--color-text-1);
+  font-variant-numeric: tabular-nums;
+}
+
+.pd-monitor-val b {
+  font-weight: 600;
+  color: rgb(var(--primary-6));
+}
+
+.pd-monitor-time {
+  font-size: 12px;
+  color: var(--color-text-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.pd-mon-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: 4px;
+  font-size: 11.5px;
+  line-height: 18px;
+  font-variant-numeric: tabular-nums;
+}
+
+.pd-mon-chip.is-running {
+  color: #15803d;
+  background: rgba(22, 163, 74, 0.1);
+}
+
+.pd-mon-chip.is-closed {
+  color: var(--color-text-2);
+  background: var(--color-fill-2);
 }

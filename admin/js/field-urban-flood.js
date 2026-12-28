@@ -23,6 +23,14 @@
         contentTemplate: TEMPLATE,
         seed: [
           {
+            id: 'uf-yh-1',
+            typhoonId: 'ty-5',
+            typhoon: '烟花',
+            content: '我市城区共47座排涝泵站，目前开启31座；应急排涝泵车9辆已部署6辆至重点积水路段，城区积水点8处，其中影响通行2处，正全力强排。',
+            effectiveTime: '2026-08-11 10:00',
+            createdAt: '2026-08-11 10:05:18',
+          },
+          {
             id: 'uf-1',
             typhoonId: 'ty-1',
             typhoon: '30号蔷薇',

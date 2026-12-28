@@ -68,7 +68,6 @@
         selectedIds: initialIds,
         pageIndex: 0,
         maximizedId: '',
-        overlayEnabled: true,
         ptzOpenId: '',
         ptzLastAction: '',
         panelCollapsed: false,
@@ -169,7 +168,6 @@
     },
     methods: {
       feedSvg,
-      telemetryFor: VS.telemetryFor,
       deviceTypeLabel: VS.deviceTypeLabel,
       setLayout(n) {
         this.maximizedId = ''
@@ -189,7 +187,6 @@
         this.activePresetKey = preset.id
         this.layout = preset.layout || 4
         this.selectedIds = (preset.videoIds || []).filter((id) => this.cameras.some((c) => c.id === id)).slice(0, 16)
-        this.overlayEnabled = preset.overlayEnabled !== false
         this.pageIndex = 0
       },
       removePreset(preset) {
@@ -218,7 +215,6 @@
           scope: this.presetForm.scope,
           layout: this.layout,
           videoIds: this.selectedIds.slice(0, 16),
-          overlayEnabled: this.overlayEnabled,
           creator: this.presetForm.scope === 'public' ? '防洪调度科' : '当前值班员',
         }
         this.store.presets.push(preset)
@@ -312,11 +308,6 @@
           ctx.font = '14px monospace'
           ctx.fillStyle = '#93c5fd'
           ctx.fillText('抓拍时间：' + this.clockText + ' · 数据源：' + cam.sourcePlatform, 24, 72)
-          const tel = VS.telemetryFor(cam)
-          if (tel && this.overlayEnabled) {
-            ctx.fillStyle = '#34d399'
-            ctx.fillText(tel.title + '：' + tel.items.map((i) => i.k + ' ' + i.v).join(' | '), 24, 330)
-          }
           const a = document.createElement('a')
           a.href = canvas.toDataURL('image/png')
           a.download = cam.videoName + '_' + this.clockText.replace(/[: ]/g, '') + '.png'
@@ -349,7 +340,77 @@
     template: `
       <div class="pro-page vw-page">
         <div class="vw-shell">
-          <!-- 左侧主区域：视角切换 + 多画面视频墙 -->
+          <!-- 左侧：可折叠监控点列表面板 -->
+          <div class="vw-panel" :class="{ 'is-collapsed': panelCollapsed }">
+            <div class="vw-panel-head">
+              <div v-if="!panelCollapsed" class="vw-panel-title">
+                <span>监控点列表</span>
+                <a-tag size="small" color="green">{{ onlineCount }}/{{ cameras.length }}</a-tag>
+              </div>
+              <a-button size="mini" type="text" :title="panelCollapsed ? '展开监控点列表' : '收起列表'" @click="panelCollapsed = !panelCollapsed">
+                {{ panelCollapsed ? '»' : '«' }}
+              </a-button>
+            </div>
+
+            <template v-if="!panelCollapsed">
+              <div class="vw-panel-controls">
+                <a-input-search v-model="panelKeyword" size="small" allow-clear placeholder="搜索监控点 / 工程 / 乡镇" />
+                <a-radio-group v-model="panelDim" type="button" size="mini" style="width:100%;display:flex;">
+                  <a-radio value="group" style="flex:1;text-align:center;">自定义分区</a-radio>
+                  <a-radio value="business" style="flex:1;text-align:center;">按业务区域</a-radio>
+                </a-radio-group>
+                <a-space :size="12">
+                  <a-checkbox v-model="onlyOnline">仅看在线</a-checkbox>
+                  <a-checkbox v-model="onlyFocus">仅看重点</a-checkbox>
+                </a-space>
+              </div>
+
+              <div class="vw-panel-list">
+                <div v-for="grp in groupedPanelList" :key="grp.key" class="vw-group-box">
+                  <div class="vw-group-head" @click="toggleGroupFold(grp.key)">
+                    <a-space :size="6" @click.stop>
+                      <a-checkbox
+                        :model-value="isGroupAllSelected(grp)"
+                        :indeterminate="groupSelectedCount(grp) > 0 && !isGroupAllSelected(grp)"
+                        @change="toggleGroupSelect(grp)"
+                      />
+                      <span @click="toggleGroupFold(grp.key)">{{ grp.name }}</span>
+                    </a-space>
+                    <span style="font-size:11.5px;color:var(--color-text-3);font-weight:400;">
+                      {{ groupSelectedCount(grp) }}/{{ grp.items.length }} {{ collapsedGroups.includes(grp.key) ? '▸' : '▾' }}
+                    </span>
+                  </div>
+                  <div v-if="!collapsedGroups.includes(grp.key)" class="vw-group-items">
+                    <div
+                      v-for="cam in grp.items"
+                      :key="cam.id"
+                      class="vw-cam-row"
+                      @click="toggleCamera(cam.id)"
+                    >
+                      <div class="vw-cam-row-left">
+                        <a-checkbox :model-value="selectedIds.includes(cam.id)" @click.stop @change="toggleCamera(cam.id)" />
+                        <span class="vw-cam-row-name" :title="cam.videoName">{{ cam.videoName }}</span>
+                      </div>
+                      <div class="vw-cam-row-right" @click.stop>
+                        <a-tooltip v-if="cam.capabilities && cam.capabilities.ptz" content="支持云台控制">
+                          <span style="font-size:11px;color:rgb(var(--primary-6));">球</span>
+                        </a-tooltip>
+                        <button type="button" class="vw-mini-star" :class="{ 'is-focus': cam.isFocus }" @click="toggleFocusStar(cam)">
+                          {{ cam.isFocus ? '★' : '☆' }}
+                        </button>
+                        <a-tag size="small" :color="cam.onlineStatus === 'online' ? 'arcoblue' : 'gray'">
+                          {{ cam.onlineStatus === 'online' ? '在线' : '离线' }}
+                        </a-tag>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+                <a-empty v-if="!groupedPanelList.length" description="未找到匹配的监控点" />
+              </div>
+            </template>
+          </div>
+
+          <!-- 右侧主区域：视角切换 + 多画面视频墙 -->
           <div class="vw-main">
             <div class="vw-topbar">
               <div class="vw-preset-strip">
@@ -412,13 +473,6 @@
                 </div>
                 <a-space :size="10">
                   <a-button size="mini" type="text" status="danger" :disabled="!selectedIds.length" @click="clearSelection">清空选择</a-button>
-                  <a-button
-                    size="small"
-                    :type="overlayEnabled ? 'primary' : 'outline'"
-                    @click="overlayEnabled = !overlayEnabled"
-                  >
-                    要素叠加：{{ overlayEnabled ? '开' : '关' }}
-                  </a-button>
                 </a-space>
               </div>
 
@@ -486,98 +540,15 @@
                       </div>
                     </div>
 
-                    <!-- 水雨情要素叠加 OSD -->
-                    <div v-if="overlayEnabled && cam.onlineStatus === 'online' && telemetryFor(cam)" class="vw-osd">
-                      <div class="vw-osd-head">
-                        <span>{{ telemetryFor(cam).title }}</span>
-                        <span style="font-weight:400;opacity:0.8;">{{ telemetryFor(cam).observedAt }}</span>
-                      </div>
-                      <div v-for="item in telemetryFor(cam).items" :key="item.k" class="vw-osd-row">
-                        <span class="vw-osd-k">{{ item.k }}</span>
-                        <span class="vw-osd-v" :class="'is-' + (item.tone || 'normal')">{{ item.v }}</span>
-                        <span v-if="item.badge" class="vw-osd-badge">{{ item.badge }}</span>
-                      </div>
-                    </div>
-
                     <div class="vw-cell-clock">{{ clockText }}</div>
                   </div>
 
                   <div v-else class="vw-cell vw-cell--empty">
-                    <span>空闲窗口 · 从右侧监控点列表勾选上墙</span>
+                    <span>空闲窗口 · 从左侧监控点列表勾选上墙</span>
                   </div>
                 </template>
               </div>
             </div>
-          </div>
-
-          <!-- 右侧：可折叠监控点列表面板 -->
-          <div class="vw-panel" :class="{ 'is-collapsed': panelCollapsed }">
-            <div class="vw-panel-head">
-              <div v-if="!panelCollapsed" class="vw-panel-title">
-                <span>监控点列表</span>
-                <a-tag size="small" color="green">{{ onlineCount }}/{{ cameras.length }}</a-tag>
-              </div>
-              <a-button size="mini" type="text" :title="panelCollapsed ? '展开监控点列表' : '收起列表'" @click="panelCollapsed = !panelCollapsed">
-                {{ panelCollapsed ? '«' : '»' }}
-              </a-button>
-            </div>
-
-            <template v-if="!panelCollapsed">
-              <div class="vw-panel-controls">
-                <a-input-search v-model="panelKeyword" size="small" allow-clear placeholder="搜索监控点 / 工程 / 乡镇" />
-                <a-radio-group v-model="panelDim" type="button" size="mini" style="width:100%;display:flex;">
-                  <a-radio value="group" style="flex:1;text-align:center;">自定义分区</a-radio>
-                  <a-radio value="business" style="flex:1;text-align:center;">按业务区域</a-radio>
-                </a-radio-group>
-                <a-space :size="12">
-                  <a-checkbox v-model="onlyOnline">仅看在线</a-checkbox>
-                  <a-checkbox v-model="onlyFocus">仅看重点</a-checkbox>
-                </a-space>
-              </div>
-
-              <div class="vw-panel-list">
-                <div v-for="grp in groupedPanelList" :key="grp.key" class="vw-group-box">
-                  <div class="vw-group-head" @click="toggleGroupFold(grp.key)">
-                    <a-space :size="6" @click.stop>
-                      <a-checkbox
-                        :model-value="isGroupAllSelected(grp)"
-                        :indeterminate="groupSelectedCount(grp) > 0 && !isGroupAllSelected(grp)"
-                        @change="toggleGroupSelect(grp)"
-                      />
-                      <span @click="toggleGroupFold(grp.key)">{{ grp.name }}</span>
-                    </a-space>
-                    <span style="font-size:11.5px;color:var(--color-text-3);font-weight:400;">
-                      {{ groupSelectedCount(grp) }}/{{ grp.items.length }} {{ collapsedGroups.includes(grp.key) ? '▸' : '▾' }}
-                    </span>
-                  </div>
-                  <div v-if="!collapsedGroups.includes(grp.key)" class="vw-group-items">
-                    <div
-                      v-for="cam in grp.items"
-                      :key="cam.id"
-                      class="vw-cam-row"
-                      @click="toggleCamera(cam.id)"
-                    >
-                      <div class="vw-cam-row-left">
-                        <a-checkbox :model-value="selectedIds.includes(cam.id)" @click.stop @change="toggleCamera(cam.id)" />
-                        <span class="vw-cam-row-name" :title="cam.videoName">{{ cam.videoName }}</span>
-                      </div>
-                      <div class="vw-cam-row-right" @click.stop>
-                        <a-tooltip v-if="cam.capabilities && cam.capabilities.ptz" content="支持云台控制">
-                          <span style="font-size:11px;color:rgb(var(--primary-6));">球</span>
-                        </a-tooltip>
-                        <button type="button" class="vw-mini-star" :class="{ 'is-focus': cam.isFocus }" @click="toggleFocusStar(cam)">
-                          {{ cam.isFocus ? '★' : '☆' }}
-                        </button>
-                        <a-tag size="small" :color="cam.onlineStatus === 'online' ? 'arcoblue' : 'gray'">
-                          {{ cam.onlineStatus === 'online' ? '在线' : '离线' }}
-                        </a-tag>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-                <a-empty v-if="!groupedPanelList.length" description="未找到匹配的监控点" />
-              </div>
-            </template>
           </div>
         </div>
 
@@ -600,7 +571,7 @@
               </a-radio-group>
             </a-form-item>
             <div style="font-size:12px;color:var(--color-text-3);">
-              将保存当前 {{ layout }} 画面布局、已选 {{ selectedIds.length }} 路视频及要素叠加设置。
+              将保存当前 {{ layout }} 画面布局及已选 {{ selectedIds.length }} 路视频。
             </div>
           </a-form>
         </a-modal>

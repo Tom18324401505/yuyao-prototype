@@ -4,8 +4,15 @@
  * 类别为「应急响应」的记录按发布单位串成响应节点。
  */
 ;(function (global) {
-  const STORAGE_KEY = 'yy.field.warningRelease.v4'
+  const STORAGE_KEY = 'yy.field.warningRelease.v5'
   const LOCAL_PUBLISHER = '余姚市水利局'
+  const PUBLISHER_OPTIONS = [
+    '余姚市水利局',
+    '余姚市防指',
+    '余姚市气象台',
+    '宁波市水利局',
+    '省水利厅',
+  ]
 
   function row(partial) {
     return Object.assign({
@@ -19,7 +26,14 @@
       publisher: '',
       typhoonId: '',
       typhoonName: '',
+      typhoonTrackId: '',
+      typhoonTrackName: '',
       responseGroupId: '',
+      linkedResponseLevel: '',
+      linkedResponseId: '',
+      sourceWarningId: '',
+      sourceWarningCategory: '',
+      sourceWarningLevel: '',
     }, partial)
   }
 
@@ -65,7 +79,7 @@
       active: false, startTime: '2026-11-25 16:00:00', endTime: '2026-11-26 06:00:00',
       command: '余防指〔2026〕17号', commander: '市防指常务副指挥长', dutyUnit: '市防指办（应急管理局）',
       text: '启动防汛防台Ⅳ级应急响应', basis: '预计未来 24 小时面雨量 50 mm 以上',
-      typhoonId: 'ty-1', typhoonName: '30号蔷薇（202630）',
+      typhoonId: 'ty-1', typhoonName: '30号蔷薇（202630）', typhoonTrackId: '202630', typhoonTrackName: '202630 蔷薇',
       responseGroupId: 'grp-ty-1',
     }),
     row({
@@ -73,49 +87,57 @@
       active: true, startTime: '2026-11-26 06:00:00', endTime: '',
       command: '余防指〔2026〕18号', commander: '市防指常务副指挥长', dutyUnit: '市防指办（应急管理局）',
       text: '应急响应升至Ⅲ级', basis: '姚江上游控制断面超警，气象预报未来 24 小时仍有 20～40 mm 降雨',
-      typhoonId: 'ty-1', typhoonName: '30号蔷薇（202630）',
+      typhoonId: 'ty-1', typhoonName: '30号蔷薇（202630）', typhoonTrackId: '202630', typhoonTrackName: '202630 蔷薇',
       responseGroupId: 'grp-ty-1',
     }),
     row({
+      id: 'wr-cpk-y1', category: '应急响应', publisher: '余姚市水利局', level: 'IV级应急响应', action: 'start',
+      active: true, startTime: '2026-12-04 07:30:00', endTime: '',
+      command: '余防指〔2026〕24号', text: '启动水旱灾害防御Ⅳ级应急响应',
+      basis: '中央气象台台风路径预报，查帕卡外围环流影响余姚',
+      typhoonId: 'ty-6', typhoonName: '查帕卡（202632）', typhoonTrackId: '202632', typhoonTrackName: '202632 查帕卡',
+      responseGroupId: 'grp-warn-wr-cpk-w1', sourceWarningId: 'wr-cpk-w1', sourceWarningCategory: '台风预警', sourceWarningLevel: '',
+    }),
+    row({
       id: 'wr-yh-p1', category: '应急响应', publisher: '省水利厅', level: 'IV级应急响应', action: 'start',
-      active: false, startTime: '2026-12-01 08:00:00', endTime: '2026-12-02 09:00:00',
+      active: false, startTime: '2026-08-10 08:00:00', endTime: '2026-08-11 09:00:00',
       text: '启动水旱灾害防御Ⅳ级应急响应', basis: '受台风「烟花」外围环流影响，浙东流域出现集中强降雨',
-      typhoonId: 'ty-5', typhoonName: '烟花（202631）',
+      typhoonId: 'ty-5', typhoonName: '烟花（202631）', typhoonTrackId: '202631', typhoonTrackName: '202631 烟花',
       responseGroupId: 'grp-ty-5',
     }),
     row({
       id: 'wr-yh-p2', category: '应急响应', publisher: '省水利厅', level: 'III级应急响应', action: 'upgrade',
-      active: false, startTime: '2026-12-02 09:00:00', endTime: '2026-12-05 08:00:00',
+      active: false, startTime: '2026-08-11 09:00:00', endTime: '2026-08-14 08:00:00',
       text: '应急响应升至Ⅲ级', basis: '姚江流域多站超警，省厅提升水旱灾害防御响应等级',
-      typhoonId: 'ty-5', typhoonName: '烟花（202631）',
+      typhoonId: 'ty-5', typhoonName: '烟花（202631）', typhoonTrackId: '202631', typhoonTrackName: '202631 烟花',
       responseGroupId: 'grp-ty-5',
     }),
     row({
       id: 'wr-yh-n1', category: '应急响应', publisher: '宁波市水利局', level: 'III级应急响应', action: 'start',
-      active: false, startTime: '2026-12-01 10:00:00', endTime: '2026-12-02 10:00:00',
+      active: false, startTime: '2026-08-10 10:00:00', endTime: '2026-08-11 10:00:00',
       text: '启动水旱灾害防御Ⅲ级应急响应', basis: '四明山区及姚江干流强降雨持续，叠加外江高潮顶托',
-      typhoonId: 'ty-5', typhoonName: '烟花（202631）',
+      typhoonId: 'ty-5', typhoonName: '烟花（202631）', typhoonTrackId: '202631', typhoonTrackName: '202631 烟花',
       responseGroupId: 'grp-ty-5',
     }),
     row({
       id: 'wr-yh-n2', category: '应急响应', publisher: '宁波市水利局', level: 'II级应急响应', action: 'upgrade',
-      active: false, startTime: '2026-12-02 10:00:00', endTime: '2026-12-05 08:00:00',
+      active: false, startTime: '2026-08-11 10:00:00', endTime: '2026-08-14 08:00:00',
       text: '应急响应升至Ⅱ级', basis: '余姚站接近保证水位，全市统筹姚江流域防洪排涝调度',
-      typhoonId: 'ty-5', typhoonName: '烟花（202631）',
+      typhoonId: 'ty-5', typhoonName: '烟花（202631）', typhoonTrackId: '202631', typhoonTrackName: '202631 烟花',
       responseGroupId: 'grp-ty-5',
     }),
     row({
       id: 'wr-yh-y1', category: '应急响应', publisher: '余姚市水利局', level: 'IV级应急响应', action: 'start',
-      active: false, startTime: '2026-12-01 08:00:00', endTime: '2026-12-01 18:00:00',
+      active: false, startTime: '2026-08-10 08:00:00', endTime: '2026-08-10 18:00:00',
       command: '余防指〔2026〕21号', text: '启动防汛防台Ⅳ级应急响应', basis: '台风「烟花」靠近，预计未来 72h 面雨量超 120 mm',
-      typhoonId: 'ty-5', typhoonName: '烟花（202631）',
+      typhoonId: 'ty-5', typhoonName: '烟花（202631）', typhoonTrackId: '202631', typhoonTrackName: '202631 烟花',
       responseGroupId: 'grp-ty-5',
     }),
     row({
       id: 'wr-yh-y2', category: '应急响应', publisher: '余姚市水利局', level: 'II级应急响应', action: 'upgrade',
-      active: false, startTime: '2026-12-01 18:00:00', endTime: '2026-12-05 08:00:00',
+      active: false, startTime: '2026-08-10 18:00:00', endTime: '2026-08-14 08:00:00',
       command: '余防指〔2026〕22号', text: '应急响应升至Ⅱ级', basis: '四明湖超汛限、余姚站超警戒，全面执行库河联合调度令',
-      typhoonId: 'ty-5', typhoonName: '烟花（202631）',
+      typhoonId: 'ty-5', typhoonName: '烟花（202631）', typhoonTrackId: '202631', typhoonTrackName: '202631 烟花',
       responseGroupId: 'grp-ty-5',
     }),
     row({
@@ -132,13 +154,14 @@
       typhoonId: 'ty-7', typhoonName: '梅汛期强暴雨（202606）',
       responseGroupId: 'grp-ty-7',
     }),
-    row({ id: 'wr-yh-w1', category: '台风预警', publisher: '余姚市气象台', level: '橙色预警', active: false, startTime: '2026-12-01 07:30:00', endTime: '2026-12-03 18:00:00', text: '台风「烟花」靠近，预计过程阵风 10～12 级并伴强降水', basis: '中央气象台台风路径与大风预报', typhoonId: 'ty-5', typhoonName: '烟花（202631）' }),
-    row({ id: 'wr-yh-w2', category: '暴雨预警', publisher: '余姚市气象台', level: '红色预警', active: false, startTime: '2026-12-01 16:20:00', endTime: '2026-12-02 20:00:00', text: '四明山区及主城区3小时降雨量超 80 mm，局部超 100 mm', basis: '雷达回波强降水中心停滞四明山区', typhoonId: 'ty-5', typhoonName: '烟花（202631）' }),
-    row({ id: 'wr-yh-w3', category: '洪水预警', publisher: '余姚市水利局', level: '橙色预警', active: false, startTime: '2026-12-02 06:00:00', endTime: '2026-12-04 16:00:00', text: '姚江余姚站水位超警戒并逼近保证水位 2.60 m，请沿江低洼片区做好防范', basis: '余姚站实测水位达 2.52 m 且外江高潮顶托', typhoonId: 'ty-5', typhoonName: '烟花（202631）' }),
+    row({ id: 'wr-cpk-w1', category: '台风预警', publisher: '余姚市气象台', level: '', active: true, startTime: '2026-12-04 07:30:00', endTime: '', text: '台风「查帕卡」外围环流影响余姚，预计阵风 8～10 级', basis: '中央气象台台风路径预报，查帕卡外围环流影响余姚', typhoonId: 'ty-6', typhoonName: '查帕卡（202632）', typhoonTrackId: '202632', typhoonTrackName: '202632 查帕卡', responseGroupId: 'grp-warn-wr-cpk-w1', linkedResponseLevel: 'IV级应急响应', linkedResponseId: 'wr-cpk-y1' }),
+    row({ id: 'wr-yh-w1', category: '台风预警', publisher: '余姚市气象台', level: '', active: false, startTime: '2026-08-10 07:30:00', endTime: '2026-08-12 18:00:00', text: '台风「烟花」靠近，预计过程阵风 10～12 级并伴强降水', basis: '中央气象台台风路径与大风预报', typhoonId: 'ty-5', typhoonName: '烟花（202631）', typhoonTrackId: '202631', typhoonTrackName: '202631 烟花' }),
+    row({ id: 'wr-yh-w2', category: '暴雨预警', publisher: '余姚市气象台', level: '红色预警', active: false, startTime: '2026-08-10 16:20:00', endTime: '2026-08-11 20:00:00', text: '四明山区及主城区3小时降雨量超 80 mm，局部超 100 mm', basis: '雷达回波强降水中心停滞四明山区', typhoonId: 'ty-5', typhoonName: '烟花（202631）', typhoonTrackId: '202631', typhoonTrackName: '202631 烟花' }),
+    row({ id: 'wr-yh-w3', category: '洪水预警', publisher: '余姚市水利局', level: '橙色预警', active: false, startTime: '2026-08-11 06:00:00', endTime: '2026-08-13 16:00:00', text: '姚江余姚站水位超警戒并逼近保证水位 2.60 m，请沿江低洼片区做好防范', basis: '余姚站实测水位达 2.52 m 且外江高潮顶托', typhoonId: 'ty-5', typhoonName: '烟花（202631）', typhoonTrackId: '202631', typhoonTrackName: '202631 烟花' }),
     row({ id: 'wr-my-w1', category: '暴雨预警', publisher: '余姚市气象台', level: '橙色预警', active: false, startTime: '2026-06-18 11:00:00', endTime: '2026-06-20 10:00:00', text: '梅雨锋面稳定维持，南部山区及上姚江片区持续强降雨', basis: '连续 24 小时面雨量超 80 mm', typhoonId: 'ty-7', typhoonName: '梅汛期强暴雨（202606）' }),
     row({ id: 'wr-my-w2', category: '洪水预警', publisher: '余姚市水利局', level: '黄色预警', active: false, startTime: '2026-06-19 16:00:00', endTime: '2026-06-22 08:00:00', text: '姚江余姚站及梁辉溪下游水位超警戒，注意沿河堤防巡查', basis: '余姚站实测水位超警戒水位 2.10 m', typhoonId: 'ty-7', typhoonName: '梅汛期强暴雨（202606）' }),
     row({ id: 'wr-5', category: '暴雨预警', publisher: '余姚市水利局', level: '红色预警', active: false, startTime: '2025-07-25 16:00:00', endTime: '2025-07-26 08:00:00' }),
-    row({ id: 'wr-6', category: '台风预警', publisher: '余姚市水利局', level: '橙色预警', active: true, startTime: '2026-10-23 08:00:00', endTime: '', attachment: '台风橙色预警.pdf', typhoonId: 'ty-1', typhoonName: '30号蔷薇（202630）' }),
+    row({ id: 'wr-6', category: '台风预警', publisher: '余姚市水利局', level: '', active: true, startTime: '2026-10-23 08:00:00', endTime: '', attachment: '台风预警.pdf', typhoonId: 'ty-1', typhoonName: '30号蔷薇（202630）', typhoonTrackId: '202630', typhoonTrackName: '202630 蔷薇' }),
     row({ id: 'wr-7', category: '洪水预警', publisher: '余姚市水利局', level: '黄色预警', active: false, startTime: '2026-09-12 14:00:00', endTime: '2026-09-13 20:00:00' }),
   ]
 
@@ -150,10 +173,40 @@
     return !!item && typeof item.id === 'string' && typeof item.category === 'string'
   }
 
+  function shiftYanhuaDate(text) {
+    if (!text) return text
+    return String(text)
+      .replace(/2026-12-01/g, '2026-08-10')
+      .replace(/2026-12-02/g, '2026-08-11')
+      .replace(/2026-12-03/g, '2026-08-12')
+      .replace(/2026-12-04/g, '2026-08-13')
+      .replace(/2026-12-05/g, '2026-08-14')
+  }
+
   function read() {
     try {
       const saved = JSON.parse(global.localStorage.getItem(STORAGE_KEY))
-      if (Array.isArray(saved) && saved.length && saved.every(isValid)) return saved
+      if (Array.isArray(saved) && saved.length && saved.every(isValid)) {
+        const augMigKey = STORAGE_KEY + '.yanhuaAugAligned'
+        let augMigrated = false
+        try { augMigrated = global.localStorage.getItem(augMigKey) === '1' } catch (_) { /* ignore */ }
+        if (!augMigrated) {
+          const next = saved.map((item) => {
+            if (!item || item.typhoonId !== 'ty-5') return item
+            return {
+              ...item,
+              startTime: shiftYanhuaDate(item.startTime),
+              endTime: shiftYanhuaDate(item.endTime),
+            }
+          })
+          try {
+            global.localStorage.setItem(STORAGE_KEY, JSON.stringify(next))
+            global.localStorage.setItem(augMigKey, '1')
+          } catch (_) { /* ignore */ }
+          return next
+        }
+        return saved
+      }
     } catch (_) { /* 首次或存储不可用时回退样例 */ }
     return clone(SEED)
   }
@@ -223,6 +276,7 @@
   global.FieldWarningStore = {
     STORAGE_KEY,
     LOCAL_PUBLISHER,
+    PUBLISHER_OPTIONS,
     seed() { return clone(SEED) },
     read,
     write,

@@ -659,7 +659,6 @@
         scope: 'public',
         layout: 4,
         videoIds: ['CAM-SMH-01', 'CAM-LH-01', 'CAM-LB-01', 'CAM-SXK-01'],
-        overlayEnabled: true,
         creator: '防洪调度科',
       },
       {
@@ -668,7 +667,6 @@
         scope: 'public',
         layout: 4,
         videoIds: ['CAM-YY-01', 'CAM-YY-03', 'CAM-SS-01', 'CAM-YY-05'],
-        overlayEnabled: true,
         creator: '防洪调度科',
       },
       {
@@ -677,8 +675,160 @@
         scope: 'public',
         layout: 4,
         videoIds: ['CAM-SMH-02', 'CAM-LH-02', 'CAM-LB-02', 'CAM-LJ-02'],
-        overlayEnabled: true,
         creator: '值班室',
+      },
+    ]
+  }
+
+  function defaultDrones() {
+    return [
+      {
+        id: 'drone-1',
+        key: 'drone-1',
+        name: '1号无人机 · 姚江城区段巡航',
+        group: '四明山—余姚干流',
+        online: true,
+        flying: true,
+        star: true,
+        task: '城区河道巡查',
+        route: '余姚城区 → 蜀山大闸 → 丈亭',
+        longitude: 121.1542,
+        latitude: 30.0376,
+        alt: 120,
+        speed: 8.2,
+        yaw: 46.2,
+        heading: 135,
+        clock: '14:26:08',
+        duration: '00:18:42',
+        dist: 6.4,
+        battery: 78,
+        dockId: 'dock-city',
+        status: '巡航中',
+      },
+      {
+        id: 'drone-smh',
+        key: 'drone-smh',
+        name: '2号无人机 · 四明湖库岸复核',
+        group: '四明湖库区',
+        online: true,
+        flying: true,
+        star: true,
+        task: '库区堤防巡查',
+        route: '大坝右岸 → 梁弄溢洪道',
+        longitude: 121.0784,
+        latitude: 29.9682,
+        alt: 86,
+        speed: 6.4,
+        yaw: 12.0,
+        heading: 210,
+        clock: '14:26:11',
+        duration: '00:09:15',
+        dist: 3.1,
+        battery: 64,
+        dockId: 'dock-smh',
+        status: '巡航中',
+      },
+      {
+        id: 'drone-standby',
+        key: 'drone-standby',
+        name: '3号无人机 · 北排二通道备勤机',
+        group: '姚西北排涝',
+        online: true,
+        flying: false,
+        star: false,
+        task: '机场待命',
+        route: '陶家路闸 — 临海浦闸备飞',
+        longitude: 120.9760,
+        latitude: 30.2380,
+        alt: 0,
+        speed: 0,
+        yaw: null,
+        heading: null,
+        clock: '—',
+        duration: '—',
+        dist: 0,
+        battery: 100,
+        dockId: 'dock-bp',
+        status: '机场待命',
+      },
+      {
+        id: 'drone-south',
+        key: 'drone-south',
+        name: '4号无人机 · 南岸险段监测机',
+        group: '姚江下游堤防',
+        online: false,
+        flying: false,
+        star: false,
+        task: '离线检修',
+        route: '北渡 — 慈江大闸',
+        longitude: 121.4520,
+        latitude: 29.9180,
+        alt: 0,
+        speed: 0,
+        yaw: null,
+        heading: null,
+        clock: '—',
+        duration: '—',
+        dist: 0,
+        battery: 42,
+        dockId: '',
+        status: '离线',
+      },
+    ]
+  }
+
+  function defaultDocks() {
+    return [
+      {
+        id: 'dock-city',
+        name: '城区机场',
+        droneId: 'drone-1',
+        longitude: 121.1560,
+        latitude: 30.0391,
+        windDir: '东北',
+        wind: '3.2',
+        rain: '0.0',
+        charge: '充电中',
+        ac: '制冷',
+        env: '正常',
+        altEnv: '正常',
+        altLng: '121.1572',
+        altLat: '30.0404',
+        sn: 'DOCK-YY-01',
+      },
+      {
+        id: 'dock-smh',
+        name: '四明湖机场',
+        droneId: 'drone-smh',
+        longitude: 121.0761,
+        latitude: 29.9704,
+        windDir: '东',
+        wind: '4.6',
+        rain: '0.4',
+        charge: '未充电',
+        ac: '待机',
+        env: '正常',
+        altEnv: '正常',
+        altLng: '121.0770',
+        altLat: '29.9718',
+        sn: 'DOCK-SMH-02',
+      },
+      {
+        id: 'dock-bp',
+        name: '北排二通道机场',
+        droneId: 'drone-standby',
+        longitude: 120.9760,
+        latitude: 30.2380,
+        windDir: '偏北',
+        wind: '5.1',
+        rain: '0.8',
+        charge: '满电待命',
+        ac: '除湿',
+        env: '正常',
+        altEnv: '正常',
+        altLng: '120.9775',
+        altLat: '30.2392',
+        sn: 'DOCK-BP-03',
       },
     ]
   }
@@ -808,6 +958,8 @@
       groups: defaultGroups(),
       cameras: defaultCameras().map(normalizeCamera),
       presets: defaultPresets(),
+      drones: defaultDrones(),
+      docks: defaultDocks(),
     }
   }
 
@@ -818,6 +970,8 @@
         const parsed = JSON.parse(raw)
         if (parsed && Array.isArray(parsed.cameras) && Array.isArray(parsed.groups)) {
           if (!Array.isArray(parsed.presets)) parsed.presets = defaultPresets()
+          if (!Array.isArray(parsed.drones) || !parsed.drones.length) parsed.drones = defaultDrones()
+          if (!Array.isArray(parsed.docks) || !parsed.docks.length) parsed.docks = defaultDocks()
           parsed.cameras.forEach(normalizeCamera)
           return parsed
         }
@@ -920,10 +1074,10 @@
 
   // 为视频监控墙提供「实时水雨情要素叠加 (OSD)」模拟数据，按关联测站/工程自动匹配指标
   const TELEMETRY_TABLE = {
-    '1': { title: '四明湖水库', items: [{ k: '库水位', v: '15.42 m', tone: 'danger', badge: '超汛限 +0.14' }, { k: '入/出库', v: '186 / 92 m³/s' }, { k: '近1h雨量', v: '18.5 mm' }] },
-    '2': { title: '梁辉水库', items: [{ k: '库水位', v: '41.28 m', tone: 'normal', badge: '低于汛限' }, { k: '入/出库', v: '64 / 38 m³/s' }, { k: '近1h雨量', v: '12.0 mm' }] },
-    '4': { title: '陆埠水库', items: [{ k: '库水位', v: '46.32 m', tone: 'warning', badge: '超汛限 +0.13' }, { k: '入/出库', v: '48 / 26 m³/s' }, { k: '近1h雨量', v: '15.2 mm' }] },
-    '13': { title: '双溪口水库', items: [{ k: '库水位', v: '59.86 m', tone: 'normal', badge: '正常' }, { k: '入/出库', v: '82 / 44 m³/s' }, { k: '近1h雨量', v: '14.6 mm' }] },
+    '1': { title: '四明湖水库', items: [{ k: '库水位', v: '15.42 m', tone: 'danger', badge: '超汛限 +0.14' }, { k: '出库流量', v: '92 m³/s' }, { k: '近1h雨量', v: '18.5 mm' }] },
+    '2': { title: '梁辉水库', items: [{ k: '库水位', v: '41.28 m', tone: 'normal', badge: '低于汛限' }, { k: '出库流量', v: '38 m³/s' }, { k: '近1h雨量', v: '12.0 mm' }] },
+    '4': { title: '陆埠水库', items: [{ k: '库水位', v: '46.32 m', tone: 'warning', badge: '超汛限 +0.13' }, { k: '出库流量', v: '26 m³/s' }, { k: '近1h雨量', v: '15.2 mm' }] },
+    '13': { title: '双溪口水库', items: [{ k: '库水位', v: '59.86 m', tone: 'normal', badge: '正常' }, { k: '出库流量', v: '44 m³/s' }, { k: '近1h雨量', v: '14.6 mm' }] },
     '7030BG08': { title: '永思桥站', items: [{ k: '当前水位', v: '2.74 m', tone: 'warning', badge: '超警戒 +0.04' }, { k: '近1h雨量', v: '11.4 mm' }] },
     '70304100': { title: '开丰桥站', items: [{ k: '当前水位', v: '2.88 m', tone: 'warning', badge: '超警戒 +0.08' }, { k: '近1h雨量', v: '14.2 mm' }] },
     '70304700': { title: '蜀山大闸', items: [{ k: '闸上/闸下', v: '2.96 / 2.41 m', tone: 'warning', badge: '超警戒' }, { k: '闸门开度', v: '3孔全开 · 185 m³/s' }] },
@@ -1074,5 +1228,7 @@
     townshipOptions,
     stationOptions,
     engineeringOptionsByType,
+    defaultDrones,
+    defaultDocks,
   }
 })(window)

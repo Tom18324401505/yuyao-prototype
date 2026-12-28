@@ -92,6 +92,7 @@
     'icon-menu-fold': `${FA_STYLE_MENU_TOGGLE} fa-outdent`,
     'icon-menu-unfold': `${FA_STYLE_MENU_TOGGLE} fa-indent`,
     'icon-refresh': `${FA_STYLE} fa-arrows-rotate`,
+    'icon-history': `${FA_STYLE} fa-clock-rotate-left`,
     'icon-line-height': `${FA_STYLE} fa-text-height`,
     'icon-plus': `${FA_STYLE} fa-plus`,
     'icon-plus-circle': `${FA_STYLE} fa-plus-circle`,
@@ -189,6 +190,7 @@
     'icon-double-right': `${FA_STYLE} fa-angles-right`,
     'icon-enter': `${FA_STYLE} fa-arrow-turn-down-left`,
     'icon-send': `${FA_STYLE} fa-paper-plane`,
+    'icon-robot': `${FA_STYLE} fa-robot`,
   }
 
   function defineFaIcon(name, faClass) {

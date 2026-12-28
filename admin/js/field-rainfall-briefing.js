@@ -17,6 +17,45 @@
   // 原型示意数据：简报台账与生成信息用于演示，不代表真实简报成果
   const SEED = [
     {
+      id: 'br-yh-2',
+      typhoonId: 'ty-5',
+      typhoon: '烟花',
+      title: '烟花台风简报',
+      startTime: '2026-08-10 08:00',
+      endTime: '2026-08-12 18:00',
+      generateTime: '2026-08-12 18:00',
+      creator: '王一锋',
+      createdAt: '2026-08-12 18:15',
+      status: 'generated',
+      match: 12,
+      total: 12,
+      metrics: { areal: 128.4, maxStation: '四明山雨量站', maxValue: 186.2, overWarn: 3, overLimit: 2 },
+      trend: '台风「烟花」强降水趋于减弱，预计未来 24 小时全市面雨量 15～30 mm，请继续关注姚江干流退水情况。',
+      works: [
+        { time: '2026-08-11 18:00', text: '四明湖水库按 80 m³/s 错峰控泄', tone: 'primary' },
+        { time: '2026-08-12 12:00', text: '姚江大闸候潮抢排，沿江泵站持续强排', tone: 'success' },
+      ],
+    },
+    {
+      id: 'br-yh-1',
+      typhoonId: 'ty-5',
+      typhoon: '烟花',
+      title: '烟花台风简报',
+      startTime: '2026-08-10 08:00',
+      endTime: '2026-08-11 08:00',
+      generateTime: '2026-08-11 08:00',
+      creator: '周扬扬',
+      createdAt: '2026-08-11 08:20',
+      status: 'generated',
+      match: 11,
+      total: 12,
+      metrics: { areal: 74.6, maxStation: '鹿亭雨量站', maxValue: 112.5, overWarn: 2, overLimit: 1 },
+      trend: '预计未来 24 小时仍有集中强降雨，山区需防范小流域山洪及水库入库流量快速上涨。',
+      works: [
+        { time: '2026-08-10 16:00', text: '市防指召开台风防御会商，启动防台风应急响应', tone: 'warning' },
+      ],
+    },
+    {
       id: 'br-1',
       typhoonId: 'ty-1',
       typhoon: '30号蔷薇',
@@ -77,18 +116,66 @@
     },
   ]
 
+  const STORAGE_KEY = 'yy.field.briefings.v1'
   const clone = (value) => JSON.parse(JSON.stringify(value))
+
+  function shiftYanhuaText(val) {
+    if (typeof val === 'string') {
+      return val
+        .replace(/2026-12-01/g, '2026-08-10')
+        .replace(/2026-12-02/g, '2026-08-11')
+        .replace(/2026-12-03/g, '2026-08-12')
+        .replace(/2026-12-04/g, '2026-08-13')
+        .replace(/2026-12-05/g, '2026-08-14')
+    }
+    if (Array.isArray(val)) return val.map(shiftYanhuaText)
+    if (val && typeof val === 'object') {
+      const out = {}
+      Object.keys(val).forEach((k) => { out[k] = shiftYanhuaText(val[k]) })
+      return out
+    }
+    return val
+  }
+
+  function loadList() {
+    try {
+      const saved = JSON.parse(window.localStorage.getItem(STORAGE_KEY) || 'null')
+      if (Array.isArray(saved)) {
+        const migKey = STORAGE_KEY + '.yanhuaAugAligned'
+        let migrated = false
+        try { migrated = window.localStorage.getItem(migKey) === '1' } catch (_) { /* ignore */ }
+        if (!migrated) {
+          const next = saved.map((b) => (b && b.typhoonId === 'ty-5' ? shiftYanhuaText(b) : b))
+          saveList(next)
+          try { window.localStorage.setItem(migKey, '1') } catch (_) { /* ignore */ }
+          return next
+        }
+        return saved
+      }
+    } catch (_) { /* ignore */ }
+    return clone(SEED)
+  }
+
+  function saveList(list) {
+    try {
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(list || []))
+    } catch (_) { /* ignore */ }
+  }
 
   const BriefingPage = {
     name: 'BriefingPage',
     mixins: [D.narrowMixin],
     data() {
+      const typhoons = window.FieldTyphoonStore ? window.FieldTyphoonStore.read() : []
+      const initTyphoonId = window.FieldTyphoonStore && window.FieldTyphoonStore.resolvePageEventId
+        ? window.FieldTyphoonStore.resolvePageEventId({ allowAll: true })
+        : ''
       return {
         statusMap: STATUS,
-        list: clone(SEED),
-        typhoons: window.FieldTyphoonStore.read(),
-        form: { typhoonId: '', keyword: '' },
-        query: { typhoonId: '', keyword: '' },
+        list: loadList(),
+        typhoons,
+        form: { typhoonId: initTyphoonId, keyword: '' },
+        query: { typhoonId: initTyphoonId, keyword: '' },
         page: 1,
         pageSize: 10,
         modalVisible: false,
@@ -97,13 +184,6 @@
         editor: this.emptyEditor(),
         previewVisible: false,
         previewId: '',
-      }
-    },
-    mounted() {
-      const typhoonId = new URLSearchParams(window.location.search).get('typhoon') || ''
-      if (typhoonId && this.typhoons.some((item) => item.id === typhoonId)) {
-        this.form.typhoonId = typhoonId
-        this.query.typhoonId = typhoonId
       }
     },
     computed: {
@@ -137,10 +217,14 @@
     },
     methods: {
       emptyEditor() {
+        const defaultId = window.FieldTyphoonStore && window.FieldTyphoonStore.getActiveEventId
+          ? window.FieldTyphoonStore.getActiveEventId({ allowAll: false })
+          : ''
+        const hit = (this.typhoons || []).find((item) => item.id === defaultId) || null
         return {
-          typhoonId: '',
-          title: '蔷薇台风简报',
-          startTime: '',
+          typhoonId: defaultId,
+          title: hit ? (hit.name + '简报') : '水雨情简报',
+          startTime: hit ? hit.startTime : '',
           endTime: D.nowStamp(),
           generateTime: D.nowStamp(),
         }
@@ -160,17 +244,32 @@
         const typhoon = this.typhoons.find((item) => item.id === typhoonId)
         this.editor.startTime = typhoon ? typhoon.startTime : ''
       },
-      search() {
-        this.query = { ...this.form }
+      onFilterTyphoonChange(val) {
+        const nextId = val || ''
+        this.form.typhoonId = nextId
+        this.query = { ...this.query, typhoonId: nextId }
         this.page = 1
+        if (window.FieldTyphoonStore && window.FieldTyphoonStore.setActiveEventId) {
+          window.FieldTyphoonStore.setActiveEventId(nextId)
+        }
+      },
+      search() {
+        this.query = { ...this.form, typhoonId: this.form.typhoonId || '' }
+        this.page = 1
+        if (window.FieldTyphoonStore && window.FieldTyphoonStore.setActiveEventId) {
+          window.FieldTyphoonStore.setActiveEventId(this.form.typhoonId || '')
+        }
       },
       reset() {
         this.form = { typhoonId: '', keyword: '' }
         this.query = { typhoonId: '', keyword: '' }
         this.page = 1
+        if (window.FieldTyphoonStore && window.FieldTyphoonStore.setActiveEventId) {
+          window.FieldTyphoonStore.setActiveEventId('')
+        }
       },
       refresh() {
-        this.list = clone(SEED)
+        this.list = loadList()
         this.typhoons = window.FieldTyphoonStore.read()
         this.page = 1
         ArcoVue.Message.success('已刷新')
@@ -268,6 +367,7 @@
           }
           ArcoVue.Message.success('简报已修改')
         }
+        saveList(this.list)
         this.modalVisible = false
       },
       regenerate(row) {
@@ -290,6 +390,7 @@
               row.createdAt = D.nowStamp()
               row.generateTime = D.nowStamp()
               row.match = 11
+              saveList(this.list)
               ArcoVue.Message.success('简报已重新生成')
             }, 800)
           },
@@ -306,6 +407,7 @@
           okButtonProps: { status: 'danger' },
           onOk: () => {
             this.list = this.list.filter((item) => item.id !== row.id)
+            saveList(this.list)
             if (this.page > 1 && !this.pagedRows.length) this.page -= 1
             ArcoVue.Message.success('简报已删除')
           },
@@ -352,7 +454,7 @@
                 <a-row :gutter="16">
                   <a-col :xs="24" :sm="12" :md="12">
                     <a-form-item field="typhoonId" label="洪水场次">
-                      <a-select v-model="form.typhoonId" :options="typhoonOptions" placeholder="全部" allow-clear allow-search />
+                      <a-select v-model="form.typhoonId" :options="typhoonOptions" placeholder="全部场次" allow-clear allow-search @change="onFilterTyphoonChange" />
                     </a-form-item>
                   </a-col>
                   <a-col :xs="24" :sm="12" :md="12">

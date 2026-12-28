@@ -10,7 +10,337 @@
   const R = window.Forecast2ReplayStore || null
   const P = window.DispatchPreset || null
   const M = window.Forecast2MapShared || {}
+  const DIAG_PAGE_CFG = window.Forecast2DiagnosisPage || {
+    pageKey: 'forecast2/diagnosis',
+    title: '正反正调优',
+    pageFile: 'forecast2-diagnosis.html',
+  }
   const PLAIN_TABS = ['river', 'gate', 'pump', 'tide', 'levee']
+  const OBSERVED_REF_ID = '__OBSERVED__'
+
+  // 根据当前预报方案的时间段，构建同时间轴对齐的「历史实况数据包」（0~obsHorizon 为实测值，超出已到报时段不伪造未来数据）
+  function buildObservedBundleFrom(bundle, task, run) {
+    if (!bundle) return null
+    const times = Array.isArray(bundle.times) ? bundle.times : []
+    const leadHours = Number((task && task.leadHours) || 72)
+    const obsHorizon = Number(bundle.obsHorizon != null ? bundle.obsHorizon : Math.min(leadHours, 36))
+    let obsEndIdx = 0
+    times.forEach((t, i) => {
+      if (Number(t.relHour) <= obsHorizon) obsEndIdx = i
+    })
+    const t0Pt = times.find((t) => Number(t.relHour) === 0) || times[0]
+    const obsEndPt = times[obsEndIdx] || t0Pt
+
+    // 1. 骨干水库实测序列与统计（严格基于 0~obsHorizon 实测区间重算极值）
+    const reservoirs = (bundle.reservoirs || []).map((r) => {
+      let cumRain = 0
+      let maxLevel = -Infinity
+      let maxLevelTime = ''
+      let outflowPeak = 0
+      let inflowPeak = 0
+      let obsCount = 0
+      const series = (r.series || []).map((p) => {
+        const h = Number(p.relHour)
+        const avail = h <= obsHorizon
+        if (avail) {
+          const lv = p.observedLevel != null ? Number(p.observedLevel) : Number(p.level)
+          const rn = p.obsRain != null ? Number(p.obsRain) : Number(p.rain || 0)
+          const inf = p.obsInflow != null ? Number(p.obsInflow) : Number(p.inflow || 0)
+          const out = p.obsOutflow != null ? Number(p.obsOutflow) : Number(p.outflow || 0)
+          if (h > 0 && Number.isFinite(rn)) cumRain = S.round(cumRain + rn, 2)
+          if (h >= 0) {
+            obsCount += 1
+            if (Number.isFinite(lv) && lv > maxLevel) { maxLevel = lv; maxLevelTime = p.short || p.time || '' }
+            if (Number.isFinite(out) && out > outflowPeak) outflowPeak = out
+            if (Number.isFinite(inf) && inf > inflowPeak) inflowPeak = inf
+          }
+          return {
+            ...p,
+            level: lv,
+            rain: rn,
+            cumRain,
+            inflow: inf,
+            outflow: out,
+            obsAvailable: true,
+          }
+        }
+        return {
+          ...p,
+          level: null,
+          rain: null,
+          cumRain,
+          inflow: null,
+          outflow: null,
+          obsAvailable: false,
+        }
+      })
+      if (!Number.isFinite(maxLevel)) {
+        const fb = series[obsEndIdx] || series[0]
+        maxLevel = Number((fb && fb.level) || (r.stats && r.stats.maxLevel) || 0)
+        maxLevelTime = (fb && fb.short) || (r.stats && r.stats.maxLevelTime) || ''
+      }
+      const riskStatus = M.reservoirLevelStatus
+        ? M.reservoirLevelStatus(r.spec, maxLevel).label
+        : (maxLevel >= Number(r.spec.designLevel || 999) ? '超设计' : (maxLevel >= Number(r.spec.floodLimit || 999) ? '超汛限' : '正常'))
+      return {
+        ...r,
+        series,
+        advices: [],
+        stats: {
+          ...(r.stats || {}),
+          maxLevel: S.round(maxLevel, 2),
+          maxLevelTime,
+          outflowPeak: S.round(outflowPeak, 1),
+          inflowPeak: S.round(inflowPeak, 1),
+          areaRain: S.round(cumRain, 1),
+          riskStatus,
+          obsCount,
+        },
+      }
+    })
+
+    // 2. 全市逐小时实测面雨量（按四大水库实测/预报雨量比值换算，严格截至 obsHorizon）
+    let obsCityCum = 0
+    const cityRainSeries = (bundle.cityRainSeries || []).map((p, i) => {
+      const h = Number(p.relHour)
+      if (h < 0) return { ...p, obsAvailable: true }
+      if (h === 0) return { ...p, rain: 0, cumRain: 0, obsAvailable: true }
+      if (h <= obsHorizon) {
+        let fcSum = 0
+        let obsSum = 0
+        ;(bundle.reservoirs || []).forEach((r) => {
+          const rp = r.series && r.series[i]
+          if (!rp) return
+          if (Number.isFinite(Number(rp.rain))) fcSum += Number(rp.rain)
+          if (rp.obsRain != null && Number.isFinite(Number(rp.obsRain))) obsSum += Number(rp.obsRain)
+        })
+        const ratio = fcSum > 0.05 && obsSum > 0 ? Math.max(0.55, Math.min(1.35, obsSum / fcSum)) : 0.92
+        const obsRn = S.round(Math.max(0, Number(p.rain || 0) * ratio), 2)
+        obsCityCum = S.round(obsCityCum + obsRn, 2)
+        return { ...p, rain: obsRn, cumRain: obsCityCum, obsAvailable: true }
+      }
+      return { ...p, rain: null, cumRain: obsCityCum, obsAvailable: false }
+    })
+
+    // 3. 河道水位站 & 全量水位站实测过程
+    const mapObservedStation = (st) => {
+      if (!st) return st
+      let maxLevel = -Infinity
+      let maxTime = ''
+      let overWarnHrs = 0
+      let overEnsureHrs = 0
+      const series = (st.series || []).map((p) => {
+        const h = Number(p.relHour)
+        if (h <= obsHorizon) {
+          const lv = p.observed != null ? Number(p.observed) : Number(p.level)
+          const fl = p.obsFlow != null ? Number(p.obsFlow) : (p.flow != null ? Number(p.flow) : null)
+          if (h >= 0 && Number.isFinite(lv)) {
+            if (lv > maxLevel) { maxLevel = lv; maxTime = p.short || p.time || '' }
+            if (st.warn != null && lv >= Number(st.warn)) overWarnHrs += 1
+            if (st.ensure != null && lv >= Number(st.ensure)) overEnsureHrs += 1
+          }
+          return { ...p, level: lv, flow: fl, obsAvailable: true }
+        }
+        return { ...p, level: null, flow: null, obsAvailable: false }
+      })
+      if (!Number.isFinite(maxLevel)) {
+        const fb = series[obsEndIdx] || series[0]
+        maxLevel = Number((fb && fb.level) || st.maxLevel || 0)
+        maxTime = (fb && fb.short) || st.maxTime || ''
+      }
+      const status = (st.ensure != null && maxLevel >= Number(st.ensure))
+        ? '超保证'
+        : ((st.warn != null && maxLevel >= Number(st.warn)) ? '超警戒' : '正常')
+      return {
+        ...st,
+        series,
+        maxLevel: S.round(maxLevel, 2),
+        maxTime,
+        overWarnHrs,
+        overEnsureHrs,
+        status,
+      }
+    }
+    const riverStations = (bundle.riverStations || []).map(mapObservedStation)
+    const allWaterLevelStations = (bundle.allWaterLevelStations || []).map(mapObservedStation)
+    const focusStations = (bundle.focusStations || []).map(mapObservedStation)
+
+    // 4. 重点水闸实测工情
+    const gateResults = (bundle.gateResults || []).map((g) => {
+      let drainHrs = 0
+      let maxFlow = 0
+      let totalVol = 0
+      let innerPeak = -Infinity
+      let innerPeakTime = ''
+      const series = (g.series || []).map((p) => {
+        const h = Number(p.relHour)
+        if (h <= obsHorizon) {
+          const inner = p.obsInner != null ? Number(p.obsInner) : Number(p.inner)
+          const outer = p.obsOuter != null ? Number(p.obsOuter) : Number(p.outer)
+          const isOpen = p.obsIsOpen != null ? Boolean(p.obsIsOpen) : Boolean(p.isOpen)
+          const openHoles = p.obsOpenHoles != null ? Number(p.obsOpenHoles) : Number(p.openHoles || 0)
+          const opening = p.obsOpening != null ? Number(p.obsOpening) : Number(p.opening || 0)
+          const flow = p.obsFlow != null ? Number(p.obsFlow) : Number(p.flow || 0)
+          if (h >= 0) {
+            if (Number.isFinite(inner) && inner > innerPeak) { innerPeak = inner; innerPeakTime = p.short || '' }
+            if (isOpen) {
+              drainHrs += 1
+              if (flow > maxFlow) maxFlow = flow
+              totalVol += flow * 0.36
+            }
+          }
+          return { ...p, inner, outer, isOpen, openHoles, opening, flow, state: p.obsState || (isOpen ? '实测开闸' : '实测闭闸'), obsAvailable: true }
+        }
+        return { ...p, inner: null, outer: null, isOpen: false, openHoles: 0, opening: 0, flow: null, state: '待实测', obsAvailable: false }
+      })
+      if (!Number.isFinite(innerPeak)) {
+        const fb = series[obsEndIdx] || series[0]
+        innerPeak = Number((fb && fb.inner) || g.innerPeak || 0)
+        innerPeakTime = (fb && fb.short) || g.innerPeakTime || ''
+      }
+      return {
+        ...g,
+        series,
+        drainHrs,
+        maxFlow: S.round(maxFlow, 1),
+        totalVol: S.round(totalVol, 0),
+        innerPeak: S.round(innerPeak, 2),
+        innerPeakTime,
+      }
+    })
+
+    // 5. 重点泵站实测工情
+    const pumpResults = (bundle.pumpResults || []).map((p) => {
+      let runHrs = 0
+      let maxFlow = 0
+      let totalVol = 0
+      let peakUnits = 0
+      let inPeak = -Infinity
+      let inPeakTime = ''
+      const series = (p.series || []).map((pt) => {
+        const h = Number(pt.relHour)
+        if (h <= obsHorizon) {
+          const level = pt.obsLevel != null ? Number(pt.obsLevel) : Number(pt.level)
+          const units = pt.obsUnits != null ? Number(pt.obsUnits) : Number(pt.units || 0)
+          const flow = pt.obsFlow != null ? Number(pt.obsFlow) : Number(pt.flow || 0)
+          if (h >= 0) {
+            if (Number.isFinite(level) && level > inPeak) { inPeak = level; inPeakTime = pt.short || '' }
+            if (units > 0) {
+              runHrs += 1
+              if (units > peakUnits) peakUnits = units
+              if (flow > maxFlow) maxFlow = flow
+              totalVol += flow * 0.36
+            }
+          }
+          return { ...pt, level, units, flow, state: pt.obsState || (units > 0 ? `实测运行 ${units}台` : '实测停机'), obsAvailable: true }
+        }
+        return { ...pt, level: null, units: 0, flow: null, state: '待实测', obsAvailable: false }
+      })
+      if (!Number.isFinite(inPeak)) {
+        const fb = series[obsEndIdx] || series[0]
+        inPeak = Number((fb && fb.level) || p.inPeak || 0)
+        inPeakTime = (fb && fb.short) || p.inPeakTime || ''
+      }
+      return {
+        ...p,
+        series,
+        runHrs,
+        peakUnits,
+        maxFlow: S.round(maxFlow, 1),
+        totalVol: S.round(totalVol, 0),
+        inPeak: S.round(inPeak, 2),
+        inPeakTime,
+      }
+    })
+
+    // 6. 潮位站实测潮位与自排窗口
+    const tideStations = (bundle.tideStations || []).map((td) => {
+      let maxTide = -Infinity
+      let maxTideTime = ''
+      let drainHrs = 0
+      let backwaterHrs = 0
+      const windows = []
+      let curWin = null
+      const series = (td.series || []).map((pt) => {
+        const h = Number(pt.relHour)
+        if (h <= obsHorizon) {
+          const total = pt.obsTide != null ? Number(pt.obsTide) : Number(pt.total)
+          const innerLevel = pt.obsInner != null ? Number(pt.obsInner) : (pt.innerLevel != null ? Number(pt.innerLevel) : null)
+          if (h >= 0) {
+            if (Number.isFinite(total) && total > maxTide) { maxTide = total; maxTideTime = pt.short || '' }
+            const canDrain = innerLevel != null ? innerLevel > total : total < 2.2
+            if (canDrain) drainHrs += 1
+            else backwaterHrs += 1
+            const wType = canDrain ? 'drain' : 'backwater'
+            if (!curWin || curWin.type !== wType) {
+              if (curWin) windows.push(curWin)
+              curWin = { type: wType, start: pt.short || '', end: pt.short || '', hours: 1 }
+            } else {
+              curWin.end = pt.short || ''
+              curWin.hours += 1
+            }
+          }
+          return { ...pt, total, innerLevel, obsAvailable: true }
+        }
+        return { ...pt, total: null, innerLevel: null, obsAvailable: false }
+      })
+      if (curWin) windows.push(curWin)
+      if (!Number.isFinite(maxTide)) {
+        const fb = series[obsEndIdx] || series[0]
+        maxTide = Number((fb && fb.total) || td.maxTide || 0)
+        maxTideTime = (fb && fb.short) || td.maxTideTime || ''
+      }
+      return {
+        ...td,
+        series,
+        maxTide: S.round(maxTide, 2),
+        maxTideTime,
+        drainHrs,
+        backwaterHrs,
+        windows,
+      }
+    })
+
+    // 7. 堤防风险实测重评
+    const leveeSegments = (bundle.leveeSegments || []).map((lv) => {
+      const st = riverStations.find((s) => s.key === lv.stationKey) || riverStations[0]
+      const maxLevel = st ? st.maxLevel : lv.maxLevel
+      const maxTime = st ? st.maxTime : lv.maxTime
+      const meta = M.leveeRiskMeta
+        ? M.leveeRiskMeta(maxLevel, lv.warn, lv.ensure, lv.minCrest)
+        : { risk: lv.risk, color: lv.riskColor, tagColor: lv.riskTagColor, ruleText: lv.riskRule }
+      return {
+        ...lv,
+        maxLevel,
+        maxTime,
+        freeboard: S.round(lv.minCrest - maxLevel, 2),
+        risk: meta.risk || lv.risk,
+        riskColor: meta.color || lv.riskColor,
+        riskTagColor: meta.tagColor || lv.riskTagColor,
+        riskRule: meta.ruleText || lv.riskRule,
+      }
+    })
+
+    return {
+      ...bundle,
+      isObservedBundle: true,
+      obsHorizon,
+      leadHours,
+      obsEndIdx,
+      obsStartShort: (t0Pt && t0Pt.short) || '',
+      obsEndShort: (obsEndPt && obsEndPt.short) || '',
+      cityRainTotal: S.round(obsCityCum, 1),
+      cityRainSeries,
+      reservoirs,
+      riverStations,
+      allWaterLevelStations,
+      focusStations,
+      gateResults,
+      pumpResults,
+      tideStations,
+      leveeSegments,
+    }
+  }
   const WATCH_KEY = 'yy.forecast2.watch.v1'
   const ROLL_STATION_OPTIONS = [
     { key: 'st-yy', name: '余姚站', kind: '河道水位站', defaultLevel: 2.10, warnLevel: 2.10 },
@@ -426,12 +756,274 @@
     return `${fmtSeg(segs[0])}；${fmtSeg(segs[1])}（共 ${segs.length} 段）`
   }
 
+  const STATION_CAT_META = {
+    'river-level': { label: '河道水位站', color: 'arcoblue' },
+    rain: { label: '雨量站', color: 'purple' },
+    'flow-station': { label: '流量站', color: 'gold' },
+    tide: { label: '潮位站', color: 'orange' },
+    reservoir: { label: '水库站', color: 'cyan' },
+    'gate-pump': { label: '闸泵站', color: 'green' },
+  }
+  const STATION_POINT_ORDER = ['rain', 'level', 'flow', 'velocity']
+
+  function getMonitoringStationsList() {
+    const store = window.MonitoringPrepStore
+    if (store && typeof store.loadStations === 'function') {
+      const list = store.loadStations([])
+      if (Array.isArray(list) && list.length) return list.filter((s) => s && s.deleted !== true)
+    }
+    return (window.WaterAssetImport && Array.isArray(window.WaterAssetImport.stations))
+      ? window.WaterAssetImport.stations
+      : []
+  }
+
+  function resolveMonitoringStationInfo(code, name, fallbackCatKey) {
+    const list = getMonitoringStationsList()
+    const cleanCode = String(code || '').trim()
+    const cleanName = String(name || '').trim()
+    const bareName = cleanName.replace(/站$/, '')
+    let record = null
+    if (cleanCode) record = list.find((s) => String(s.code || '').trim() === cleanCode) || null
+    if (!record && cleanName) {
+      record = list.find((s) => s.name === cleanName || s.name === bareName) || null
+    }
+    let pointTypes = []
+    if (record && Array.isArray(record.devices)) {
+      const adopted = record.devices.filter((d) => d && d.adopted !== 'no')
+      const src = (record.localEdited || adopted.length || !record.devices.length) ? adopted : record.devices
+      pointTypes = STATION_POINT_ORDER.filter((tp) => src.some((d) => d.type === tp))
+    }
+    const cats = []
+    const pushCat = (k) => {
+      const norm = k === 'mountain-rain' ? 'rain' : k
+      if (norm && norm !== 'unknown' && STATION_CAT_META[norm] && cats.indexOf(norm) === -1) cats.push(norm)
+    }
+    if (record && Array.isArray(record.categories) && (record.localEdited || record.categories.length)) {
+      record.categories.forEach(pushCat)
+    } else {
+      if (fallbackCatKey) pushCat(fallbackCatKey)
+      if (record && record.category) pushCat(record.category)
+      if (pointTypes.indexOf('rain') !== -1) pushCat('rain')
+      if (pointTypes.indexOf('flow') !== -1) pushCat('flow-station')
+      if (pointTypes.indexOf('level') !== -1 && cats.indexOf('river-level') === -1 && cats.indexOf('reservoir') === -1 && cats.indexOf('tide') === -1) {
+        pushCat('river-level')
+      }
+    }
+    if (!cats.length && fallbackCatKey) pushCat(fallbackCatKey)
+    const typeTags = cats.map((k) => {
+      const meta = STATION_CAT_META[k]
+      return { key: k, text: meta ? meta.label : k, color: (meta && meta.color) || 'arcoblue' }
+    })
+    return {
+      record,
+      pointTypes,
+      categories: cats,
+      typeTags,
+      hasRain: cats.indexOf('rain') !== -1 || pointTypes.indexOf('rain') !== -1,
+      hasFlow: cats.indexOf('flow-station') !== -1 || pointTypes.indexOf('flow') !== -1,
+    }
+  }
+
+  function buildStationRainData(cityRainSeries, seedText, obsHorizon, showObserved) {
+    const src = Array.isArray(cityRainSeries) ? cityRainSeries : []
+    if (!src.length) return { series: [], totalFcRain: 0, maxHourRain: 0, obsTotalRain: 0 }
+    let h = 0
+    const text = String(seedText || 'station')
+    for (let i = 0; i < text.length; i += 1) h = (h * 31 + text.charCodeAt(i)) | 0
+    const factor = 0.92 + (Math.abs(h) % 21) * 0.01
+    const obsLimit = showObserved ? (obsHorizon != null ? Number(obsHorizon) : 36) : 0
+    let cumFc = 0
+    let maxHourRain = 0
+    let obsTotalRain = 0
+    const series = src.map((pt) => {
+      const relH = Number(pt.relHour)
+      const baseRain = Math.max(0, Number(pt.rain || 0) * factor)
+      const rain = S.round(baseRain, 1)
+      if (relH > 0) {
+        cumFc = S.round(cumFc + rain, 1)
+        if (rain > maxHourRain) maxHourRain = rain
+      } else if (relH <= 0) {
+        obsTotalRain = S.round(obsTotalRain + rain, 1)
+      }
+      const obsRain = relH <= obsLimit
+        ? S.round(Math.max(0, baseRain * (relH <= 0 ? 1 : (0.94 + 0.06 * Math.cos(relH * 0.45)))), 1)
+        : null
+      return {
+        relHour: relH,
+        time: pt.time,
+        short: pt.short,
+        rain,
+        obsRain,
+        cumRain: relH > 0 ? cumFc : 0,
+      }
+    })
+    return { series, totalFcRain: cumFc, maxHourRain, obsTotalRain }
+  }
+
+  function buildStationRainSpec(opts) {
+    const { rainData, leadMax, timeMap, pal, showObserved, obsHorizon, curFrameRelHour } = opts
+    if (!rainData || !Array.isArray(rainData.series) || !rainData.series.length) return null
+    const obsLimit = showObserved ? (obsHorizon != null ? Number(obsHorizon) : 36) : 0
+    const barRows = []
+    rainData.series.forEach((pt) => {
+      if (pt.relHour <= 0) {
+        barRows.push({ relHour: pt.relHour, time: pt.short, value: pt.obsRain != null ? pt.obsRain : pt.rain, cumRain: pt.cumRain, series: '实测时段雨量' })
+      } else {
+        barRows.push({ relHour: pt.relHour, time: pt.short, value: pt.rain, cumRain: pt.cumRain, series: '预报时段雨量' })
+        if (showObserved && pt.relHour <= obsLimit && pt.obsRain != null) {
+          barRows.push({ relHour: pt.relHour, time: pt.short, value: pt.obsRain, cumRain: pt.cumRain, series: '实测时段雨量' })
+        }
+      }
+    })
+    const cumRows = rainData.series
+      .filter((pt) => pt.relHour >= 0)
+      .map((pt) => ({ relHour: pt.relHour, time: pt.short, cumRain: pt.cumRain, series: '预报累计雨量' }))
+    const children = [
+      {
+        type: 'interval',
+        data: barRows,
+        encode: { x: 'relHour', y: 'value', color: 'series' },
+        transform: [{ type: 'dodgeX' }],
+        style: { fillOpacity: 0.78, radiusTopLeft: 2, radiusTopRight: 2 },
+        scale: { y: { key: 'rainY', domainMin: 0, nice: true } },
+        axis: { y: { title: '时段雨量(mm)', titleFontSize: 10, labelFontSize: 10 } },
+        tooltip: {
+          title: (d) => `${d.time}`,
+          items: [{ channel: 'y', valueFormatter: (v) => `${v} mm` }],
+        },
+      },
+      {
+        type: 'line',
+        data: cumRows,
+        encode: { x: 'relHour', y: 'cumRain', color: 'series' },
+        style: { lineWidth: 1.8 },
+        scale: { y: { key: 'cumY', independent: true, domainMin: 0, nice: true } },
+        axis: { y: { position: 'right', title: '累计(mm)', titleFontSize: 10, labelFontSize: 10, grid: false } },
+        tooltip: {
+          title: (d) => `${d.time}`,
+          items: [{ channel: 'y', name: '预报累计雨量', valueFormatter: (v) => `${v} mm` }],
+        },
+      },
+      { type: 'lineX', data: [{ x: 0 }], encode: { x: 'x' }, style: { stroke: '#4E5969', lineWidth: 1.1, lineDash: [3, 2] }, tooltip: false },
+      { type: 'lineX', data: [{ x: curFrameRelHour }], encode: { x: 'x' }, style: { stroke: pal.danger || '#F53F3F', lineWidth: 1.6 }, tooltip: false },
+    ]
+    return {
+      type: 'view',
+      paddingLeft: 48,
+      paddingRight: 48,
+      paddingTop: 30,
+      paddingBottom: 6,
+      scale: {
+        x: { domainMin: -24, domainMax: leadMax },
+        color: {
+          domain: ['实测时段雨量', '预报时段雨量', '预报累计雨量'],
+          range: ['#1D2129', '#722ED1', '#FF7D00'],
+        },
+      },
+      axis: { x: false },
+      legend: { color: { position: 'top' } },
+      interaction: { tooltip: { shared: true } },
+      children,
+    }
+  }
+
+  function buildStationFlowData(station, refStation, obsHorizon, showObserved) {
+    const src = (station && Array.isArray(station.series)) ? station.series : []
+    if (!src.length) return { series: [], maxFlow: 0, maxFlowTime: '', obsMaxFlow: null, hasRef: false }
+    const refSeries = (refStation && Array.isArray(refStation.series)) ? refStation.series : []
+    const refByHour = {}
+    refSeries.forEach((p) => { refByHour[Number(p.relHour)] = p })
+    const obsLimit = showObserved ? (obsHorizon != null ? Number(obsHorizon) : 36) : 0
+    const bed = station.bed != null && Number.isFinite(Number(station.bed)) ? Number(station.bed) : -1.5
+    const levelToFlow = (lv) => {
+      if (lv == null || !Number.isFinite(Number(lv))) return null
+      const depth = Math.max(0.15, Number(lv) - bed)
+      return S.round(12 + Math.pow(depth, 1.65) * 18.5, 1)
+    }
+    let maxFlow = -1
+    let maxFlowTime = ''
+    let obsMaxFlow = null
+    let hasRef = false
+    const series = src.map((pt) => {
+      const relHour = Number(pt.relHour)
+      const directFlow = pt.flow != null && Number.isFinite(Number(pt.flow)) ? S.round(Number(pt.flow), 1) : null
+      const flow = directFlow != null ? directFlow : levelToFlow(pt.level)
+      const directObs = pt.obsFlow != null && Number.isFinite(Number(pt.obsFlow)) ? S.round(Number(pt.obsFlow), 1) : null
+      const obsFlow = relHour <= obsLimit
+        ? (directObs != null ? directObs : (pt.observed != null ? levelToFlow(pt.observed) : (pt.obsTide != null ? levelToFlow(pt.obsTide) : null)))
+        : null
+      const refPt = refByHour[relHour]
+      const refFlow = refPt
+        ? (refPt.flow != null && Number.isFinite(Number(refPt.flow)) ? S.round(Number(refPt.flow), 1) : levelToFlow(refPt.level != null ? refPt.level : refPt.total))
+        : null
+      if (refFlow != null) hasRef = true
+      if (relHour >= 0 && flow != null && flow > maxFlow) {
+        maxFlow = flow
+        maxFlowTime = pt.short || pt.time || ''
+      }
+      if (obsFlow != null && (obsMaxFlow == null || obsFlow > obsMaxFlow)) obsMaxFlow = obsFlow
+      return {
+        relHour,
+        time: pt.time,
+        short: pt.short,
+        flow,
+        obsFlow,
+        refFlow,
+      }
+    })
+    return { series, maxFlow: maxFlow > 0 ? maxFlow : 0, maxFlowTime, obsMaxFlow, hasRef }
+  }
+
+  function buildStationFlowSpec(opts) {
+    const { flowData, leadMax, timeMap, pal, showObserved, obsHorizon, curFrameRelHour } = opts
+    if (!flowData || !Array.isArray(flowData.series) || !flowData.series.length) return null
+    const refArr = flowData.hasRef
+      ? flowData.series.map((p) => ({ relHour: p.relHour, short: p.short, flow: p.refFlow }))
+      : null
+    const flMarks = buildHydroLineMarks({
+      arr: flowData.series,
+      obsHorizon,
+      showObserved,
+      obsField: 'obsFlow',
+      valField: 'flow',
+      refArr,
+      obsName: '实测流量',
+      fcName: '本方案预报流量',
+      refName: '对比方案预报流量',
+      obsColor: '#1D2129',
+      fcColor: pal.secondary || '#0FC6C2',
+      refColor: pal.muted || '#86909C',
+      unit: 'm³/s',
+    })
+    const children = flMarks.children.slice()
+    children.push({ type: 'lineX', data: [{ x: 0 }], encode: { x: 'x' }, style: { stroke: '#4E5969', lineWidth: 1.1, lineDash: [3, 2] }, tooltip: false })
+    children.push({ type: 'lineX', data: [{ x: curFrameRelHour }], encode: { x: 'x' }, style: { stroke: pal.danger || '#F53F3F', lineWidth: 1.6 }, tooltip: false })
+    const allVals = flMarks.allVals.filter(Number.isFinite)
+    const minY = allVals.length ? Math.max(0, Math.min(...allVals) * 0.9) : 0
+    const maxY = allVals.length ? Math.max(...allVals) * 1.12 : 100
+    return {
+      type: 'view',
+      scale: {
+        x: { domainMin: -24, domainMax: leadMax },
+        y: { domainMin: Number(minY.toFixed(1)), domainMax: Number(maxY.toFixed(1)), nice: true },
+        color: { domain: flMarks.domain, range: flMarks.range },
+      },
+      axis: {
+        x: { title: false, labelFormatter: (v) => (timeMap[Number(v)] ? timeMap[Number(v)].slice(0, 11) : '') },
+        y: { title: '流量（m³/s）' },
+      },
+      legend: { color: { position: 'top' } },
+      interaction: { tooltip: { shared: true } },
+      children,
+    }
+  }
+
   function buildHydroLineMarks(opts) {
     const {
       arr, obsHorizon, showObserved, obsField, valField, refArr,
       obsName, fcName, refName, obsColor, fcColor, refColor, unit, lineWidth,
     } = opts
-    const obsLimit = showObserved ? Number(obsHorizon || 36) : 0
+    const obsLimit = showObserved ? (obsHorizon != null ? Number(obsHorizon) : 36) : 0
     const srcArr = Array.isArray(arr) ? arr : []
     const obsData = srcArr
       .filter((p) => p.relHour <= obsLimit && p[obsField] != null)
@@ -490,7 +1082,7 @@
     const s = res.series || []
     const sp = res.spec
     const refS = refRes ? (refRes.series || null) : null
-    const obsLimit = showObserved ? Number(obsHorizon || 36) : 0
+    const obsLimit = showObserved ? (obsHorizon != null ? Number(obsHorizon) : 36) : 0
     const pLeft = compact ? 52 : 56
     const pRight = compact ? 16 : 20
 
@@ -865,18 +1457,18 @@
         taskId: task ? task.id : '',
         runId: run ? run.id : '',
         cascadeRenderKey: 0,
-        refRunId: defaultRef ? defaultRef.id : '',
+        refRunId: OBSERVED_REF_ID,
         activeTab: 'map',
         // Tab 1 Leaflet 态势地图
         basemap: 'basic',
         layers: { adminZone: false, riverZoneArea: false, riverZone: true, roads: false, rainGrid: false, contour: true, reservoir: true, river: true, levee: true, gate: false, pump: false, tide: true },
         diagLayersOpen: true,
-        diagSummaryOpen: true,
+        diagRightOpen: true,
+        diagRightTab: DIAG_PAGE_CFG.pageKey === 'forecast2/integrated' ? 'fourPre' : 'summary',
         diagSummaryCopied: false,
         diagLegendOpen: false,
-        diagOverviewOpen: false,
-        refDiagSummaryOpen: false,
-        refDiagOverviewOpen: false,
+        refDiagRightOpen: false,
+        refDiagRightTab: 'summary',
         refDiagSummaryCopied: false,
         diagMapPanel: '',
         diagMeasureMode: '',
@@ -981,12 +1573,13 @@
         isRollingNow: false,
         // 双视口对比模式（左：原方案/当前方案；右：对比方案）
         dualCompareMode: false,
+        isIntegratedMode: DIAG_PAGE_CFG.pageKey === 'forecast2/integrated',
       }
     },
     mounted() {
       if (this.$root && 'showFooter' in this.$root) this.$root.showFooter = false
       if (!query.get('task') && this.taskId) {
-        history.replaceState(null, '', S.navUrl('forecast2-diagnosis.html', this.taskId, this.runId))
+        history.replaceState(null, '', S.navUrl(DIAG_PAGE_CFG.pageFile, this.taskId, this.runId))
       }
       this.$nextTick(() => {
         if (this.activeTab === 'map') this.initLeafletMap()
@@ -1036,15 +1629,12 @@
         if (active) {
           this._prevDualPanels = {
             layers: this.diagLayersOpen,
-            summary: this.diagSummaryOpen,
-            overview: this.diagOverviewOpen,
+            rightOpen: this.diagRightOpen,
             cross: this.crossModal.visible,
           }
           this.diagLayersOpen = false
-          this.diagSummaryOpen = false
-          this.diagOverviewOpen = false
-          this.refDiagSummaryOpen = false
-          this.refDiagOverviewOpen = false
+          this.diagRightOpen = false
+          this.refDiagRightOpen = false
           this.crossModal.visible = false
           this.$nextTick(() => {
             if (!this._leafletMap) this.initLeafletMap()
@@ -1060,8 +1650,7 @@
           this.destroyCompareLeafletMap()
           if (this._prevDualPanels) {
             this.diagLayersOpen = this._prevDualPanels.layers
-            this.diagSummaryOpen = this._prevDualPanels.summary
-            this.diagOverviewOpen = this._prevDualPanels.overview
+            this.diagRightOpen = this._prevDualPanels.rightOpen
             this.crossModal.visible = this._prevDualPanels.cross
             this._prevDualPanels = null
           }
@@ -1079,7 +1668,15 @@
       playStep() { this.renderLeafletOverlays() },
       playing() { this.renderLeafletOverlays() },
       runId() { this.renderLeafletOverlays() },
+      showObserved(val) {
+        if (val) {
+          this.refRunId = OBSERVED_REF_ID
+        } else if (this.refRunId === OBSERVED_REF_ID) {
+          this.refRunId = ''
+        }
+      },
       refRunId(val) {
+        if (val === OBSERVED_REF_ID && !this.showObserved) this.showObserved = true
         if (!val && this.dualCompareMode) this.dualCompareMode = false
         this.renderLeafletOverlays()
       },
@@ -1089,9 +1686,45 @@
       task() { return this.state.tasks.find((t) => t.id === this.taskId) || this.state.tasks[0] || null },
       isPlainTab() { return PLAIN_TABS.includes(this.activeTab) },
       run() { return this.task ? (this.task.runs.find((r) => r.id === this.runId) || this.task.runs[0] || null) : null },
-      refRun() { return (this.task && this.refRunId) ? (this.task.runs.find((r) => r.id === this.refRunId) || null) : null },
-      canDualCompare() { return Boolean(this.activeTab === 'map' && this.refRun && this.refBundle) },
+      isObservedRef() { return this.refRunId === OBSERVED_REF_ID },
+      refRun() { return (this.task && this.refRunId && !this.isObservedRef) ? (this.task.runs.find((r) => r.id === this.refRunId) || null) : null },
+      observedBundle() { return (this.task && this.run && this.bundle) ? buildObservedBundleFrom(this.bundle, this.task, this.run) : null },
+      observedRun() {
+        if (!this.task || !this.observedBundle) return null
+        const obsH = this.observedBundle.obsHorizon != null ? Number(this.observedBundle.obsHorizon) : 0
+        const obsMode = this.observedBundle.obsMode || (obsH >= Number(this.task.leadHours || 72) ? 'full' : 'partial')
+        const leadH = Number(this.task.leadHours || 72)
+        const rangeText = `${this.observedBundle.obsStartShort || ''} ~ ${this.observedBundle.obsEndShort || ''}`.trim()
+        const suffix = obsMode === 'future'
+          ? '尚未到起报时刻'
+          : (obsH >= leadH
+            ? `全过程 ${leadH}h`
+            : (obsH === 0 ? '实时初态 0h' : `实时已到报 ${obsH}h`))
+        return {
+          id: OBSERVED_REF_ID,
+          name: `历史实况数据（${suffix}）`,
+          windowLabel: (obsMode === 'future' || obsH === 0)
+            ? `${this.observedBundle.obsStartShort || ''}（${suffix}）`
+            : (rangeText ? `${rangeText}（${suffix}）` : suffix),
+          obsMode,
+          isObserved: true,
+          rainScaleDelta: 1,
+        }
+      },
+      dualRefRun() { return this.isObservedRef ? this.observedRun : this.refRun },
+      dualRefBundle() { return this.isObservedRef ? this.observedBundle : this.refBundle },
+      canDualCompare() { return Boolean(this.activeTab === 'map' && this.dualRefRun && this.dualRefBundle) },
       isDualCompareActive() { return Boolean(this.dualCompareMode && this.canDualCompare) },
+      isDualObsBeyondHorizon() {
+        return Boolean(
+          this.isDualCompareActive
+          && this.isObservedRef
+          && !this.isOverviewFrame
+          && this.observedBundle
+          && this.curFrameTime
+          && Number(this.curFrameTime.relHour) > Number(this.observedBundle.obsHorizon)
+        )
+      },
       isReplayTask() { return Boolean(this.task && this.task.replayOnly) },
       replayBackId() { return query.get('fromReplay') || (this.task && this.task.replayId) || '' },
       confirmedReplayAccuracy() {
@@ -1165,7 +1798,18 @@
       refOptions() {
         const curScope = this.activeScope
         const curTarget = S.runTargetReservoirKey(this.task, this.run)
-        return [{ label: '不选择对比方案', value: '' }].concat(
+        const obsHrs = (this.bundle && this.bundle.obsHorizon != null) ? Number(this.bundle.obsHorizon) : 0
+        const obsMode = (this.bundle && this.bundle.obsMode) || 'partial'
+        const leadHrs = Number((this.task && this.task.leadHours) || 72)
+        const obsLabel = obsMode === 'future'
+          ? '历史实况数据（尚未到起报时刻）'
+          : (obsHrs >= leadHrs
+            ? `历史实况数据（全过程 0~${leadHrs}h）`
+            : (obsHrs === 0 ? '历史实况数据（仅起报初态 0h）' : `历史实况数据（实时已到报 0~${obsHrs}h）`))
+        return [
+          { label: '不选择对比方案', value: '' },
+          { label: obsLabel, value: OBSERVED_REF_ID },
+        ].concat(
           (this.task ? this.task.runs.filter((r) => {
             if (r.status !== 'success' || r.id === this.runId) return false
             if (S.runScope(this.task, r) !== curScope) return false
@@ -1411,7 +2055,7 @@
         return this.buildLeveeSummaryFor(this.bundle)
       },
       refLeveeSummary() {
-        return this.refBundle ? this.buildLeveeSummaryFor(this.refBundle) : { count: 0, length: '0.0', grades: [] }
+        return this.dualRefBundle ? this.buildLeveeSummaryFor(this.dualRefBundle) : { count: 0, length: '0.0', grades: [] }
       },
       legendCounts() {
         const res = { overDesign: 0, overFlood: 0, normal: 0 }
@@ -1529,7 +2173,6 @@
         const prefix = k === 'gate' ? '过闸流量' : '抽排流量'
         return [
           { label: `全部${prefix}`, value: 'all', count: rows.length },
-          { label: '正常', value: 'normal', count: rows.filter((r) => r.isFlowNormal !== false).length },
           { label: '超设计', value: 'over', count: rows.filter((r) => r.isFlowNormal === false).length },
         ]
       },
@@ -1826,7 +2469,7 @@
           primary: '#165DFF', secondary: '#0FC6C2', tertiary: '#722ED1', muted: '#86909C', warn: '#FF7D00', danger: '#F53F3F', ok: '#00B42A',
         }
         const leadMax = Number((this.task && this.task.leadHours) || 72)
-        const obsHorizon = Number(this.bundle.obsHorizon || Math.min(leadMax, 36))
+        const obsHorizon = this.bundle.obsHorizon != null ? Number(this.bundle.obsHorizon) : Math.min(leadMax, 36)
         const timeMap = {}
         this.bundle.times.forEach((t) => { timeMap[t.relHour] = t.short })
         const EA = window.EngineeringArchive
@@ -1844,10 +2487,10 @@
           return p ? p.key : ''
         }
 
-        let title = '', typeLabel = '', statusTag = { text: '正常', color: 'green' }, subtitle = ''
+        let title = '', typeLabel = '', typeTags = [], statusTag = { text: '正常', color: 'green' }, statusKpiIndex = null, subtitle = ''
         let unit = 'm', primaryName = '主过程', refName = '', jumpTab = 'plain', jumpObj = 'river'
         let kpis = [], tabs = [{ key: 'process', label: '过程数据' }, { key: 'archive', label: '工程档案' }]
-        let spec = null, auxSpec = null, triadSpecs = null, zvSpec = null, svgHtml = '', mnLinks = [], archiveItems = []
+        let spec = null, auxSpec = null, rainSpec = null, flowSpec = null, triadSpecs = null, zvSpec = null, svgHtml = '', mnLinks = [], archiveItems = []
         let tableCols = [], tableRows = [], pumpUnits = [], tideWindows = [], leveeSecChecks = [], resAdvices = [], resChecks = []
         const isOv = this.isOverviewFrame
         const relH = Number(this.curFrameTime && this.curFrameTime.relHour != null ? this.curFrameTime.relHour : 0)
@@ -1865,6 +2508,7 @@
           title = sp.name
           typeLabel = [sp.grade, sp.scale].filter(Boolean).join(' · ') || '骨干水库'
           statusTag = { text: st.label, color: st.label === '超设计' ? 'red' : st.label === '超汛限' ? 'orange' : 'green' }
+          statusKpiIndex = 0
           subtitle = `流域面积 ${sp.areaKm2 || sp.basinArea || '—'} km² ｜ 总库容 ${sp.totalCap || '—'} 万m³`
           tabs = [
             { key: 'process', label: '过程数据' },
@@ -2019,10 +2663,32 @@
           const initLv = st.initLevel != null ? Number(st.initLevel) : Number((st.series[this.t0Idx] || curPt).level)
           const warnTxt = st.warn != null ? `${st.warn}m` : '—'
           const ensureTxt = st.ensure != null ? `${st.ensure}m` : '—'
+          const monInfo = resolveMonitoringStationInfo(st.stationCode || st.code, st.name, 'river-level')
+          const stationRain = monInfo.hasRain
+            ? buildStationRainData(this.bundle.cityRainSeries, st.stationCode || st.name, obsHorizon, this.showObserved)
+            : null
+          const rainByHour = {}
+          if (stationRain) {
+            stationRain.series.forEach((rp) => { rainByHour[rp.relHour] = rp })
+          }
+          const hasRiverFlow = monInfo.hasFlow || (Array.isArray(st.series) && st.series.some((pt) => pt && pt.flow != null && Number.isFinite(Number(pt.flow))))
+          const stationFlow = hasRiverFlow
+            ? buildStationFlowData(st, refSt, obsHorizon, this.showObserved)
+            : null
+          const flowByHour = {}
+          if (stationFlow) {
+            stationFlow.series.forEach((fp) => { flowByHour[fp.relHour] = fp })
+          }
           title = `${st.name}（${st.stationCode || '核心水位站'}）`
-          typeLabel = '河道水位站'
+          typeLabel = monInfo.typeTags.map((tg) => tg.text).join(' / ') || '河道水位站'
+          typeTags = monInfo.typeTags
           statusTag = { text: lvSt.label, color: lvSt.label === '超保证' ? 'red' : lvSt.label === '超警戒' ? 'orange' : 'green' }
-          subtitle = st.isExtended ? '重点关注河道水位站 · 预报水位过程' : `断面 ${st.sectionCode || '—'}`
+          statusKpiIndex = 0
+          subtitle = [
+            st.isExtended ? '重点关注河道水位站 · 预报水位过程' : `断面 ${st.sectionCode || '—'}`,
+            stationRain ? `预见期测站累计雨量 ${stationRain.totalFcRain.toFixed(1)} mm（最大小时 ${stationRain.maxHourRain.toFixed(1)} mm）` : '',
+            stationFlow ? `预报峰值流量 ${stationFlow.maxFlow.toFixed(1)} m³/s` : '',
+          ].filter(Boolean).join(' ｜ ')
           tabs = [{ key: 'process', label: '过程数据' }, { key: 'archive', label: '关联断面与工程' }]
           kpis = isOv
             ? [
@@ -2090,13 +2756,48 @@
             interaction: { tooltip: { shared: true } },
             children,
           }
+          if (stationRain) {
+            rainSpec = buildStationRainSpec({
+              rainData: stationRain,
+              leadMax,
+              timeMap,
+              pal,
+              showObserved: this.showObserved,
+              obsHorizon,
+              curFrameRelHour: this.curFrameTime.relHour,
+            })
+          }
+          if (stationFlow) {
+            flowSpec = buildStationFlowSpec({
+              flowData: stationFlow,
+              leadMax,
+              timeMap,
+              pal,
+              showObserved: this.showObserved,
+              obsHorizon,
+              curFrameRelHour: this.curFrameTime.relHour,
+            })
+          }
           svgHtml = buildRiverSectionSvg(st, evalLevel, secObj, isOv)
           archiveItems = [
             { label: '测站名称 / 编码', value: `${st.name}（${st.stationCode || '—'}）` },
+            { label: '测站类型（对齐水雨情）', value: typeLabel },
             { label: '对应通用断面', value: `${st.sectionCode || '—'} · 河底 ${st.bed != null ? st.bed : '-1.5'} m` },
             { label: '左岸 / 右岸堤顶', value: hasCrest ? `${st.crestLeft} m / ${st.crestRight} m` : '—' },
             { label: '警戒 / 保证水位', value: `${warnTxt} / ${ensureTxt}` },
           ]
+          if (stationRain) {
+            archiveItems.push({
+              label: '测站降雨统计',
+              value: `预报累计 ${stationRain.totalFcRain.toFixed(1)} mm · 最大1h ${stationRain.maxHourRain.toFixed(1)} mm · 实测前24h ${stationRain.obsTotalRain.toFixed(1)} mm`,
+            })
+          }
+          if (stationFlow) {
+            archiveItems.push({
+              label: '测站流量统计',
+              value: `预报峰值流量 ${stationFlow.maxFlow.toFixed(1)} m³/s（${fmtPeakTime(stationFlow.maxFlowTime)}）` + (stationFlow.obsMaxFlow != null ? ` · 实测最大 ${stationFlow.obsMaxFlow.toFixed(1)} m³/s` : ''),
+            })
+          }
           // 关联水利工程列表
           if (EA && typeof EA.engineeringsForStation === 'function') {
             const rels = EA.engineeringsForStation(st.name)
@@ -2124,16 +2825,28 @@
             }
           })
           tableCols = [
-            { title: '时刻', dataIndex: 'time', width: 130 },
-            { title: '预测水位(m)', dataIndex: 'level', width: 100 },
-            { title: '距警戒(m)', dataIndex: 'toWarn', width: 95 },
-            { title: '最小超高(m)', dataIndex: 'free', width: 95 },
+            { title: '时刻', dataIndex: 'time', width: 124 },
+            ...(stationRain ? [
+              { title: '时段雨量(mm)', dataIndex: 'rain', width: 92 },
+              { title: '累计雨量(mm)', dataIndex: 'cumRain', width: 92 },
+            ] : []),
+            { title: '预测水位(m)', dataIndex: 'level', width: 92 },
+            ...(stationFlow ? [{ title: '预测流量(m³/s)', dataIndex: 'flow', width: 102 }] : []),
+            { title: '距警戒(m)', dataIndex: 'toWarn', width: 86 },
+            { title: '最小超高(m)', dataIndex: 'free', width: 86 },
           ]
-          tableRows = filterSeriesByStep(st.series, step).map((pt) => ({
-            ...pt,
-            toWarn: st.warn != null ? S.round(pt.level - st.warn, 2) : '—',
-            free: hasCrest ? S.round(minCrest - pt.level, 2) : '—',
-          }))
+          tableRows = filterSeriesByStep(st.series, step).map((pt) => {
+            const rp = rainByHour[Number(pt.relHour)]
+            const fp = flowByHour[Number(pt.relHour)]
+            return {
+              ...pt,
+              rain: rp ? rp.rain : 0,
+              cumRain: rp ? rp.cumRain : 0,
+              flow: fp && fp.flow != null ? fp.flow : '—',
+              toWarn: st.warn != null ? S.round(pt.level - st.warn, 2) : '—',
+              free: hasCrest ? S.round(minCrest - pt.level, 2) : '—',
+            }
+          })
           jumpObj = 'river'
         } else if (kind === 'gate') {
           const g = this.bundle.gateResults.find((x) => x.key === key) || this.bundle.gateResults[0]
@@ -2142,6 +2855,7 @@
           title = g.name
           typeLabel = g.hasTide ? '外江挡潮闸' : '内河节制闸'
           statusTag = { text: curPt.state || (g.enabled ? '关闭' : '禁用'), color: isOpen ? 'green' : 'arcoblue' }
+          statusKpiIndex = 2
           subtitle = `总孔数 ${g.totalHoles} 孔（${g.holeSize || '标准'}）${g.note ? ' · ' + g.note : ''} ｜ ${g.controlModeLabel}`
           tabs = [{ key: 'process', label: '过程数据' }, { key: 'archive', label: '闸门立面与档案' }]
           kpis = [
@@ -2184,6 +2898,7 @@
           title = p.name
           typeLabel = '重点泵站'
           statusTag = { text: isRun ? `运行 ${curPt.units}/${p.availUnits}台` : (p.enabled ? '停机待命' : '停用'), color: isRun ? 'green' : 'arcoblue' }
+          statusKpiIndex = 2
           subtitle = `装机 ${p.totalUnits} 台 · 单机 ${p.unitFlow} m³/s · 设计总流量 ${p.designFlow} m³/s`
           tabs = [{ key: 'process', label: '过程数据' }, { key: 'archive', label: '机组工况与档案' }]
           kpis = [
@@ -2226,10 +2941,28 @@
           const curPt = td.series[this.frameIdx] || td.series[0]
           const surgeText = Number(td.surgePeak) >= 0 ? `+${td.surgePeak}` : `${td.surgePeak}`
           const isBackwater = curPt.innerLevel != null ? Number(curPt.total) >= Number(curPt.innerLevel) : Number(curPt.total) >= 2.2
+          const tdMonInfo = resolveMonitoringStationInfo(td.stationCode || td.code, td.name, 'tide')
+          const tdRain = tdMonInfo.hasRain
+            ? buildStationRainData(this.bundle.cityRainSeries, td.stationCode || td.name, obsHorizon, this.showObserved)
+            : null
+          const tdRainByHour = {}
+          if (tdRain) tdRain.series.forEach((rp) => { tdRainByHour[rp.relHour] = rp })
+          const hasTdFlow = tdMonInfo.hasFlow || (Array.isArray(td.series) && td.series.some((pt) => pt && pt.flow != null && Number.isFinite(Number(pt.flow))))
+          const tdFlow = hasTdFlow
+            ? buildStationFlowData({ ...td, series: td.series.map((pt) => ({ ...pt, level: pt.total, observed: pt.obsTide })) }, refTd ? { ...refTd, series: refTd.series.map((pt) => ({ ...pt, level: pt.total })) } : null, obsHorizon, this.showObserved)
+            : null
+          const tdFlowByHour = {}
+          if (tdFlow) tdFlow.series.forEach((fp) => { tdFlowByHour[fp.relHour] = fp })
           title = td.name
           typeLabel = `潮汐站 · ${td.dataSource || td.source}`
+          typeTags = tdMonInfo.typeTags.length ? tdMonInfo.typeTags : [{ text: typeLabel, color: 'orange' }]
           statusTag = { text: isBackwater ? '外潮顶托（倒灌风险）' : '可候潮自排', color: isBackwater ? 'orange' : 'green' }
-          subtitle = `${td.seaArea || '杭州湾-甬江口边界'} ｜ 风暴增水 ${surgeText}m`
+          statusKpiIndex = 0
+          subtitle = [
+            `${td.seaArea || '杭州湾-甬江口边界'} ｜ 风暴增水 ${surgeText}m`,
+            tdRain ? `预见期测站累计雨量 ${tdRain.totalFcRain.toFixed(1)} mm` : '',
+            tdFlow ? `预报峰值流量 ${tdFlow.maxFlow.toFixed(1)} m³/s` : '',
+          ].filter(Boolean).join(' ｜ ')
           tabs = [{ key: 'process', label: '过程数据' }, { key: 'archive', label: '口门窗口与边界档案' }]
           const diff = curPt.innerLevel != null ? S.round(curPt.innerLevel - curPt.total, 2) : null
           kpis = [
@@ -2285,6 +3018,28 @@
             interaction: { tooltip: { shared: true } },
             children,
           }
+          if (tdRain) {
+            rainSpec = buildStationRainSpec({
+              rainData: tdRain,
+              leadMax,
+              timeMap,
+              pal,
+              showObserved: this.showObserved,
+              obsHorizon,
+              curFrameRelHour: this.curFrameTime.relHour,
+            })
+          }
+          if (tdFlow) {
+            flowSpec = buildStationFlowSpec({
+              flowData: tdFlow,
+              leadMax,
+              timeMap,
+              pal,
+              showObserved: this.showObserved,
+              obsHorizon,
+              curFrameRelHour: this.curFrameTime.relHour,
+            })
+          }
           tideWindows = td.windows || []
           archiveItems = [
             { label: '边界站点 / 海区', value: `${td.name} · ${td.seaArea || '杭州湾南岸'}` },
@@ -2302,12 +3057,25 @@
           }
           tableCols = [
             { title: '时刻', dataIndex: 'time', width: 120 },
+            ...(tdRain ? [
+              { title: '时段雨量(mm)', dataIndex: 'rain', width: 88 },
+              { title: '累计雨量(mm)', dataIndex: 'cumRain', width: 88 },
+            ] : []),
             { title: '天文潮(m)', dataIndex: 'astro', width: 82 },
             { title: '增水(m)', dataIndex: 'surge', width: 72 },
             { title: '合成潮位(m)', dataIndex: 'total', width: 92 },
+            ...(tdFlow ? [{ title: '预测流量(m³/s)', dataIndex: 'flow', width: 102 }] : []),
             { title: '内河(m)', dataIndex: 'innerLevel', width: 78 },
           ]
-          tableRows = filterSeriesByStep(td.series, step)
+          tableRows = filterSeriesByStep(td.series, step).map((pt) => {
+            const rp = tdRainByHour[Number(pt.relHour)]
+            const fp = tdFlowByHour[Number(pt.relHour)]
+            return {
+              ...pt,
+              ...(tdRain ? { rain: rp ? rp.rain : 0, cumRain: rp ? rp.cumRain : 0 } : {}),
+              ...(tdFlow ? { flow: fp && fp.flow != null ? fp.flow : '—' } : {}),
+            }
+          })
           jumpObj = 'tide'
         } else {
           const lv = this.leveeFrameRows.find((x) => x.key === key) || this.leveeFrameRows[0] || this.bundle.leveeSegments[0]
@@ -2317,6 +3085,7 @@
           title = lv.name
           typeLabel = `堤防风险段 · ${lv.lengthKm}km`
           statusTag = { text: lv.frameStatus || lv.risk, color: lv.frameStatusColor || lv.riskTagColor }
+          statusKpiIndex = 0
           subtitle = `断面 ${(lv.secChecks || []).map((s) => s.name).join(' / ') || lv.stationName} ｜ ${lv.frameBasis || lv.maxTime}`
           tabs = [{ key: 'process', label: '过程数据与断面校核' }, { key: 'archive', label: '左右岸堤防剖面与档案' }]
           kpis = this.isOverviewFrame
@@ -2396,7 +3165,9 @@
           key,
           title,
           typeLabel,
+          typeTags,
           statusTag,
+          statusKpiIndex,
           subtitle,
           unit,
           kpis,
@@ -2404,6 +3175,8 @@
           mnLinks,
           spec,
           auxSpec,
+          rainSpec,
+          flowSpec,
           triadSpecs,
           zvSpec,
           svgHtml,
@@ -2454,7 +3227,7 @@
           primary: '#165DFF', secondary: '#0FC6C2', tertiary: '#722ED1', muted: '#86909C', ok: '#00B42A', warn: '#FF7D00', danger: '#F53F3F',
         }
         const leadMax = Number((this.task && this.task.leadHours) || 72)
-        const obsHorizon = Number(this.bundle.obsHorizon || Math.min(leadMax, 36))
+        const obsHorizon = this.bundle.obsHorizon != null ? Number(this.bundle.obsHorizon) : Math.min(leadMax, 36)
         const timeMap = {}
         this.bundle.times.forEach((t) => { timeMap[t.relHour] = t.short })
         return buildReservoirTriadSpecs({
@@ -2552,31 +3325,257 @@
           ],
         }
       },
+      // 「四预统计」（预报 / 预警 / 预案）真实联动统计，供「四预研判」右侧默认 Tab 展示
+      fourPreStats() {
+        const curTask = this.task || null
+        const eventId = (curTask && curTask.eventId) || ''
+        const eventName = (curTask && curTask.eventName) || ''
+        const ov = this.diagOverviewData || {}
+        const lvRows = Array.isArray(this.leveeFrameRows) ? this.leveeFrameRows : []
+        const lvGrades = (this.leveeSummary && Array.isArray(this.leveeSummary.grades)) ? this.leveeSummary.grades : []
+        const highGrades = lvGrades.filter((g) => g && (g.name.includes('重大') || g.name.includes('较大')))
+        const highRiskLeveeCount = highGrades.reduce((s, g) => s + Number(g.count || 0), 0)
+        const highRiskLeveeKm = S.round(highGrades.reduce((s, g) => s + Number(g.length || 0), 0), 1)
+        const resTotal = (this.bundle && Array.isArray(this.bundle.reservoirs)) ? this.bundle.reservoirs.length : 0
+        const riverStationsAll = (this.bundle && Array.isArray(this.bundle.riverStations)) ? this.bundle.riverStations : []
+        const leveeTotal = (this.bundle && Array.isArray(this.bundle.leveeSegments)) ? this.bundle.leveeSegments.length : 0
+
+        // 1. 预报：仅统计水文产汇流模型（降雨入流）生成的结果数据
+        const s1Groups = this.step1AllGroups || {}
+        const s1Admin = Array.isArray(s1Groups.admin) ? s1Groups.admin : []
+        const s1Res = Array.isArray(s1Groups.reservoir) ? s1Groups.reservoir : []
+        const s1Zones = Array.isArray(s1Groups.riverZone) ? s1Groups.riverZone : []
+        const cityRow = s1Admin[0] || null
+        const resPeakSum = S.round(s1Res.reduce((s, r) => s + Number((r && r.peakFlow) || 0), 0), 1)
+        const resVolSum = S.round(s1Res.reduce((s, r) => s + Number((r && r.totalVolWan) || 0), 0), 1)
+        const topZone = s1Zones.reduce((best, cur) => {
+          if (!cur) return best
+          if (!best) return cur
+          return Number(cur.rainTotal || 0) > Number(best.rainTotal || 0) ? cur : best
+        }, null)
+        const topRes = s1Res.reduce((best, cur) => {
+          if (!cur) return best
+          if (!best) return cur
+          return Number(cur.peakFlow || 0) > Number(best.peakFlow || 0) ? cur : best
+        }, null)
+
+        // 2. 预警：水库/河道/堤防风险 + 当前生效预警状态 + 基于应急对象台账的受灾影响统计（不展示历史已解除预警）
+        const WS = window.FieldWarningStore || null
+        const allWs = WS && typeof WS.read === 'function' ? WS.read() : []
+        const warnAll = WS && typeof WS.warningRows === 'function'
+          ? WS.warningRows(allWs)
+          : allWs.filter((r) => r && r.category && r.category !== '应急响应')
+        const matchEv = (r) => {
+          if (!r) return false
+          if (eventId && r.typhoonId && r.typhoonId === eventId) return true
+          if (eventName && r.typhoonName && String(r.typhoonName).includes(eventName)) return true
+          return false
+        }
+        const evActiveWarns = (eventId || eventName)
+          ? warnAll.filter((r) => r && r.active && matchEv(r))
+          : []
+        const activeWarnCount = evActiveWarns.length
+          ? evActiveWarns.length
+          : warnAll.filter((r) => r && r.active).length
+
+        // 受灾影响统计：基于风险堤段、超警河道水位与 EmergencyObjectStore 真实台账动态关联
+        const LEVEE_TOWNS = {
+          'lv-1': [
+            { name: '梨洲街道', codes: ['330281001'] },
+            { name: '凤山街道', codes: ['330281002'] },
+            { name: '兰江街道', codes: ['330281003'] },
+            { name: '阳明街道', codes: ['330281004'] },
+          ],
+          'lv-2': [
+            { name: '梨洲街道', codes: ['330281001'] },
+            { name: '兰江街道', codes: ['330281003'] },
+            { name: '陆埠镇', codes: ['330281021', '330281113'] },
+          ],
+          'lv-3': [
+            { name: '丈亭镇', codes: ['330281011', '330281109'] },
+          ],
+          'lv-4': [
+            { name: '河姆渡镇', codes: ['330281013', '330281111'] },
+            { name: '三七市镇', codes: ['330281012', '330281110'] },
+          ],
+          'lv-5': [
+            { name: '三七市镇', codes: ['330281012', '330281110'] },
+            { name: '河姆渡镇', codes: ['330281013', '330281111'] },
+          ],
+        }
+        const riskLevees = lvRows.filter((lv) => lv && (lv.risk === '重大风险' || lv.risk === '较大风险' || lv.risk === '一般风险'))
+        const affectedTownNameSet = new Set()
+        const affectedCodeSet = new Set()
+        riskLevees.forEach((lv) => {
+          const list = LEVEE_TOWNS[lv.key] || []
+          list.forEach((tw) => {
+            affectedTownNameSet.add(tw.name)
+            tw.codes.forEach((c) => affectedCodeSet.add(c))
+          })
+        })
+        const overWarnStations = riverStationsAll.filter((st) => st && st.warn != null && Number(st.maxLevel || 0) >= Number(st.warn))
+        const peakRefLevel = overWarnStations.length
+          ? Math.max(...overWarnStations.map((st) => Number(st.maxLevel || 0)))
+          : 0
+        const elevThreshold = overWarnStations.length ? Math.max(peakRefLevel + 1.2, 3.8) : 0
+
+        const EO = window.EmergencyObjectStore || null
+        const eoData = (EO && typeof EO.load === 'function') ? EO.load() : {}
+        const eoList = (k) => (Array.isArray(eoData[k]) ? eoData[k] : [])
+        const matchTownName = (rec) => {
+          const t = String((rec && (rec.town || rec.region)) || '')
+          return Boolean(t && affectedTownNameSet.has(t))
+        }
+        const floodHits = eoList('flood').filter(matchTownName)
+        const highFloodCount = floodHits.filter((x) => x && x.level === '高').length
+        const shelterHits = eoList('shelter').filter(matchTownName)
+        const keyDefs = [
+          { key: 'school', label: '学校' },
+          { key: 'hospital', label: '医院' },
+          { key: 'nursing', label: '敬老院' },
+          { key: 'plant', label: '水厂' },
+          { key: 'power', label: '电力' },
+          { key: 'hazard', label: '危化' },
+        ]
+        const breakdown = []
+        let keyObjTotal = 0
+        if (affectedCodeSet.size && elevThreshold > 0) {
+          keyDefs.forEach((def) => {
+            const cnt = eoList(def.key).filter((rec) => {
+              if (!rec) return false
+              const code = String(rec.region || '')
+              const elev = Number(rec.elevation)
+              if (!affectedCodeSet.has(code)) return false
+              return !Number.isFinite(elev) || elev <= elevThreshold
+            }).length
+            if (cnt > 0) {
+              breakdown.push({ key: def.key, label: def.label, count: cnt })
+              keyObjTotal += cnt
+            }
+          })
+        }
+        const affectedTownNames = Array.from(affectedTownNameSet)
+
+        // 3. 预案与调令统计（读取 DispatchPreset 与 Forecast2OrdersStore）
+        const presetStore = (P && typeof P.load === 'function') ? P.load() : { schemes: [], scenarios: [] }
+        const singleSchemes = Array.isArray(presetStore.schemes) ? presetStore.schemes : []
+        const jointScenarios = Array.isArray(presetStore.scenarios) ? presetStore.scenarios : []
+        const resSchemeCount = singleSchemes.filter((s) => s && s.projectType === 'reservoir').length
+        const gateSchemeCount = singleSchemes.filter((s) => s && s.projectType === 'sluice').length
+        const pumpSchemeCount = singleSchemes.filter((s) => s && s.projectType === 'pump').length
+
+        const OS = window.Forecast2OrdersStore || null
+        const allAdvices = (OS && typeof OS.loadAdvices === 'function') ? OS.loadAdvices() : []
+        const allOrders = (OS && typeof OS.loadOrders === 'function') ? OS.loadOrders() : []
+        const matchOrderEv = (x) => {
+          if (!x) return false
+          if (eventId && x.eventId && x.eventId === eventId) return true
+          if (eventName && x.eventName && x.eventName === eventName) return true
+          return false
+        }
+        const evAdvices = (eventId || eventName) ? allAdvices.filter(matchOrderEv) : allAdvices
+        const evOrders = (eventId || eventName) ? allOrders.filter(matchOrderEv) : allOrders
+        const activeOrderCount = evOrders.filter((o) => o && o.status === 'active').length
+
+        const resList = (this.bundle && Array.isArray(this.bundle.reservoirs)) ? this.bundle.reservoirs : []
+        const modeMap = { flow: '控泄', level: '控水位', directive: '指令', rule: '规则' }
+        const reservoirItems = resList.map((r) => {
+          const sp = r.spec || {}
+          const plans = (this.run && Array.isArray(this.run.reservoirPlans)) ? this.run.reservoirPlans : []
+          const hit = plans.find((p) => p && (p.key === sp.key || p.projectName === sp.name))
+          return {
+            key: sp.key || sp.name,
+            name: String(sp.name || '').replace(/水库$/, ''),
+            modeLabel: (hit && modeMap[hit.mode]) || '规程',
+            schemeName: (hit && hit.sourceSchemeName) || (curTask && curTask.presetName) || '按现状调度',
+          }
+        })
+        const matchedResCount = reservoirItems.filter((x) => x.schemeName && x.schemeName !== '按现状调度').length
+
+        return {
+          forecast: {
+            eventName: eventName || '当前场次',
+            leadHours: (curTask && curTask.leadHours) || 72,
+            areaRain: cityRow ? cityRow.rainTotal : (ov.areaRain != null ? ov.areaRain : '—'),
+            maxRain: cityRow ? cityRow.maxRain : 0,
+            maxRainTime: cityRow ? cityRow.maxRainTime : '—',
+            peakFlow: cityRow ? cityRow.peakFlow : 0,
+            peakFlowTime: cityRow ? cityRow.peakFlowTime : '—',
+            totalVolWan: cityRow ? cityRow.totalVolWan : 0,
+            runoffCoef: cityRow ? cityRow.runoffCoef : '—',
+            resPeakSum,
+            resVolSum,
+            topResName: topRes ? String(topRes.name || '').replace(/水库$/, '') : '—',
+            topResPeak: topRes ? topRes.peakFlow : 0,
+            topZoneName: topZone ? topZone.name : '—',
+            topZoneRain: topZone ? topZone.rainTotal : 0,
+            topZonePeak: topZone ? topZone.peakFlow : 0,
+          },
+          warning: {
+            scopeNote: activeWarnCount > 0 ? ('生效预警 ' + activeWarnCount + ' 条') : '风险与受灾研判',
+            activeWarnCount,
+            resOverFlood: ov.flood || 0,
+            resOverDesign: ov.design || 0,
+            resTotal,
+            riverOverWarn: ov.warn || 0,
+            riverOverGuar: ov.guar || 0,
+            riverTotal: riverStationsAll.length,
+            highRiskLeveeCount,
+            highRiskLeveeKm,
+            leveeTotal,
+            impact: {
+              townCount: affectedTownNames.length,
+              townNamesText: affectedTownNames.length ? affectedTownNames.join('、') : '暂无超警影响镇街',
+              floodCount: floodHits.length,
+              highFloodCount,
+              shelterCount: shelterHits.length,
+              keyObjTotal,
+              breakdown,
+              elevText: elevThreshold > 0 ? ('≤' + S.round(elevThreshold, 1) + 'm') : '—',
+            },
+          },
+          plan: {
+            jointCount: jointScenarios.length,
+            singleCount: singleSchemes.length,
+            resSchemeCount,
+            gateSchemeCount,
+            pumpSchemeCount,
+            adviceCount: evAdvices.length,
+            orderCount: evOrders.length,
+            activeOrderCount,
+            currentPresetName: (curTask && curTask.presetName) || '按现状调度',
+            seasonMode: (curTask && curTask.seasonMode) || '主汛期（台汛）',
+            matchedResCount,
+            totalResCount: reservoirItems.length,
+            reservoirItems,
+          },
+        }
+      },
       // 概览统计：第 0 帧展示预见期最高水位，播放态/拖动时间轴后水库与河道水位随当前演进帧动态更新
       diagOverviewData() {
         return this.buildDiagOverviewDataFor(this.bundle, this.run, false)
       },
       refDiagOverviewData() {
-        return this.refBundle ? this.buildDiagOverviewDataFor(this.refBundle, this.refRun, true) : null
+        return this.dualRefBundle ? this.buildDiagOverviewDataFor(this.dualRefBundle, this.dualRefRun, true) : null
       },
       // 「方案简报」结构化文本（异常状态按地图图例配色，支持一键复制纯文本）
       diagConclusionReport() {
         return this.buildDiagConclusionReportFor(this.bundle, this.run)
       },
       refDiagConclusionReport() {
-        return this.refBundle ? this.buildDiagConclusionReportFor(this.refBundle, this.refRun) : null
+        return this.dualRefBundle ? this.buildDiagConclusionReportFor(this.dualRefBundle, this.dualRefRun) : null
       },
       overviewRainSpec() {
         return this.buildOverviewRainSpecFor(this.bundle)
       },
       refOverviewRainSpec() {
-        return this.refBundle ? this.buildOverviewRainSpecFor(this.refBundle) : null
+        return this.dualRefBundle ? this.buildOverviewRainSpecFor(this.dualRefBundle) : null
       },
       dispatchOverview() {
         return this.buildDispatchOverviewFor(this.bundle)
       },
       refDispatchOverview() {
-        return this.refBundle ? this.buildDispatchOverviewFor(this.refBundle) : []
+        return this.dualRefBundle ? this.buildDispatchOverviewFor(this.dualRefBundle) : []
       },
       // 右下角无蒙层浮窗：干支流纵剖面全断面数据与实时状态摘要
       profileRows() {
@@ -3316,13 +4315,18 @@
       },
     },
     methods: {
-      // 构造水闸双联图表（上图：实测实线/预报虚线水位+开闭闸竖线；下图：过闸流量）
+      // 构造水闸双联图表（上图：实测实线/预报虚线水位 + 方案/实测开闭闸竖线与节点；下图：过闸流量）
       buildGateLevelSpec(g, withFrameLine) {
         const pal = window.Forecast2ChartPalette ? window.Forecast2ChartPalette() : {
           primary: '#165DFF', secondary: '#0FC6C2', ok: '#00B42A', danger: '#F53F3F',
         }
         const leadMax = Number((this.task && this.task.leadHours) || 72)
-        const obsHorizon = Number((this.bundle && this.bundle.obsHorizon) || Math.min(leadMax, 36))
+        const obsHorizon = (this.bundle && this.bundle.obsHorizon != null) ? Number(this.bundle.obsHorizon) : Math.min(leadMax, 36)
+        const obsLimit = this.showObserved ? obsHorizon : 0
+        const fcEvByHour = {}
+        ;(g.switchEvents || []).forEach((ev) => { fcEvByHour[Number(ev.relHour)] = ev })
+        const obsEvByHour = {}
+        ;(g.obsSwitchEvents || []).filter((ev) => Number(ev.relHour) <= obsLimit).forEach((ev) => { obsEvByHour[Number(ev.relHour)] = ev })
         const drainRanges = []
         let startH = null
         g.series.forEach((p, idx) => {
@@ -3342,18 +4346,41 @@
           style: { fill: 'rgba(0, 180, 42, 0.08)' },
           tooltip: false,
         }))
-        const innerMarks = buildHydroLineMarks({
-          arr: g.series,
-          obsHorizon,
-          showObserved: this.showObserved,
-          obsField: 'obsInner',
-          valField: 'inner',
-          obsName: '实测内河水位',
-          fcName: '预报内河水位',
-          obsColor: '#1D2129',
-          fcColor: pal.primary,
-          unit: 'm',
-        })
+
+        const fmtFcGateStatus = (p) => {
+          return p.isOpen
+            ? `开闸（${p.openHoles || 0}孔 · 开度${Number(p.opening || g.opening || 0).toFixed(1)}m · ${p.flow} m³/s）`
+            : `闭闸（${p.state || '关闸'} · 0 m³/s）`
+        }
+        const fmtObsGateStatus = (p) => {
+          const openFlag = p.obsIsOpen != null ? p.obsIsOpen : (Number(p.obsFlow || 0) > 0)
+          const holes = p.obsOpenHoles != null ? p.obsOpenHoles : (openFlag ? (g.availHoles || 0) : 0)
+          const opening = p.obsOpening != null ? p.obsOpening : (openFlag ? Number(g.opening || 0) : 0)
+          return openFlag
+            ? `开闸（${holes}孔 · 开度${Number(opening).toFixed(1)}m · ${p.obsFlow != null ? p.obsFlow : 0} m³/s）`
+            : `闭闸（0孔 · 0 m³/s）`
+        }
+
+        const obsInnerData = g.series
+          .filter((p) => p.relHour <= obsLimit && p.obsInner != null)
+          .map((p) => ({
+            relHour: p.relHour,
+            time: p.short,
+            value: Number(p.obsInner),
+            series: '实测内河水位',
+            obsIsOpen: p.obsIsOpen != null ? p.obsIsOpen : (Number(p.obsFlow || 0) > 0),
+            obsStatusText: fmtObsGateStatus(p),
+          }))
+        const fcInnerData = g.series
+          .filter((p) => p.relHour >= 0 && p.inner != null)
+          .map((p) => ({
+            relHour: p.relHour,
+            time: p.short,
+            value: Number(p.inner),
+            series: '预报内河水位',
+            isOpen: Boolean(p.isOpen),
+            fcStatusText: fmtFcGateStatus(p),
+          }))
         const outerMarks = buildHydroLineMarks({
           arr: g.series,
           obsHorizon,
@@ -3367,18 +4394,90 @@
           unit: 'm',
           lineWidth: 2.0,
         })
-        innerMarks.children.concat(outerMarks.children).forEach((c) => children.push(c))
-        // 明确标注水闸开/闭闸时间节点
-        g.switchEvents.slice(0, 6).forEach((ev, idx) => {
+        const domain = []
+        const range = []
+        if (obsInnerData.length) {
+          children.push({
+            type: 'line',
+            data: obsInnerData,
+            encode: { x: 'relHour', y: 'value', color: 'series' },
+            style: { lineWidth: 2.3 },
+            tooltip: {
+              title: (d) => `${d.time}`,
+              items: [
+                { channel: 'y', name: '实测内河水位', valueFormatter: (v) => `${v} m` },
+                (d) => ({ name: '实测工情', value: d.obsStatusText, color: d.obsIsOpen ? '#0E7490' : '#B91C1C' }),
+              ],
+            },
+          })
+          domain.push('实测内河水位')
+          range.push('#1D2129')
+        }
+        if (fcInnerData.length) {
+          children.push({
+            type: 'line',
+            data: fcInnerData,
+            encode: { x: 'relHour', y: 'value', color: 'series' },
+            style: { lineWidth: 2.2, lineDash: [6, 4] },
+            tooltip: {
+              title: (d) => `${d.time}`,
+              items: [
+                { channel: 'y', name: '预报内河水位', valueFormatter: (v) => `${v} m` },
+                (d) => ({ name: '方案工情', value: d.fcStatusText, color: d.isOpen ? (pal.ok || '#00B42A') : (pal.danger || '#F53F3F') }),
+              ],
+            },
+          })
+          domain.push('预报内河水位')
+          range.push(pal.primary || '#165DFF')
+        }
+        outerMarks.children.forEach((c) => children.push(c))
+        outerMarks.domain.forEach((dn, di) => { domain.push(dn); range.push(outerMarks.range[di]) })
+
+        // 区分预报调度方案（虚线+菱形节点，Lane 0）与实测工情（实线+圆点节点，Lane 1）的开/闭闸竖线，双通道防重叠
+        const fcEvents = (g.switchEvents || []).slice(0, 6).map((ev) => ({ ...ev, source: ev.source || 'forecast' }))
+        const obsEvents = (g.obsSwitchEvents || []).filter((ev) => Number(ev.relHour) <= obsLimit).slice(0, 6).map((ev) => ({ ...ev, source: 'observed' }))
+        const allGateEvents = fcEvents.concat(obsEvents).sort((a, b) => Number(a.relHour) - Number(b.relHour))
+        const laneLastX = { top0: -999, top1: -999, bot0: -999, bot1: -999 }
+        allGateEvents.forEach((ev) => {
           const isOpen = ev.type === 'open'
+          const isObs = ev.source === 'observed'
+          const strokeColor = isObs
+            ? (isOpen ? '#0E7490' : '#B91C1C')
+            : (isOpen ? (pal.ok || '#00B42A') : (pal.danger || '#F53F3F'))
+          const posTop = isOpen
+          const laneKey = (posTop ? 'top' : 'bot') + (isObs ? '1' : '0')
+          const showLbl = Math.abs(Number(ev.relHour) - laneLastX[laneKey]) >= 14
+          if (showLbl) laneLastX[laneKey] = Number(ev.relHour)
+          const dy = posTop ? (isObs ? 18 : 3) : (isObs ? -18 : -3)
+          const lblText = ev.label || `${isObs ? '实测' : '方案'}${isOpen ? '开闸' : '闭闸'}(${String(ev.short || '').slice(6)})`
           children.push({
             type: 'lineX',
-            data: [{ x: ev.relHour, text: ev.label }],
+            data: [{ x: ev.relHour, text: lblText }],
             encode: { x: 'x' },
-            style: { stroke: isOpen ? pal.ok : pal.danger, lineWidth: 1.2, lineDash: [3, 2] },
-            labels: [{ text: 'text', position: idx % 2 === 0 ? 'top' : 'bottom', dy: idx % 2 === 0 ? 4 : -4, style: { fill: isOpen ? pal.ok : pal.danger, fontSize: 9 } }],
+            style: isObs
+              ? { stroke: strokeColor, lineWidth: 1.5 }
+              : { stroke: strokeColor, lineWidth: 1.2, lineDash: [4, 3] },
+            labels: showLbl
+              ? [{ text: 'text', position: posTop ? 'top' : 'bottom', dy, style: { fill: strokeColor, fontSize: 9, fontWeight: isObs ? 600 : 400 } }]
+              : [],
             tooltip: false,
           })
+          const ptY = ev.inner != null ? ev.inner : null
+          if (ptY != null) {
+            children.push({
+              type: 'point',
+              data: [{ relHour: ev.relHour, value: Number(ptY) }],
+              encode: { x: 'relHour', y: 'value' },
+              style: {
+                shape: isObs ? 'circle' : 'diamond',
+                r: isObs ? 4 : 4.5,
+                fill: strokeColor,
+                stroke: '#FFFFFF',
+                lineWidth: 1.2,
+              },
+              tooltip: false,
+            })
+          }
         })
         children.push({ type: 'lineX', data: [{ x: 0 }], encode: { x: 'x' }, style: { stroke: '#4E5969', lineWidth: 1.1, lineDash: [3, 2] }, tooltip: false })
         if (withFrameLine) {
@@ -3394,12 +4493,14 @@
           type: 'view',
           paddingLeft: 52,
           paddingRight: 18,
-          paddingTop: 10,
-          paddingBottom: 6,
+          paddingTop: 34,
+          paddingBottom: 14,
+          insetTop: 28,
+          insetBottom: 28,
           scale: {
             x: { domainMin: -24, domainMax: leadMax },
             y: { nice: true },
-            color: { domain: innerMarks.domain.concat(outerMarks.domain), range: innerMarks.range.concat(outerMarks.range) },
+            color: { domain, range },
           },
           axis: { x: false, y: { title: '水位(m)' } },
           legend: { color: { position: 'top' } },
@@ -3410,21 +4511,36 @@
       buildGateFlowSpec(g) {
         const pal = window.Forecast2ChartPalette ? window.Forecast2ChartPalette() : { primary: '#165DFF', ok: '#00B42A', danger: '#F53F3F' }
         const leadMax = Number((this.task && this.task.leadHours) || 72)
-        const obsHorizon = Number((this.bundle && this.bundle.obsHorizon) || Math.min(leadMax, 36))
+        const obsHorizon = (this.bundle && this.bundle.obsHorizon != null) ? Number(this.bundle.obsHorizon) : Math.min(leadMax, 36)
+        const obsLimit = this.showObserved ? obsHorizon : 0
         const timeMap = {}
         g.series.forEach((p) => { timeMap[p.relHour] = p.short })
-        const flowMarks = buildHydroLineMarks({
-          arr: g.series,
-          obsHorizon,
-          showObserved: this.showObserved,
-          obsField: 'obsFlow',
-          valField: 'flow',
-          obsName: '实测过闸流量',
-          fcName: '预报过闸流量',
-          obsColor: '#1D2129',
-          fcColor: pal.primary || '#165DFF',
-          unit: 'm³/s',
-        })
+        const obsFlowData = g.series
+          .filter((p) => p.relHour <= obsLimit && p.obsFlow != null)
+          .map((p) => ({
+            relHour: p.relHour,
+            time: p.short,
+            value: Number(p.obsFlow),
+            series: '实测过闸流量',
+            obsIsOpen: p.obsIsOpen != null ? p.obsIsOpen : (Number(p.obsFlow || 0) > 0),
+            obsDetail: (p.obsIsOpen != null ? p.obsIsOpen : Number(p.obsFlow || 0) > 0)
+              ? `实测开闸 · ${p.obsOpenHoles != null ? p.obsOpenHoles : (g.availHoles || 0)}孔 · 开度${Number(p.obsOpening || g.opening || 0).toFixed(1)}m`
+              : '实测闭闸 · 0孔',
+          }))
+        const fcFlowData = g.series
+          .filter((p) => p.relHour >= 0 && p.flow != null)
+          .map((p) => ({
+            relHour: p.relHour,
+            time: p.short,
+            value: Number(p.flow),
+            series: '预报过闸流量',
+            isOpen: Boolean(p.isOpen),
+            fcDetail: p.isOpen
+              ? `方案开闸 · ${p.openHoles || 0}孔 · 开度${Number(p.opening || g.opening || 0).toFixed(1)}m`
+              : `方案闭闸（${p.state || '关闸'}）`,
+          }))
+        const domain = []
+        const range = []
         const children = [
           {
             type: 'area',
@@ -3433,13 +4549,56 @@
             style: { fill: '#165DFF', fillOpacity: 0.14 },
             tooltip: false,
           },
-        ].concat(flowMarks.children)
-        g.switchEvents.slice(0, 6).forEach((ev) => {
+        ]
+        if (obsFlowData.length) {
+          children.push({
+            type: 'line',
+            data: obsFlowData,
+            encode: { x: 'relHour', y: 'value', color: 'series' },
+            style: { lineWidth: 2.3 },
+            tooltip: {
+              title: (d) => `${d.time}`,
+              items: [
+                { channel: 'y', name: '实测过闸流量', valueFormatter: (v) => `${v} m³/s` },
+                (d) => ({ name: '实测工情', value: d.obsDetail, color: d.obsIsOpen ? '#0E7490' : '#B91C1C' }),
+              ],
+            },
+          })
+          domain.push('实测过闸流量')
+          range.push('#1D2129')
+        }
+        if (fcFlowData.length) {
+          children.push({
+            type: 'line',
+            data: fcFlowData,
+            encode: { x: 'relHour', y: 'value', color: 'series' },
+            style: { lineWidth: 2.2, lineDash: [6, 4] },
+            tooltip: {
+              title: (d) => `${d.time}`,
+              items: [
+                { channel: 'y', name: '预报过闸流量', valueFormatter: (v) => `${v} m³/s` },
+                (d) => ({ name: '方案工情', value: d.fcDetail, color: d.isOpen ? (pal.ok || '#00B42A') : (pal.danger || '#F53F3F') }),
+              ],
+            },
+          })
+          domain.push('预报过闸流量')
+          range.push(pal.primary || '#165DFF')
+        }
+        ;(g.switchEvents || []).slice(0, 6).forEach((ev) => {
           children.push({
             type: 'lineX',
             data: [{ x: ev.relHour }],
             encode: { x: 'x' },
-            style: { stroke: ev.type === 'open' ? pal.ok : pal.danger, lineWidth: 1.1, lineDash: [3, 2] },
+            style: { stroke: ev.type === 'open' ? pal.ok : pal.danger, lineWidth: 1.1, lineDash: [4, 3] },
+            tooltip: false,
+          })
+        })
+        ;(g.obsSwitchEvents || []).filter((ev) => Number(ev.relHour) <= obsLimit).slice(0, 6).forEach((ev) => {
+          children.push({
+            type: 'lineX',
+            data: [{ x: ev.relHour }],
+            encode: { x: 'x' },
+            style: { stroke: ev.type === 'open' ? '#0E7490' : '#B91C1C', lineWidth: 1.4 },
             tooltip: false,
           })
         })
@@ -3448,35 +4607,89 @@
           type: 'view',
           paddingLeft: 52,
           paddingRight: 18,
-          paddingTop: 8,
+          paddingTop: 30,
           paddingBottom: 26,
-          scale: { x: { domainMin: -24, domainMax: leadMax }, y: { domainMin: 0, nice: true }, color: { domain: flowMarks.domain, range: flowMarks.range } },
+          scale: { x: { domainMin: -24, domainMax: leadMax }, y: { domainMin: 0, nice: true }, color: { domain, range } },
           axis: { x: { title: false, labelFormatter: (v) => (timeMap[Number(v)] ? timeMap[Number(v)] : '') }, y: { title: '流量(m³/s)' } },
           legend: { color: { position: 'top' } },
           interaction: { tooltip: { shared: true } },
           children,
         }
       },
-      // 构造泵站双联图表（上图：实测实线/预报虚线水位+启停阈值；下图：抽排流量）
+      // 构造泵站双联图表（上图：实测实线/预报虚线水位 + 方案/实测启停竖线；下图：抽排流量）
       buildPumpLevelSpec(p) {
         const pal = window.Forecast2ChartPalette ? window.Forecast2ChartPalette() : {
           primary: '#165DFF', ok: '#00B42A', warn: '#FF7D00', muted: '#86909C',
         }
         const leadMax = Number((this.task && this.task.leadHours) || 72)
-        const obsHorizon = Number((this.bundle && this.bundle.obsHorizon) || Math.min(leadMax, 36))
-        const lvMarks = buildHydroLineMarks({
-          arr: p.series,
-          obsHorizon,
-          showObserved: this.showObserved,
-          obsField: 'obsLevel',
-          valField: 'level',
-          obsName: '实测站前水位',
-          fcName: '预报站前水位',
-          obsColor: '#1D2129',
-          fcColor: pal.primary,
-          unit: 'm',
-        })
-        const children = lvMarks.children.concat([
+        const obsHorizon = (this.bundle && this.bundle.obsHorizon != null) ? Number(this.bundle.obsHorizon) : Math.min(leadMax, 36)
+        const obsLimit = this.showObserved ? obsHorizon : 0
+        const availUnits = Number(p.availUnits || p.totalUnits || 0)
+        const obsLvData = p.series
+          .filter((pt) => pt.relHour <= obsLimit && pt.obsLevel != null)
+          .map((pt) => {
+            const run = pt.obsRunning != null ? pt.obsRunning : (Number(pt.obsFlow || 0) > 0)
+            const units = pt.obsUnits != null ? pt.obsUnits : (run ? (pt.units || 1) : 0)
+            return {
+              relHour: pt.relHour,
+              time: pt.short,
+              value: Number(pt.obsLevel),
+              series: '实测站前水位',
+              obsRunning: run,
+              obsStatusText: run ? `实测开机（${units}/${availUnits}台 · ${pt.obsFlow != null ? pt.obsFlow : 0} m³/s）` : '实测停机（0台 · 0 m³/s）',
+            }
+          })
+        const fcLvData = p.series
+          .filter((pt) => pt.relHour >= 0 && pt.level != null)
+          .map((pt) => {
+            const run = Number(pt.units || 0) > 0
+            return {
+              relHour: pt.relHour,
+              time: pt.short,
+              value: Number(pt.level),
+              series: '预报站前水位',
+              running: run,
+              fcStatusText: run ? `方案开机（${pt.units}/${availUnits}台 · ${pt.flow} m³/s）` : '方案停机（0台 · 0 m³/s）',
+            }
+          })
+        const children = []
+        const domain = []
+        const range = []
+        if (obsLvData.length) {
+          children.push({
+            type: 'line',
+            data: obsLvData,
+            encode: { x: 'relHour', y: 'value', color: 'series' },
+            style: { lineWidth: 2.3 },
+            tooltip: {
+              title: (d) => `${d.time}`,
+              items: [
+                { channel: 'y', name: '实测站前水位', valueFormatter: (v) => `${v} m` },
+                (d) => ({ name: '实测工情', value: d.obsStatusText, color: d.obsRunning ? '#0E7490' : '#6B7280' }),
+              ],
+            },
+          })
+          domain.push('实测站前水位')
+          range.push('#1D2129')
+        }
+        if (fcLvData.length) {
+          children.push({
+            type: 'line',
+            data: fcLvData,
+            encode: { x: 'relHour', y: 'value', color: 'series' },
+            style: { lineWidth: 2.2, lineDash: [6, 4] },
+            tooltip: {
+              title: (d) => `${d.time}`,
+              items: [
+                { channel: 'y', name: '预报站前水位', valueFormatter: (v) => `${v} m` },
+                (d) => ({ name: '方案工情', value: d.fcStatusText, color: d.running ? (pal.ok || '#00B42A') : (pal.muted || '#86909C') }),
+              ],
+            },
+          })
+          domain.push('预报站前水位')
+          range.push(pal.primary || '#165DFF')
+        }
+        children.push(
           {
             type: 'lineY',
             data: [{ y: p.effStart, text: `开机水位 ${p.effStart}m` }],
@@ -3492,27 +4705,54 @@
             style: { stroke: pal.muted, lineDash: [4, 3], lineWidth: 1.3 },
             labels: [{ text: 'text', position: 'right', dy: 10, style: { fill: pal.muted, fontSize: 10 } }],
             tooltip: false,
-          },
-        ])
-        p.switchEvents.slice(0, 6).forEach((ev) => {
+          }
+        )
+        const fcPumpEvs = (p.switchEvents || []).slice(0, 6).map((ev) => ({ ...ev, source: ev.source || 'forecast' }))
+        const obsPumpEvs = (p.obsSwitchEvents || []).filter((ev) => Number(ev.relHour) <= obsLimit).slice(0, 6).map((ev) => ({ ...ev, source: 'observed' }))
+        const allPumpEvs = fcPumpEvs.concat(obsPumpEvs).sort((a, b) => Number(a.relHour) - Number(b.relHour))
+        const pLaneLastX = { top0: -999, top1: -999, bot0: -999, bot1: -999 }
+        allPumpEvs.forEach((ev) => {
           const isStart = ev.type === 'start'
+          const isObs = ev.source === 'observed'
+          const strokeColor = isObs
+            ? (isStart ? '#0E7490' : '#6B7280')
+            : (isStart ? (pal.ok || '#00B42A') : (pal.muted || '#86909C'))
+          const laneKey = (isStart ? 'top' : 'bot') + (isObs ? '1' : '0')
+          const showLbl = Math.abs(Number(ev.relHour) - pLaneLastX[laneKey]) >= 14
+          if (showLbl) pLaneLastX[laneKey] = Number(ev.relHour)
+          const dy = isStart ? (isObs ? 18 : 3) : (isObs ? -18 : -3)
           children.push({
             type: 'lineX',
             data: [{ x: ev.relHour, text: ev.label }],
             encode: { x: 'x' },
-            style: { stroke: isStart ? pal.ok : pal.muted, lineWidth: 1.3, lineDash: [3, 2] },
-            labels: [{ text: 'text', position: isStart ? 'top' : 'bottom', dy: isStart ? 4 : -4, style: { fill: isStart ? pal.ok : pal.muted, fontSize: 10 } }],
+            style: isObs
+              ? { stroke: strokeColor, lineWidth: 1.5 }
+              : { stroke: strokeColor, lineWidth: 1.3, lineDash: [4, 3] },
+            labels: showLbl
+              ? [{ text: 'text', position: isStart ? 'top' : 'bottom', dy, style: { fill: strokeColor, fontSize: 9, fontWeight: isObs ? 600 : 400 } }]
+              : [],
             tooltip: false,
           })
+          if (ev.level != null) {
+            children.push({
+              type: 'point',
+              data: [{ relHour: ev.relHour, value: Number(ev.level) }],
+              encode: { x: 'relHour', y: 'value' },
+              style: { shape: isObs ? 'circle' : 'diamond', r: isObs ? 4 : 4.5, fill: strokeColor, stroke: '#FFFFFF', lineWidth: 1.2 },
+              tooltip: false,
+            })
+          }
         })
         children.push({ type: 'lineX', data: [{ x: 0 }], encode: { x: 'x' }, style: { stroke: '#4E5969', lineWidth: 1.1, lineDash: [3, 2] }, tooltip: false })
         return {
           type: 'view',
           paddingLeft: 52,
           paddingRight: 18,
-          paddingTop: 10,
-          paddingBottom: 6,
-          scale: { x: { domainMin: -24, domainMax: leadMax }, y: { nice: true }, color: { domain: lvMarks.domain, range: lvMarks.range } },
+          paddingTop: 34,
+          paddingBottom: 14,
+          insetTop: 28,
+          insetBottom: 28,
+          scale: { x: { domainMin: -24, domainMax: leadMax }, y: { nice: true }, color: { domain, range } },
           axis: { x: false, y: { title: '水位(m)' } },
           legend: { color: { position: 'top' } },
           interaction: { tooltip: { shared: true } },
@@ -3522,21 +4762,40 @@
       buildPumpFlowSpec(p) {
         const pal = window.Forecast2ChartPalette ? window.Forecast2ChartPalette() : { ok: '#00B42A', muted: '#86909C' }
         const leadMax = Number((this.task && this.task.leadHours) || 72)
-        const obsHorizon = Number((this.bundle && this.bundle.obsHorizon) || Math.min(leadMax, 36))
+        const obsHorizon = (this.bundle && this.bundle.obsHorizon != null) ? Number(this.bundle.obsHorizon) : Math.min(leadMax, 36)
+        const obsLimit = this.showObserved ? obsHorizon : 0
+        const availUnits = Number(p.availUnits || p.totalUnits || 0)
         const timeMap = {}
         p.series.forEach((pt) => { timeMap[pt.relHour] = pt.short })
-        const flowMarks = buildHydroLineMarks({
-          arr: p.series,
-          obsHorizon,
-          showObserved: this.showObserved,
-          obsField: 'obsFlow',
-          valField: 'flow',
-          obsName: '实测抽排流量',
-          fcName: `预报${p.purpose}流量`,
-          obsColor: '#1D2129',
-          fcColor: '#722ED1',
-          unit: 'm³/s',
-        })
+        const obsFlowData = p.series
+          .filter((pt) => pt.relHour <= obsLimit && pt.obsFlow != null)
+          .map((pt) => {
+            const run = pt.obsRunning != null ? pt.obsRunning : (Number(pt.obsFlow || 0) > 0)
+            const units = pt.obsUnits != null ? pt.obsUnits : (run ? (pt.units || 1) : 0)
+            return {
+              relHour: pt.relHour,
+              time: pt.short,
+              value: Number(pt.obsFlow),
+              series: '实测抽排流量',
+              obsRunning: run,
+              obsDetail: run ? `实测开机 · ${units}/${availUnits}台` : '实测停机 · 0台',
+            }
+          })
+        const fcFlowData = p.series
+          .filter((pt) => pt.relHour >= 0 && pt.flow != null)
+          .map((pt) => {
+            const run = Number(pt.units || 0) > 0
+            return {
+              relHour: pt.relHour,
+              time: pt.short,
+              value: Number(pt.flow),
+              series: `预报${p.purpose}流量`,
+              running: run,
+              fcDetail: run ? `方案开机 · ${pt.units}/${availUnits}台` : '方案停机 · 0台',
+            }
+          })
+        const domain = []
+        const range = []
         const children = [
           {
             type: 'area',
@@ -3545,13 +4804,56 @@
             style: { fill: '#722ED1', fillOpacity: 0.14 },
             tooltip: false,
           },
-        ].concat(flowMarks.children)
-        p.switchEvents.slice(0, 6).forEach((ev) => {
+        ]
+        if (obsFlowData.length) {
+          children.push({
+            type: 'line',
+            data: obsFlowData,
+            encode: { x: 'relHour', y: 'value', color: 'series' },
+            style: { lineWidth: 2.3 },
+            tooltip: {
+              title: (d) => `${d.time}`,
+              items: [
+                { channel: 'y', name: '实测抽排流量', valueFormatter: (v) => `${v} m³/s` },
+                (d) => ({ name: '实测工情', value: d.obsDetail, color: d.obsRunning ? '#0E7490' : '#6B7280' }),
+              ],
+            },
+          })
+          domain.push('实测抽排流量')
+          range.push('#1D2129')
+        }
+        if (fcFlowData.length) {
+          children.push({
+            type: 'line',
+            data: fcFlowData,
+            encode: { x: 'relHour', y: 'value', color: 'series' },
+            style: { lineWidth: 2.2, lineDash: [6, 4] },
+            tooltip: {
+              title: (d) => `${d.time}`,
+              items: [
+                { channel: 'y', name: `预报${p.purpose}流量`, valueFormatter: (v) => `${v} m³/s` },
+                (d) => ({ name: '方案工情', value: d.fcDetail, color: d.running ? (pal.ok || '#00B42A') : (pal.muted || '#86909C') }),
+              ],
+            },
+          })
+          domain.push(`预报${p.purpose}流量`)
+          range.push('#722ED1')
+        }
+        ;(p.switchEvents || []).slice(0, 6).forEach((ev) => {
           children.push({
             type: 'lineX',
             data: [{ x: ev.relHour }],
             encode: { x: 'x' },
-            style: { stroke: ev.type === 'start' ? pal.ok : pal.muted, lineWidth: 1.2, lineDash: [3, 2] },
+            style: { stroke: ev.type === 'start' ? pal.ok : pal.muted, lineWidth: 1.2, lineDash: [4, 3] },
+            tooltip: false,
+          })
+        })
+        ;(p.obsSwitchEvents || []).filter((ev) => Number(ev.relHour) <= obsLimit).slice(0, 6).forEach((ev) => {
+          children.push({
+            type: 'lineX',
+            data: [{ x: ev.relHour }],
+            encode: { x: 'x' },
+            style: { stroke: ev.type === 'start' ? '#0E7490' : '#6B7280', lineWidth: 1.4 },
             tooltip: false,
           })
         })
@@ -3560,9 +4862,9 @@
           type: 'view',
           paddingLeft: 52,
           paddingRight: 18,
-          paddingTop: 8,
+          paddingTop: 30,
           paddingBottom: 26,
-          scale: { x: { domainMin: -24, domainMax: leadMax }, y: { domainMin: 0, nice: true }, color: { domain: flowMarks.domain, range: flowMarks.range } },
+          scale: { x: { domainMin: -24, domainMax: leadMax }, y: { domainMin: 0, nice: true }, color: { domain, range } },
           axis: { x: { title: false, labelFormatter: (v) => (timeMap[Number(v)] ? timeMap[Number(v)] : '') }, y: { title: '流量(m³/s)' } },
           legend: { color: { position: 'top' } },
           interaction: { tooltip: { shared: true } },
@@ -3598,9 +4900,11 @@
       buildDiagOverviewDataFor(targetBundle, targetRun, isRefSide) {
         if (!this.task || !targetRun || !targetBundle) return null
         const b = targetBundle
+        const isObs = Boolean(b.isObservedBundle)
         const isOv = this.isOverviewFrame
-        const idx = Math.min(this.frameIdx, Math.max(0, (b.times || []).length - 1))
-        const frameShort = this.curFrameTime ? this.curFrameTime.short : '—'
+        const rawIdx = Math.min(this.frameIdx, Math.max(0, (b.times || []).length - 1))
+        const idx = (isObs && b.obsEndIdx != null) ? Math.min(rawIdx, b.obsEndIdx) : rawIdx
+        const frameShort = (b.times && b.times[idx] && b.times[idx].short) || (this.curFrameTime ? this.curFrameTime.short : '—')
         const history = (b.cityRainSeries || []).filter(p => p.relHour >= -24 && p.relHour < 0)
         const historyComplete = history.length === 24 && history.every(p => Number.isFinite(p.rain))
         const yy = (b.riverStations || []).find(st => st.key === 'st-yy')
@@ -3623,27 +4927,33 @@
             const ad = (r.advices || []).find((a) => a.stageKey === sk)
             return ad && ad.action ? ad.action : ''
           }
-          const preAction = getStageAction('pre')
-          const duringAction = getStageAction('during') || '拦洪蓄水'
-          const unifiedAction = getStageAction('unified')
-          let adviceAction = ''
-          if (isUnifiedStage) {
-            adviceAction = unifiedAction || duringAction
-          } else if (!isOv) {
-            adviceAction = getStageAction(curStageKey) || duringAction
-          } else {
-            adviceAction = preAction === '预泄腾库' ? '预泄腾库' : duringAction
-          }
-          const adviceTone = adviceAction === '预泄腾库'
-            ? 'pre'
-            : (adviceAction === '拦洪蓄水' || adviceAction === '限泄')
-              ? 'flood'
-              : (adviceAction === '退水' || adviceAction === '回蓄')
-                ? 'post'
-                : 'idle'
           const evalOutflow = isOv
             ? Number(r.stats && r.stats.outflowPeak != null ? r.stats.outflowPeak : 0)
             : Number(curPt && curPt.outflow != null ? curPt.outflow : 0)
+          let adviceAction = ''
+          let adviceTone = 'idle'
+          if (isObs) {
+            adviceAction = evalOutflow > Number(r.spec && r.spec.minEcoDischarge || 2.5) ? '实测下泄' : '实测蓄水'
+            adviceTone = evalOutflow > Number(r.spec && r.spec.minEcoDischarge || 2.5) ? 'pre' : 'flood'
+          } else {
+            const preAction = getStageAction('pre')
+            const duringAction = getStageAction('during') || '拦洪蓄水'
+            const unifiedAction = getStageAction('unified')
+            if (isUnifiedStage) {
+              adviceAction = unifiedAction || duringAction
+            } else if (!isOv) {
+              adviceAction = getStageAction(curStageKey) || duringAction
+            } else {
+              adviceAction = preAction === '预泄腾库' ? '预泄腾库' : duringAction
+            }
+            adviceTone = adviceAction === '预泄腾库'
+              ? 'pre'
+              : (adviceAction === '拦洪蓄水' || adviceAction === '限泄')
+                ? 'flood'
+                : (adviceAction === '退水' || adviceAction === '回蓄')
+                  ? 'post'
+                  : 'idle'
+          }
           const safeQ = Number(r.spec && r.spec.safeDischarge ? r.spec.safeDischarge : 0)
           const outflowOver = safeQ > 0 && evalOutflow > safeQ
           const outflowStatus = outflowOver ? '超限' : '正常'
@@ -3748,10 +5058,19 @@
 
         const startText = toSlashFullTime(t0Raw, true)
         const leadHours = Number(this.task.leadHours || 72)
+        const isObs = Boolean(b.isObservedBundle)
+        const obsHrs = Number(b.obsHorizon != null ? b.obsHorizon : leadHours)
+        const endObsText = toSlashFullTime(b.obsEndShort || '', false)
         const areaRain = Number.isFinite(Number(b.cityRainTotal))
           ? Number(b.cityRainTotal).toFixed(2)
           : Number(this.task.rainTotalMm || 0).toFixed(2)
-        const leadLine = `预报开始时间：${startText}，预报未来${leadHours}小时，预报面雨量${areaRain}mm。`
+        const leadLine = isObs
+          ? (b.obsMode === 'future'
+            ? `该方案起报时刻（${startText}）尚未到达当前系统时钟，暂展示起报初态实况，累计面雨量 ${areaRain}mm。`
+            : (obsHrs === 0
+              ? `实时观测截至起报初态（${startText} · 0h），实测累计面雨量 ${areaRain}mm。`
+              : `实测统计时段：${startText} ～ ${endObsText || '—'}（${obsHrs >= leadHours ? ('全过程 ' + leadHours + ' 小时') : ('实时已到报 ' + obsHrs + ' 小时')}），实测累计面雨量 ${areaRain}mm。`))
+          : `预报开始时间：${startText}，预报未来${leadHours}小时，预报面雨量${areaRain}mm。`
 
         const baseSafety = S.safetyOverview(b)
         const sections = []
@@ -3766,7 +5085,7 @@
               : (yy.warn != null && Number(yy.maxLevel) >= Number(yy.warn) ? 'warn' : 'ok'))
             : ''
           sections.push({
-            title: '河道水情预报：',
+            title: isObs ? '河道水情实况：' : '河道水情预报：',
             lines: [
               mkLine([
                 { text: '超警戒：' },
@@ -3776,7 +5095,7 @@
                 { text: '。' },
               ]),
               mkLine([
-                { text: '预报最高水位余姚站：' },
+                { text: isObs ? '实测最高水位余姚站：' : '预报最高水位余姚站：' },
                 { text: `${yyLevel}m`, tone: yyTone },
                 { text: `，峰现时间：${yyTime}。` },
               ]),
@@ -3812,7 +5131,7 @@
               ])
             }),
           ]
-          sections.push({ title: '重点水库水情预报：', lines: resLines })
+          sections.push({ title: isObs ? '重点水库水情实况：' : '重点水库水情预报：', lines: resLines })
         }
 
         if (this.showPlainTabs) {
@@ -3866,7 +5185,7 @@
               { text: '蓄水', tone: 'muted' },
             ])
           })
-          sections.push({ title: '重点水库调度：', lines: resDispLines })
+          sections.push({ title: isObs ? '重点水库实测下泄：' : '重点水库调度：', lines: resDispLines })
         }
 
         if (this.showPlainTabs) {
@@ -3910,7 +5229,7 @@
             }
           })
           if (workLines.length) {
-            sections.push({ title: '重点闸泵站调度：', lines: workLines })
+            sections.push({ title: isObs ? '重点闸泵站实测运行：' : '重点闸泵站调度：', lines: workLines })
           }
           const tides = b.tideStations || []
           if (tides.length) {
@@ -3936,7 +5255,7 @@
                 ])
               }),
             ]
-            sections.push({ title: '潮汐自排窗口：', lines: tideLines })
+            sections.push({ title: isObs ? '潮汐实测自排窗口：' : '潮汐自排窗口：', lines: tideLines })
           }
         }
 
@@ -3950,9 +5269,12 @@
       buildOverviewRainSpecFor(targetBundle) {
         const points = (targetBundle?.cityRainSeries || []).filter(p => p.relHour >= -24)
         if (!points.length) return null
+        const isObs = Boolean(targetBundle && targetBundle.isObservedBundle)
         const step = Math.max(6, Math.ceil((points.length - 1) / 48) * 6)
         const data = points.map(p => ({
-          at: p.short, rain: p.rain, period: p.relHour < 0 ? '历史' : '预报',
+          at: p.short,
+          rain: p.rain != null ? p.rain : 0,
+          period: p.relHour < 0 ? '历史' : (isObs ? '实测' : '预报'),
           tick: p.relHour === 0 ? '起报' : p.relHour % step === 0 ? (p.relHour > 0 ? '+' : '') + p.relHour + 'h' : '',
         }))
         const labels = new Map(data.map(p => [p.at, p.tick]))
@@ -3962,7 +5284,7 @@
           scale: {
             x: { type: 'band', paddingInner: 0.18, paddingOuter: 0.1 },
             y: { domainMin: 0, tickCount: 3, nice: true },
-            color: { domain: ['历史', '预报'], range: ['#0BA6AB', '#3478F6'] },
+            color: { domain: isObs ? ['历史', '实测'] : ['历史', '预报'], range: isObs ? ['#86909C', '#0BA6AB'] : ['#0BA6AB', '#3478F6'] },
           },
           legend: false,
           axis: {
@@ -3975,7 +5297,10 @@
       },
       buildDispatchOverviewFor(targetBundle) {
         if (!targetBundle) return []
-        const idx = this.frameIdx
+        const rawIdx = this.frameIdx
+        const idx = (targetBundle.isObservedBundle && targetBundle.obsEndIdx != null)
+          ? Math.min(rawIdx, targetBundle.obsEndIdx)
+          : rawIdx
         const at = item => item.series?.[idx]
         const ratio = (label, rows, read, title) => {
           const flags = rows.map(row => read(at(row)))
@@ -4020,9 +5345,11 @@
       },
       buildLeveeFrameRowsFor(targetBundle) {
         if (!targetBundle || !this.showPlainTabs) return []
-        const idx = Math.min(this.frameIdx, Math.max(0, (targetBundle.times || []).length - 1))
+        const isObs = Boolean(targetBundle.isObservedBundle)
+        const rawIdx = Math.min(this.frameIdx, Math.max(0, (targetBundle.times || []).length - 1))
+        const idx = (isObs && targetBundle.obsEndIdx != null) ? Math.min(rawIdx, targetBundle.obsEndIdx) : rawIdx
         const isOverview = this.isOverviewFrame
-        const frameShort = this.curFrameTime ? this.curFrameTime.short : ''
+        const frameShort = (targetBundle.times && targetBundle.times[idx] && targetBundle.times[idx].short) || (this.curFrameTime ? this.curFrameTime.short : '')
         const yyFallback = (targetBundle.riverStations || [])[0]
         return (targetBundle.leveeSegments || []).map((lv) => {
           const st = (targetBundle.riverStations || []).find((s) => s.key === lv.stationKey) || yyFallback
@@ -4240,7 +5567,7 @@
             clearTimeout(this._summaryCopyTimer)
             this._summaryCopyTimer = setTimeout(() => { this.diagSummaryCopied = false }, 1800)
           }
-          ArcoVue.Message.success(isRef ? '已复制对比方案简报' : '已复制方案简报')
+          ArcoVue.Message.success(isRef ? (this.isObservedRef ? '已复制历史实况简报' : '已复制对比方案简报') : '已复制方案简报')
         }
         if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
           navigator.clipboard.writeText(text).then(done).catch(() => {
@@ -4455,13 +5782,13 @@
             isRefSide: false,
           })
         }
-        if (this.isDualCompareActive && this._leafletCompareMap && this._compareOverlayGroup && this.refBundle) {
+        if (this.isDualCompareActive && this._leafletCompareMap && this._compareOverlayGroup && this.dualRefBundle) {
           this._renderOverlaysToTarget({
             overlayGroup: this._compareOverlayGroup,
             rainLayerGroup: this._compareRainLayerGroup,
             rainRenderer: this._compareRainRenderer,
-            targetBundle: this.refBundle,
-            targetRun: this.refRun,
+            targetBundle: this.dualRefBundle,
+            targetRun: this.dualRefRun,
             isRefSide: true,
           })
         }
@@ -4469,7 +5796,9 @@
       _renderOverlaysToTarget({ overlayGroup, rainLayerGroup, rainRenderer, targetBundle, targetRun, isRefSide }) {
         if (!overlayGroup || !targetBundle) return
         overlayGroup.clearLayers()
-        const idx = Math.min(this.frameIdx, Math.max(0, targetBundle.times.length - 1))
+        const isObsSide = Boolean(targetBundle.isObservedBundle)
+        const rawIdx = Math.min(this.frameIdx, Math.max(0, targetBundle.times.length - 1))
+        const idx = (isObsSide && targetBundle.obsEndIdx != null) ? Math.min(rawIdx, targetBundle.obsEndIdx) : rawIdx
         const sel = isRefSide ? null : this.mapPopup
         const showPanel = !!this.diagShowInfoPanels
         const markerHtml = M.stationMarkerHtml || (() => '')
@@ -4504,7 +5833,7 @@
           const riverColor = yyLv >= yySt.ensure ? '#F53F3F' : yyLv >= yySt.warn ? '#F7BA1E' : '#165DFF'
           const mainRiver = L.polyline(DIAG_GEO.mainRiverLine || [], { color: riverColor, weight: 4.5, opacity: 0.85 })
           mainRiver.on('click', () => this.openMapPopup('river', 'st-yy', false))
-          mainRiver.bindTooltip(`姚江干流 · 余姚站当前帧 ${yyLv}m（点击查看预报趋势）`, { sticky: true })
+          mainRiver.bindTooltip(`姚江干流 · 余姚站${isObsSide ? '实测帧' : '当前帧'} ${yyLv}m（点击查看过程趋势）`, { sticky: true })
           mainRiver.addTo(overlayGroup)
         }
 
@@ -4642,7 +5971,7 @@
         }
 
         const showOverviewStats = this.isOverviewFrame
-        const showAdvice = !showOverviewStats && !!this.diagShowDispatchAdvice
+        const showAdvice = !showOverviewStats && !isObsSide && !!this.diagShowDispatchAdvice
         const curRelH = Number((this.curFrameTime && this.curFrameTime.relHour) || 0)
         const stageT1 = Number((this.task && this.task.stageT1) || 14)
         const stageT2 = Number((this.task && this.task.stageT2) || 42)
@@ -4657,10 +5986,10 @@
             const st = M.reservoirLevelStatus ? M.reservoirLevelStatus(r.spec, evalLv) : { label: '正常', color: HYDRO_ICON_GREEN }
             const lines = showOverviewStats
               ? [
-                `最高水位：${Number(r.stats.maxLevel).toFixed(2)}m`,
+                `${isObsSide ? '实测最高' : '最高水位'}：${Number(r.stats.maxLevel).toFixed(2)}m`,
                 `峰现时间：${fmtPeakTime(r.stats.maxLevelTime)}`,
               ]
-              : [`当前：${Number(curPt.level).toFixed(2)}m · 出库 ${Number(curPt.outflow).toFixed(0)}m³/s`]
+              : [`${isObsSide ? '实测' : '当前'}：${Number(curPt.level).toFixed(2)}m · 出库 ${Number(curPt.outflow).toFixed(0)}m³/s`]
             if (showAdvice) {
               const ad = (r.advices || []).find((a) => a.stageKey === curStageKey) || (r.advices || [])[0]
               const edited = !isRefSide && this.adviceEdits && this.adviceEdits[`${r.spec.key}::${curStageKey}`]
@@ -4690,10 +6019,10 @@
             const lvSt = M.riverLevelStatus ? M.riverLevelStatus(st, evalLv) : { label: '正常', color: HYDRO_ICON_GREEN }
             const lines = showOverviewStats
               ? [
-                `最高水位：${Number(st.maxLevel).toFixed(2)}m`,
+                `${isObsSide ? '实测最高' : '最高水位'}：${Number(st.maxLevel).toFixed(2)}m`,
                 `峰现时间：${fmtPeakTime(st.maxTime)}`,
               ]
-              : [`当前：${Number(curLv).toFixed(2)}m（警/保 ${st.warn}/${st.ensure}）`]
+              : [`${isObsSide ? '实测' : '当前'}：${Number(curLv).toFixed(2)}m（警/保 ${st.warn}/${st.ensure}）`]
             const html = markerHtml('river', {
               name: st.name,
               badge: lvSt.label,
@@ -4789,10 +6118,10 @@
             const headDiff = hasInner ? S.round(Number(curPt.innerLevel) - Number(curPt.total), 2) : null
             const lines = showOverviewStats
               ? [
-                `最高潮位：${Number(td.maxTide).toFixed(2)}m`,
+                `${isObsSide ? '实测最高潮位' : '最高潮位'}：${Number(td.maxTide).toFixed(2)}m`,
                 `峰现时间：${fmtPeakTime(td.maxTideTime)}`,
               ]
-              : [`当前：${Number(curPt.total).toFixed(2)}m` + (headDiff != null ? `（差 ${headDiff >= 0 ? '+' : ''}${headDiff}m）` : '')]
+              : [`${isObsSide ? '实测' : '当前'}：${Number(curPt.total).toFixed(2)}m` + (headDiff != null ? `（差 ${headDiff >= 0 ? '+' : ''}${headDiff}m）` : '')]
             const badgeText = showOverviewStats ? (hasWindow ? '可自排' : '顶托') : (isBack ? '顶托' : '可自排')
             const pinColor = showOverviewStats ? (hasWindow ? '#0FC6C2' : '#FF7D00') : (isBack ? '#FF7D00' : '#0FC6C2')
             const html = markerHtml('tide', {
@@ -4818,7 +6147,9 @@
         const t = this.task
         const r = this.run
         const nextScope = S.runScope(t, r)
-        if (t && !t.runs.some((x) => x.id === this.refRunId && S.runScope(t, x) === nextScope)) this.refRunId = ''
+        if (t && this.refRunId !== OBSERVED_REF_ID && !t.runs.some((x) => x.id === this.refRunId && S.runScope(t, x) === nextScope)) {
+          this.refRunId = this.showObserved ? OBSERVED_REF_ID : ''
+        }
         if (S.isReservoirOnlyScope(nextScope) && PLAIN_TABS.includes(this.activeTab)) this.activeTab = 'reservoir'
         if (nextScope === 'plain' && this.activeTab === 'reservoir') this.activeTab = 'river'
         if (nextScope !== 'coupled' && this.resSideTab === 'stagger') this.resSideTab = 'table'
@@ -4832,7 +6163,7 @@
         if (this.playTimer) { clearInterval(this.playTimer); this.playTimer = null }
         this.playing = false
         this.playStep = 0
-        history.replaceState(null, '', S.navUrl('forecast2-diagnosis.html', this.taskId, this.runId))
+        history.replaceState(null, '', S.navUrl(DIAG_PAGE_CFG.pageFile, this.taskId, this.runId))
       },
       setPlaySpeed(spd) {
         this.playSpeed = Number(spd || 1)
@@ -4881,6 +6212,13 @@
         }
         this.playStep = next
       },
+      jumpToObsHorizon() {
+        if (!this.observedBundle) return
+        const obsH = this.observedBundle.obsHorizon != null ? Number(this.observedBundle.obsHorizon) : 0
+        if (this.playTimer) { clearInterval(this.playTimer); this.playTimer = null }
+        this.playing = false
+        this.playStep = Math.max(0, Math.min(this.playMaxStep, obsH))
+      },
       jumpToPeak() {
         if (!this.bundle) return
         const s = this.bundle.riverStations[0].series
@@ -4896,67 +6234,30 @@
         this.playStep = idx >= this.t0Idx ? (idx - this.t0Idx) : 6
         ArcoVue.Message.info(`已定位至${g.name}有效候潮自排窗口（${this.bundle.times[this.frameIdx].short}）`)
       },
-      toggleDiagSummary() {
-        const next = !this.diagSummaryOpen
-        this.diagSummaryOpen = next
+      selectDiagRightTab(tab) {
+        this.diagRightTab = tab
+        this.diagRightOpen = true
+      },
+      toggleDiagRightPanel() {
+        const next = !this.diagRightOpen
+        this.diagRightOpen = next
         if (this.isDualCompareActive) {
-          this.refDiagSummaryOpen = next
-          if (next) {
-            this.diagOverviewOpen = false
-            this.refDiagOverviewOpen = false
-          }
-          return
-        }
-        if (!next) {
-          this.diagOverviewOpen = true
-        } else {
-          this.diagOverviewOpen = false
+          this.refDiagRightOpen = next
         }
       },
-      toggleDiagOverview() {
-        const next = !this.diagOverviewOpen
-        this.diagOverviewOpen = next
+      selectRefDiagRightTab(tab) {
+        this.refDiagRightTab = tab
+        this.refDiagRightOpen = true
+      },
+      toggleRefDiagRightPanel() {
+        const next = !this.refDiagRightOpen
+        this.refDiagRightOpen = next
         if (this.isDualCompareActive) {
-          this.refDiagOverviewOpen = next
-          if (next) {
-            this.diagSummaryOpen = false
-            this.refDiagSummaryOpen = false
-          }
-          return
-        }
-        if (next) {
-          this.diagSummaryOpen = false
+          this.diagRightOpen = next
         }
       },
-      toggleRefDiagSummary() {
-        const next = !this.refDiagSummaryOpen
-        this.refDiagSummaryOpen = next
-        if (this.isDualCompareActive) {
-          this.diagSummaryOpen = next
-          if (next) {
-            this.diagOverviewOpen = false
-            this.refDiagOverviewOpen = false
-          }
-          return
-        }
-        if (next) {
-          this.refDiagOverviewOpen = false
-        }
-      },
-      toggleRefDiagOverview() {
-        const next = !this.refDiagOverviewOpen
-        this.refDiagOverviewOpen = next
-        if (this.isDualCompareActive) {
-          this.diagOverviewOpen = next
-          if (next) {
-            this.diagSummaryOpen = false
-            this.refDiagSummaryOpen = false
-          }
-          return
-        }
-        if (next) {
-          this.refDiagSummaryOpen = false
-        }
+      goPage(href) {
+        if (href) location.href = href
       },
       openCrossModal() {
         this.crossModal.visible = !this.crossModal.visible
@@ -5078,6 +6379,10 @@
         this.step1TablePage = 1
         const rows = this.step1AllGroups[cat] || []
         this.step1SelectedKey = rows[0] ? rows[0].key : ''
+      },
+      drillToStep1(cat) {
+        this.activeTab = 'step1'
+        if (cat) this.switchStep1Cat(cat)
       },
       selectStep1Row(rec) {
         if (rec && rec.key) this.step1SelectedKey = rec.key
@@ -5517,7 +6822,7 @@
         this.cascadeRenderKey += 1
         S.saveState(this.state)
         this.reverseDrawer.visible = false
-        history.replaceState(null, '', S.navUrl('forecast2-diagnosis.html', this.task.id, optId))
+        history.replaceState(null, '', S.navUrl(DIAG_PAGE_CFG.pageFile, this.task.id, optId))
         this.$nextTick(() => {
           this.cascadeRenderKey += 1
           if (this.activeTab === 'map') this.renderLeafletOverlays()
@@ -5798,7 +7103,7 @@
         if (baseRun) this.refRunId = baseRun.id
         S.saveState(this.state)
         this.roundingDrawer.visible = false
-        history.replaceState(null, '', S.navUrl('forecast2-diagnosis.html', this.task.id, landId))
+        history.replaceState(null, '', S.navUrl(DIAG_PAGE_CFG.pageFile, this.task.id, landId))
         this.$nextTick(() => { if (this.activeTab === 'map') this.renderLeafletOverlays() })
         ArcoVue.Message.success('正算圆整计算完成！各项工程参数均已合规，可打开调度建议单或进入方案比选')
       },
@@ -5813,7 +7118,9 @@
       },
       // 研判页头部「更多」下拉分发
       onToolbarMoreSelect(val) {
-        if (val === 'scheme') this.goSchemeMaker()
+        if (val === 'optimize') this.openOptimizeDrawer()
+        else if (val === 'reverse') this.openReverseDrawer()
+        else if (val === 'scheme') this.goSchemeMaker()
         else if (val === 'decision') this.goDecision()
         else if (val === 'advice') this.openAdviceGenerator()
         else if (val === 'plain') this.goPlainFromReservoir()
@@ -6202,7 +7509,7 @@
           S.saveState(this.state)
           d.calculating = false
           d.visible = false
-          history.replaceState(null, '', S.navUrl('forecast2-diagnosis.html', this.task.id, optId))
+          history.replaceState(null, '', S.navUrl(DIAG_PAGE_CFG.pageFile, this.task.id, optId))
           this.$nextTick(() => { if (this.activeTab === 'map') this.renderLeafletOverlays() })
           ArcoVue.Message.success(`二次调度方案「${newName}」已生成并切换展示，原方案已自动设为对比方案`)
         }, 420)
@@ -6246,6 +7553,12 @@
         location.href = './forecast2-replay.html' + (this.replayBackId ? ('?replay=' + encodeURIComponent(this.replayBackId) + '&tab=trial') : '')
       },
       goTasks() { location.href = './forecast2-tasks.html' },
+      goWarningReleaseCreate() {
+        const params = new URLSearchParams()
+        params.set('action', 'create')
+        if (this.task && this.task.eventId) params.set('eventId', this.task.eventId)
+        location.href = './field-warning-release.html?' + params.toString()
+      },
       openAdviceGenerator() {
         if (!this.task || !this.run || !this.bundle) return
         if (this.isReverseRun) {
@@ -6466,7 +7779,7 @@
           this.cascadeRenderKey += 1
           this.playStep = 0
           this.playing = false
-          history.replaceState(null, '', S.navUrl('forecast2-diagnosis.html', taskId, runId))
+          history.replaceState(null, '', S.navUrl(DIAG_PAGE_CFG.pageFile, taskId, runId))
 
           list.push({
             id: 'ROLL-' + Date.now().toString().slice(-6),
@@ -6536,61 +7849,47 @@
                   </span>
                 </template>
               </a-cascader>
-            </div>
-            <div class="pro-toolbar-right f2-diag-head-right">
-              <div v-if="!isReplayTask" class="f2-diag-roll-inline" role="region" aria-label="自动滚动预报控制" :title="'关联场次：' + activeRollingEvent.name">
-                <span class="f2-diag-roll-label">自动滚动</span>
-                <a-switch :model-value="rollPolicy.enabled" size="small" @change="onRollMasterSwitch" />
-                <span class="f2-sub-meta f2-diag-roll-next" :title="nextRollLabel">{{ nextRollLabel }}</span>
-                <a-button size="mini" @click="openRollPolicyDrawer">
-                  <template #icon><icon-settings /></template>
-                  策略配置
-                </a-button>
-                <a-button size="mini" type="primary" :loading="isRollingNow" @click="triggerRollNow">
-                  <template #icon><icon-sync /></template>
-                  立即计算
-                </a-button>
-              </div>
-              <a-button v-if="isReplayTask" type="outline" size="small" @click="backToReplay">
-                返回洪后复盘
-              </a-button>
-              <a-button v-if="!isReverseRun && run.status === 'success'" type="primary" size="small" @click="openOptimizeDrawer">
-                <template #icon><icon-settings /></template>
-                调度优化
-              </a-button>
-              <a-button v-if="!isReverseRun && run.status === 'success'" type="outline" size="small" @click="openReverseDrawer">
-                <template #icon><icon-sliders /></template>
-                目标反算
-              </a-button>
               <a-tooltip v-if="isReverseRun" :content="'检出 ' + reverseIssueCounts.hard + ' 项硬不合规、' + reverseIssueCounts.deviation + ' 项工程偏离，点击执行正算圆整'" position="bottom">
                 <a-button type="primary" size="small" @click="openRoundingDrawer">
                   <template #icon><icon-safe /></template>
                   正算圆整
                 </a-button>
               </a-tooltip>
-              <a-dropdown v-if="run.status === 'success'" trigger="click" position="br" @select="onToolbarMoreSelect">
-                <a-button size="small">
-                  更多 <icon-down style="margin-left:3px;" />
+              <template v-if="!isIntegratedMode && run.status === 'success'">
+                <a-button v-if="!isReverseRun" size="small" @click="onToolbarMoreSelect('optimize')">
+                  <template #icon><icon-settings /></template>
+                  调度优化
                 </a-button>
-                <template #content>
-                  <a-doption value="decision">
-                    <template #icon><icon-flow /></template>
-                    方案比选
-                  </a-doption>
-                  <a-doption v-if="!isReplayTask" value="advice">
-                    <template #icon><icon-file /></template>
-                    调度建议单
-                  </a-doption>
-                  <a-doption v-if="isResOnlyScope && !isReplayTask" value="plain">
-                    <template #icon><icon-swap /></template>
-                    转平原计算
-                  </a-doption>
-                  <a-doption v-if="(activeScope === 'coupled' || activeScope === 'plain') && !isReplayTask" value="watershed">
-                    <template #icon><icon-swap /></template>
-                    转小流域预报
-                  </a-doption>
-                </template>
-              </a-dropdown>
+                <a-button v-if="!isReverseRun" size="small" @click="onToolbarMoreSelect('reverse')">
+                  <template #icon><icon-sliders /></template>
+                  目标反算
+                </a-button>
+                <a-button v-if="!isReplayTask" size="small" @click="onToolbarMoreSelect('advice')">
+                  <template #icon><icon-file /></template>
+                  调度建议单
+                </a-button>
+                <a-button v-if="isResOnlyScope && !isReplayTask" size="small" @click="onToolbarMoreSelect('plain')">
+                  <template #icon><icon-swap /></template>
+                  转平原计算
+                </a-button>
+                <a-button v-if="(activeScope === 'coupled' || activeScope === 'plain') && !isReplayTask" size="small" @click="onToolbarMoreSelect('watershed')">
+                  <template #icon><icon-swap /></template>
+                  转小流域预报
+                </a-button>
+              </template>
+            </div>
+            <div v-if="isReplayTask || isIntegratedMode" class="pro-toolbar-right f2-diag-head-right">
+              <a-button v-if="isIntegratedMode" size="small" @click="goPage('./field-warning-release.html')">
+                <template #icon><icon-list /></template>
+                预警发布记录
+              </a-button>
+              <a-button v-if="isIntegratedMode" type="primary" status="warning" size="small" @click="goWarningReleaseCreate">
+                <template #icon><icon-field-warning /></template>
+                发起预警发布
+              </a-button>
+              <a-button v-if="isReplayTask" type="outline" size="small" @click="backToReplay">
+                返回洪后复盘
+              </a-button>
             </div>
           </div>
 
@@ -6616,35 +7915,204 @@
                 >
                   {{ isDualCompareActive ? '退出双视口' : '双视口对比' }}
                 </a-button>
+                <a-button
+                  v-if="run.status === 'success'"
+                  size="small"
+                  @click="goDecision"
+                >
+                  <template #icon><icon-flow /></template>
+                  方案比选
+                </a-button>
               </a-space>
             </template>
 
             <!-- ==================== TAB 1：态势研判（Leaflet） ==================== -->
             <a-tab-pane key="map" title="综合研判">
               <div class="f2-diag-map-grid">
-                <div class="f2-leaflet-wrap" :class="{ 'is-dual': isDualCompareActive, 'is-layers-open': diagLayersOpen, 'is-summary-open': diagSummaryOpen, 'is-cross-open': crossModal.visible && showPlainTabs, 'is-overview-open': diagOverviewOpen, 'is-right-open': diagSummaryOpen || diagOverviewOpen }">
+                <div class="f2-leaflet-wrap" :class="{ 'is-dual': isDualCompareActive, 'is-layers-open': diagLayersOpen, 'is-cross-open': crossModal.visible && showPlainTabs, 'is-right-open': diagRightOpen }">
                   <div class="f2-leaflet-stage" :class="{ 'is-dual': isDualCompareActive }">
-                    <div class="f2-leaflet-pane f2-leaflet-pane--left" :class="{ 'is-pane-right-open': diagSummaryOpen || diagOverviewOpen }">
+                    <div class="f2-leaflet-pane f2-leaflet-pane--left" :class="{ 'is-pane-right-open': diagRightOpen }">
                       <div ref="leafletMap" class="f2-leaflet-canvas"></div>
-                      <div v-if="isDualCompareActive" class="f2-dual-corner-tag is-cur">原方案：{{ run ? run.name : '' }}</div>
+                      <div v-if="isDualCompareActive" class="f2-dual-corner-tag is-cur">{{ isObservedRef ? '预报方案' : '原方案' }}：{{ run ? run.name : '' }}</div>
 
-                      <!-- 左侧/主视口「方案简报 + 概览统计」（单视口展示当前方案，双视口展示原方案） -->
-                      <div v-if="diagConclusionReport || diagOverviewData" class="f2-diag-right-stack">
+                      <!-- 左侧/主视口右侧整合面板：Tab 切换（四预研判默认「四预统计」，正反正调优含「方案简报 / 概览统计」） -->
+                      <div v-if="diagConclusionReport || diagOverviewData || isIntegratedMode" class="f2-diag-right-stack">
                         <section
-                          v-if="diagConclusionReport"
-                          class="f2-diag-summary-pop"
-                          :class="{ 'is-collapsed': !diagSummaryOpen }"
+                          class="f2-diag-unified-panel"
+                          :class="{ 'is-collapsed': !diagRightOpen }"
                           role="region"
-                          aria-label="原方案简报"
+                          aria-label="右侧研判信息面板"
                         >
-                          <div class="f2-map-panel-head f2-diag-summary-head">
-                            <span>方案简报</span>
+                          <div class="f2-diag-unified-head">
+                            <div class="f2-diag-unified-tabs" role="tablist">
+                              <button
+                                v-if="isIntegratedMode"
+                                type="button"
+                                role="tab"
+                                class="f2-diag-unified-tab"
+                                :class="{ 'is-active': diagRightTab === 'fourPre' }"
+                                :aria-selected="diagRightTab === 'fourPre'"
+                                @click="selectDiagRightTab('fourPre')"
+                              >四预统计</button>
+                              <button
+                                type="button"
+                                role="tab"
+                                class="f2-diag-unified-tab"
+                                :class="{ 'is-active': diagRightTab === 'overview' }"
+                                :aria-selected="diagRightTab === 'overview'"
+                                @click="selectDiagRightTab('overview')"
+                              >概览统计</button>
+                              <button
+                                type="button"
+                                role="tab"
+                                class="f2-diag-unified-tab"
+                                :class="{ 'is-active': diagRightTab === 'summary' }"
+                                :aria-selected="diagRightTab === 'summary'"
+                                @click="selectDiagRightTab('summary')"
+                              >方案简报</button>
+                            </div>
                             <div class="f2-diag-summary-actions">
-                              <button type="button" class="f2-summary-action-btn" @click="copyDiagSummary(false)">{{ diagSummaryCopied ? '已复制' : '复制' }}</button>
-                              <button type="button" class="f2-summary-action-btn" @click="toggleDiagSummary">{{ diagSummaryOpen ? '收起' : '展开' }}</button>
+                              <button
+                                v-if="diagRightOpen && diagRightTab === 'summary' && diagConclusionReport"
+                                type="button"
+                                class="f2-summary-action-btn"
+                                @click="copyDiagSummary(false)"
+                              >{{ diagSummaryCopied ? '已复制' : '复制' }}</button>
+                              <button type="button" class="f2-summary-action-btn" @click="toggleDiagRightPanel">{{ diagRightOpen ? '收起' : '展开' }}</button>
                             </div>
                           </div>
-                          <div v-if="diagSummaryOpen" class="f2-diag-summary-body">
+
+                          <!-- Tab：四预统计（预报 / 预警 / 预案，仅四预研判展示并默认选中） -->
+                          <div v-if="diagRightOpen && isIntegratedMode && diagRightTab === 'fourPre'" class="f2-diag-unified-body f2-fourpre-body">
+                            <section class="f2-fourpre-sec">
+                              <div class="f2-fourpre-sec-head">
+                                <span class="f2-fourpre-sec-title"><i></i>预报</span>
+                                <span class="f2-fourpre-sec-meta">{{ fourPreStats.forecast.eventName }} · 预见期 {{ fourPreStats.forecast.leadHours }}h</span>
+                                <button type="button" class="f2-fourpre-link" @click="drillToStep1('riverZone')">降雨入流</button>
+                              </div>
+                              <div class="f2-fourpre-grid-3">
+                                <div class="f2-fourpre-kpi is-clickable" title="点击查看全市与河区降雨入流过程" @click="drillToStep1('admin')">
+                                  <span class="f2-fourpre-kpi-label">预报面雨量</span>
+                                  <strong class="f2-fourpre-kpi-val is-primary">{{ fourPreStats.forecast.areaRain }}<small>mm</small></strong>
+                                  <span class="f2-fourpre-kpi-sub">最大 {{ fourPreStats.forecast.maxRain }} mm/h</span>
+                                </div>
+                                <div class="f2-fourpre-kpi is-clickable" title="点击查看产汇流洪峰过程" @click="drillToStep1('admin')">
+                                  <span class="f2-fourpre-kpi-label">产汇流洪峰</span>
+                                  <strong class="f2-fourpre-kpi-val is-primary">{{ fourPreStats.forecast.peakFlow }}<small>m³/s</small></strong>
+                                  <span class="f2-fourpre-kpi-sub">峰现 {{ fourPreStats.forecast.peakFlowTime }}</span>
+                                </div>
+                                <div class="f2-fourpre-kpi is-clickable" title="点击查看总产流量与径流系数" @click="drillToStep1('admin')">
+                                  <span class="f2-fourpre-kpi-label">总产流量</span>
+                                  <strong class="f2-fourpre-kpi-val">{{ fourPreStats.forecast.totalVolWan }}<small>万m³</small></strong>
+                                  <span class="f2-fourpre-kpi-sub">径流系数 {{ fourPreStats.forecast.runoffCoef }}</span>
+                                </div>
+                              </div>
+                              <div class="f2-fourpre-grid-2">
+                                <div class="f2-fourpre-kpi is-clickable" title="点击查看四库库区降雨入流明细" @click="drillToStep1('reservoir')">
+                                  <span class="f2-fourpre-kpi-label">四库入库总来水</span>
+                                  <strong class="f2-fourpre-kpi-val">{{ fourPreStats.forecast.resVolSum }}<small>万m³</small></strong>
+                                  <span class="f2-fourpre-kpi-sub">合成入峰 {{ fourPreStats.forecast.resPeakSum }} m³/s</span>
+                                </div>
+                                <div class="f2-fourpre-kpi is-clickable" title="点击查看六大河区降雨入流明细" @click="drillToStep1('riverZone')">
+                                  <span class="f2-fourpre-kpi-label">最大降雨河区</span>
+                                  <strong class="f2-fourpre-kpi-val f2-fourpre-text-val is-primary">{{ fourPreStats.forecast.topZoneName }} · {{ fourPreStats.forecast.topZoneRain }}<small>mm</small></strong>
+                                  <span class="f2-fourpre-kpi-sub">入流洪峰 {{ fourPreStats.forecast.topZonePeak }} m³/s</span>
+                                </div>
+                              </div>
+                            </section>
+
+                            <section class="f2-fourpre-sec">
+                              <div class="f2-fourpre-sec-head">
+                                <span class="f2-fourpre-sec-title is-warn"><i></i>预警</span>
+                                <span class="f2-fourpre-sec-meta">{{ fourPreStats.warning.scopeNote }}</span>
+                              </div>
+                              <div class="f2-fourpre-grid-3">
+                                <div class="f2-fourpre-kpi is-clickable" title="点击查看水库六维统计" @click="drillReservoirByRisk('flood')">
+                                  <span class="f2-fourpre-kpi-label">水库超汛限</span>
+                                  <strong class="f2-fourpre-kpi-val" :class="{ 'is-warn': fourPreStats.warning.resOverFlood > 0 }">{{ fourPreStats.warning.resOverFlood }}<small>/{{ fourPreStats.warning.resTotal }}座</small></strong>
+                                  <span class="f2-fourpre-kpi-sub">超设计 {{ fourPreStats.warning.resOverDesign }} 座</span>
+                                </div>
+                                <div class="f2-fourpre-kpi is-clickable" title="点击筛选超警戒水位站" @click="drillToPlain('river', 'overWarn')">
+                                  <span class="f2-fourpre-kpi-label">河道超警 / 超保</span>
+                                  <strong class="f2-fourpre-kpi-val" :class="{ 'is-danger': fourPreStats.warning.riverOverGuar > 0, 'is-warn': fourPreStats.warning.riverOverGuar === 0 && fourPreStats.warning.riverOverWarn > 0 }">{{ fourPreStats.warning.riverOverWarn }}<small> / {{ fourPreStats.warning.riverOverGuar }} 站</small></strong>
+                                  <span class="f2-fourpre-kpi-sub">共 {{ fourPreStats.warning.riverTotal }} 站</span>
+                                </div>
+                                <div class="f2-fourpre-kpi is-clickable" title="点击查看堤防风险" @click="drillToPlain('levee', 'all')">
+                                  <span class="f2-fourpre-kpi-label">高风险堤防</span>
+                                  <strong class="f2-fourpre-kpi-val" :class="{ 'is-danger': fourPreStats.warning.highRiskLeveeCount > 0 }">{{ fourPreStats.warning.highRiskLeveeCount }}<small>段</small></strong>
+                                  <span class="f2-fourpre-kpi-sub">累计 {{ fourPreStats.warning.highRiskLeveeKm }} km</span>
+                                </div>
+                              </div>
+                              <div class="f2-fourpre-impact-box">
+                                <div class="f2-fourpre-impact-head">
+                                  <span class="f2-fourpre-impact-title">受灾影响统计</span>
+                                  <button type="button" class="f2-fourpre-link" @click="goPage('./emergency-objects.html')">应急对象</button>
+                                </div>
+                                <div class="f2-fourpre-grid-3">
+                                  <div class="f2-fourpre-kpi" :title="fourPreStats.warning.impact.townNamesText">
+                                    <span class="f2-fourpre-kpi-label">影响镇街</span>
+                                    <strong class="f2-fourpre-kpi-val" :class="{ 'is-warn': fourPreStats.warning.impact.townCount > 0 }">{{ fourPreStats.warning.impact.townCount }}<small>个</small></strong>
+                                  </div>
+                                  <div class="f2-fourpre-kpi">
+                                    <span class="f2-fourpre-kpi-label">风险易涝点</span>
+                                    <strong class="f2-fourpre-kpi-val" :class="{ 'is-danger': fourPreStats.warning.impact.highFloodCount > 0 }">{{ fourPreStats.warning.impact.floodCount }}<small>处</small></strong>
+                                    <span class="f2-fourpre-kpi-sub">高风险 {{ fourPreStats.warning.impact.highFloodCount }} 处</span>
+                                  </div>
+                                  <div class="f2-fourpre-kpi" :title="'按高程 ' + fourPreStats.warning.impact.elevText + ' 统计受影响镇街内防护对象'">
+                                    <span class="f2-fourpre-kpi-label">敏感防护对象</span>
+                                    <strong class="f2-fourpre-kpi-val" :class="{ 'is-danger': fourPreStats.warning.impact.keyObjTotal > 0 }">{{ fourPreStats.warning.impact.keyObjTotal }}<small>处</small></strong>
+                                    <span class="f2-fourpre-kpi-sub">避灾点 {{ fourPreStats.warning.impact.shelterCount }} 处</span>
+                                  </div>
+                                </div>
+                                <div v-if="fourPreStats.warning.impact.breakdown.length" class="f2-fourpre-impact-chips">
+                                  <span v-for="item in fourPreStats.warning.impact.breakdown" :key="item.key" class="f2-fourpre-impact-chip">
+                                    {{ item.label }}<b>{{ item.count }}</b>
+                                  </span>
+                                </div>
+                              </div>
+                            </section>
+
+                            <section class="f2-fourpre-sec">
+                              <div class="f2-fourpre-sec-head">
+                                <span class="f2-fourpre-sec-title is-ok"><i></i>预案</span>
+                                <span class="f2-fourpre-sec-meta">{{ fourPreStats.plan.seasonMode }}</span>
+                                <div class="f2-fourpre-head-links">
+                                  <button type="button" class="f2-fourpre-link" @click="goPage('./dispatch-parameter-schemes.html')">预案管理</button>
+                                  <button type="button" class="f2-fourpre-link" @click="goPage('./forecast2-orders.html')">调令管理</button>
+                                </div>
+                              </div>
+                              <div class="f2-fourpre-grid-3">
+                                <div class="f2-fourpre-kpi">
+                                  <span class="f2-fourpre-kpi-label">联合 / 单工程预案</span>
+                                  <strong class="f2-fourpre-kpi-val is-primary">{{ fourPreStats.plan.jointCount }}<small> / {{ fourPreStats.plan.singleCount }}</small></strong>
+                                  <span class="f2-fourpre-kpi-sub">库{{ fourPreStats.plan.resSchemeCount }}·闸{{ fourPreStats.plan.gateSchemeCount }}·泵{{ fourPreStats.plan.pumpSchemeCount }}</span>
+                                </div>
+                                <div class="f2-fourpre-kpi">
+                                  <span class="f2-fourpre-kpi-label">关联建议单</span>
+                                  <strong class="f2-fourpre-kpi-val">{{ fourPreStats.plan.adviceCount }}<small> 份</small></strong>
+                                </div>
+                                <div class="f2-fourpre-kpi">
+                                  <span class="f2-fourpre-kpi-label">调令（生效/总）</span>
+                                  <strong class="f2-fourpre-kpi-val" :class="{ 'is-ok': fourPreStats.plan.activeOrderCount > 0 }">{{ fourPreStats.plan.activeOrderCount }}<small> / {{ fourPreStats.plan.orderCount }}</small></strong>
+                                </div>
+                              </div>
+                              <div class="f2-fourpre-plan-cur">
+                                <div class="f2-fourpre-plan-cur-row">
+                                  <span class="f2-fourpre-kpi-label">当前引用预案</span>
+                                  <strong class="f2-fourpre-plan-name" :title="fourPreStats.plan.currentPresetName">{{ fourPreStats.plan.currentPresetName }}</strong>
+                                </div>
+                                <div v-if="fourPreStats.plan.reservoirItems.length" class="f2-fourpre-chip-grid">
+                                  <div v-for="ri in fourPreStats.plan.reservoirItems" :key="ri.key" class="f2-fourpre-chip" :title="ri.name + '水库：' + ri.schemeName">
+                                    <span>{{ ri.name }}</span>
+                                    <b>{{ ri.modeLabel }}</b>
+                                  </div>
+                                </div>
+                              </div>
+                            </section>
+                          </div>
+
+                          <!-- Tab：方案简报 -->
+                          <div v-else-if="diagRightOpen && diagRightTab === 'summary' && diagConclusionReport" class="f2-diag-unified-body f2-diag-summary-body">
                             <p class="f2-diag-summary-lead">{{ diagConclusionReport.leadLine }}</p>
                             <div v-for="sec in diagConclusionReport.sections" :key="sec.title" class="f2-diag-summary-sec">
                               <div class="f2-diag-summary-sec-title">{{ sec.title }}</div>
@@ -6653,23 +8121,12 @@
                               </div>
                             </div>
                           </div>
-                        </section>
 
-                        <div
-                          v-if="diagOverviewData"
-                          class="f2-corner-pop f2-diag-overview-pop f2-forecast-summary"
-                          :class="{ 'is-collapsed': !diagOverviewOpen }"
-                          role="region"
-                          aria-label="原方案概览统计面板"
-                        >
-                          <div class="f2-nonblock-popup-head f2-corner-pop-head f2-diag-overview-head">
-                            <div class="f2-corner-pop-title">
-                              <span>概览统计</span>
-                              <span class="f2-ov-time">{{ (task.t0 || '—').slice(0, 16) }} 起报</span>
+                          <!-- Tab：概览统计 -->
+                          <div v-else-if="diagRightOpen && diagRightTab === 'overview' && diagOverviewData" class="f2-diag-unified-body f2-overview-body">
+                            <div class="f2-ov-time-bar">
+                              <span>{{ (task.t0 || '—').slice(0, 16) }} 起报</span>
                             </div>
-                            <button type="button" class="f2-summary-action-btn" @click="toggleDiagOverview">{{ diagOverviewOpen ? '收起' : '展开' }}</button>
-                          </div>
-                          <div v-if="diagOverviewOpen" class="f2-corner-pop-body f2-overview-body">
                             <div class="f2-ov-rain">
                               <span title="起报前24小时全市面雨量，原型采用模拟历史过程"><i class="pro-fa-icon fa-sharp fa-light fa-cloud-rain" aria-hidden="true"></i>前24h（模拟） <strong>{{ diagOverviewData.historyRain }}</strong> mm</span>
                               <span><i class="pro-fa-icon fa-sharp fa-light fa-cloud-showers" aria-hidden="true"></i>预报{{ task.leadHours }}h面雨量 <strong>{{ diagOverviewData.areaRain }}</strong> mm</span>
@@ -6762,31 +8219,60 @@
                               </div>
                             </section>
                           </div>
-                        </div>
+                        </section>
                       </div>
                     </div>
 
-                    <div v-if="isDualCompareActive" class="f2-leaflet-pane f2-leaflet-pane--right" :class="{ 'is-pane-right-open': refDiagSummaryOpen || refDiagOverviewOpen }">
+                    <div v-if="isDualCompareActive" class="f2-leaflet-pane f2-leaflet-pane--right" :class="{ 'is-pane-right-open': refDiagRightOpen }">
                       <div ref="leafletCompareMap" class="f2-leaflet-canvas"></div>
-                      <div class="f2-dual-corner-tag is-ref">对比方案：{{ refRun ? refRun.name : '' }}</div>
+                      <div class="f2-dual-corner-tag" :class="isObservedRef ? 'is-obs' : 'is-ref'">
+                        {{ isObservedRef ? ('历史实况：' + (observedRun ? observedRun.windowLabel : '')) : ('对比方案：' + (refRun ? refRun.name : '')) }}
+                      </div>
+                      <div v-if="isDualObsBeyondHorizon" class="f2-dual-obs-freeze-tip" role="status">
+                        <span>当前 {{ curFrameTime.short }}（+{{ curFrameTime.relHour }}h）超出实测到报（截至 +{{ observedBundle.obsHorizon }}h），右侧定格实测末帧</span>
+                      </div>
 
-                      <!-- 右侧对比视口「方案简报 + 概览统计」（展示对比方案独立内容） -->
+                      <!-- 右侧对比视口整合面板：Tab 切换「简报 / 概览统计」 -->
                       <div v-if="refDiagConclusionReport || refDiagOverviewData" class="f2-diag-right-stack">
                         <section
-                          v-if="refDiagConclusionReport"
-                          class="f2-diag-summary-pop"
-                          :class="{ 'is-collapsed': !refDiagSummaryOpen }"
+                          class="f2-diag-unified-panel"
+                          :class="{ 'is-collapsed': !refDiagRightOpen }"
                           role="region"
-                          aria-label="对比方案简报"
+                          :aria-label="isObservedRef ? '历史实况信息面板' : '对比方案信息面板'"
                         >
-                          <div class="f2-map-panel-head f2-diag-summary-head">
-                            <span>方案简报</span>
+                          <div class="f2-diag-unified-head">
+                            <div class="f2-diag-unified-tabs" role="tablist">
+                              <button
+                                v-if="refDiagConclusionReport"
+                                type="button"
+                                role="tab"
+                                class="f2-diag-unified-tab"
+                                :class="{ 'is-active': refDiagRightTab === 'summary' }"
+                                :aria-selected="refDiagRightTab === 'summary'"
+                                @click="selectRefDiagRightTab('summary')"
+                              >{{ isObservedRef ? '实况简报' : '方案简报' }}</button>
+                              <button
+                                v-if="refDiagOverviewData"
+                                type="button"
+                                role="tab"
+                                class="f2-diag-unified-tab"
+                                :class="{ 'is-active': refDiagRightTab === 'overview' }"
+                                :aria-selected="refDiagRightTab === 'overview'"
+                                @click="selectRefDiagRightTab('overview')"
+                              >{{ isObservedRef ? '实况概览' : '概览统计' }}</button>
+                            </div>
                             <div class="f2-diag-summary-actions">
-                              <button type="button" class="f2-summary-action-btn" @click="copyDiagSummary(true)">{{ refDiagSummaryCopied ? '已复制' : '复制' }}</button>
-                              <button type="button" class="f2-summary-action-btn" @click="toggleRefDiagSummary">{{ refDiagSummaryOpen ? '收起' : '展开' }}</button>
+                              <button
+                                v-if="refDiagRightOpen && refDiagRightTab === 'summary' && refDiagConclusionReport"
+                                type="button"
+                                class="f2-summary-action-btn"
+                                @click="copyDiagSummary(true)"
+                              >{{ refDiagSummaryCopied ? '已复制' : '复制' }}</button>
+                              <button type="button" class="f2-summary-action-btn" @click="toggleRefDiagRightPanel">{{ refDiagRightOpen ? '收起' : '展开' }}</button>
                             </div>
                           </div>
-                          <div v-if="refDiagSummaryOpen" class="f2-diag-summary-body">
+
+                          <div v-if="refDiagRightOpen && refDiagRightTab === 'summary' && refDiagConclusionReport" class="f2-diag-unified-body f2-diag-summary-body">
                             <p class="f2-diag-summary-lead">{{ refDiagConclusionReport.leadLine }}</p>
                             <div v-for="sec in refDiagConclusionReport.sections" :key="sec.title" class="f2-diag-summary-sec">
                               <div class="f2-diag-summary-sec-title">{{ sec.title }}</div>
@@ -6795,26 +8281,14 @@
                               </div>
                             </div>
                           </div>
-                        </section>
 
-                        <div
-                          v-if="refDiagOverviewData"
-                          class="f2-corner-pop f2-diag-overview-pop f2-forecast-summary"
-                          :class="{ 'is-collapsed': !refDiagOverviewOpen }"
-                          role="region"
-                          aria-label="对比方案概览统计面板"
-                        >
-                          <div class="f2-nonblock-popup-head f2-corner-pop-head f2-diag-overview-head">
-                            <div class="f2-corner-pop-title">
-                              <span>概览统计</span>
-                              <span class="f2-ov-time">{{ (task.t0 || '—').slice(0, 16) }} 起报</span>
+                          <div v-else-if="refDiagRightOpen && refDiagRightTab === 'overview' && refDiagOverviewData" class="f2-diag-unified-body f2-overview-body">
+                            <div class="f2-ov-time-bar">
+                              <span>{{ isObservedRef ? ('实测 0~' + (observedBundle && observedBundle.obsHorizon != null ? observedBundle.obsHorizon : 0) + 'h') : ((task.t0 || '—').slice(0, 16) + ' 起报') }}</span>
                             </div>
-                            <button type="button" class="f2-summary-action-btn" @click="toggleRefDiagOverview">{{ refDiagOverviewOpen ? '收起' : '展开' }}</button>
-                          </div>
-                          <div v-if="refDiagOverviewOpen" class="f2-corner-pop-body f2-overview-body">
                             <div class="f2-ov-rain">
                               <span title="起报前24小时全市面雨量，原型采用模拟历史过程"><i class="pro-fa-icon fa-sharp fa-light fa-cloud-rain" aria-hidden="true"></i>前24h（模拟） <strong>{{ refDiagOverviewData.historyRain }}</strong> mm</span>
-                              <span><i class="pro-fa-icon fa-sharp fa-light fa-cloud-showers" aria-hidden="true"></i>预报{{ task.leadHours }}h面雨量 <strong>{{ refDiagOverviewData.areaRain }}</strong> mm</span>
+                              <span><i class="pro-fa-icon fa-sharp fa-light fa-cloud-showers" aria-hidden="true"></i>{{ isObservedRef ? ('实测' + (observedBundle && observedBundle.obsHorizon != null ? observedBundle.obsHorizon : 0) + 'h面雨量') : ('预报' + task.leadHours + 'h面雨量') }} <strong>{{ refDiagOverviewData.areaRain }}</strong> mm</span>
                             </div>
                             <forecast2-g2-chart v-if="refOverviewRainSpec" :spec="refOverviewRainSpec" :height="88" aria-label="对比方案逐小时面雨量柱状图（mm）" />
                             <section v-if="showReservoirTabs" class="f2-ov-sec">
@@ -6883,8 +8357,8 @@
                             </section>
                             <section class="f2-ov-sec f2-ov-dispatch">
                               <div class="f2-ov-heading">
-                                <b>调度概况</b>
-                                <span v-if="playStep > 0" class="f2-ov-time">预报时刻 {{ curFrameTime.short }}</span>
+                                <b>{{ isObservedRef ? '实况概况' : '调度概况' }}</b>
+                                <span v-if="playStep > 0" class="f2-ov-time">{{ isObservedRef ? '实测时刻 ' : '预报时刻 ' }}{{ (isObservedRef && isDualObsBeyondHorizon && observedBundle) ? (observedBundle.obsEndShort + '（末帧）') : curFrameTime.short }}</span>
                               </div>
                               <div class="f2-ov-metrics" :class="{ 'is-plain': showPlainTabs }">
                                 <div
@@ -6898,7 +8372,7 @@
                               </div>
                             </section>
                           </div>
-                        </div>
+                        </section>
                       </div>
                     </div>
                   </div>
@@ -7058,14 +8532,29 @@
                     </div>
                   </div>
 
-                  <!-- 嵌入式底部工具条 -->
-                  <div class="f2-map-toolbar" role="toolbar" aria-label="态势地图工具条">
-                    <button type="button" :class="{ 'is-on': diagLayersOpen }" @click="toggleDiagMapPanel('layers')"><i class="pro-fa-icon fa-sharp fa-light fa-layer-group"></i><span>图层</span></button>
-                    <button type="button" :class="{ 'is-on': diagMapPanel === 'base' }" @click="toggleDiagMapPanel('base')"><i class="pro-fa-icon fa-sharp fa-light fa-map"></i><span>底图</span></button>
-                    <button type="button" :class="{ 'is-on': diagMapPanel === 'tools' }" @click="toggleDiagMapPanel('tools')"><i class="pro-fa-icon fa-sharp fa-light fa-ruler-combined"></i><span>工具</span></button>
-                    <button v-if="showPlainTabs" type="button" :class="{ 'is-on': crossModal.visible }" @click="openCrossModal"><i class="pro-fa-icon fa-sharp fa-light fa-chart-area"></i><span>纵剖面</span></button>
-                    <button type="button" @click="resetMapView"><i class="pro-fa-icon fa-sharp fa-light fa-rotate-left"></i><span>复位</span></button>
-                    <button type="button" :class="{ 'is-on': diagLegendOpen }" @click="toggleDiagMapPanel('legend')"><i class="pro-fa-icon fa-sharp fa-light fa-list"></i><span>图例</span></button>
+                  <!-- 嵌入式底部工具条 + 自动滚动预报控制（同行展示；开启双视口对比自动隐藏自动滚动） -->
+                  <div class="f2-map-bottom-bar">
+                    <div class="f2-map-toolbar" role="toolbar" aria-label="态势地图工具条">
+                      <button type="button" :class="{ 'is-on': diagLayersOpen }" @click="toggleDiagMapPanel('layers')"><i class="pro-fa-icon fa-sharp fa-light fa-layer-group"></i><span>图层</span></button>
+                      <button type="button" :class="{ 'is-on': diagMapPanel === 'base' }" @click="toggleDiagMapPanel('base')"><i class="pro-fa-icon fa-sharp fa-light fa-map"></i><span>底图</span></button>
+                      <button type="button" :class="{ 'is-on': diagMapPanel === 'tools' }" @click="toggleDiagMapPanel('tools')"><i class="pro-fa-icon fa-sharp fa-light fa-ruler-combined"></i><span>工具</span></button>
+                      <button v-if="showPlainTabs" type="button" :class="{ 'is-on': crossModal.visible }" @click="openCrossModal"><i class="pro-fa-icon fa-sharp fa-light fa-chart-area"></i><span>纵剖面</span></button>
+                      <button type="button" @click="resetMapView"><i class="pro-fa-icon fa-sharp fa-light fa-rotate-left"></i><span>复位</span></button>
+                      <button type="button" :class="{ 'is-on': diagLegendOpen }" @click="toggleDiagMapPanel('legend')"><i class="pro-fa-icon fa-sharp fa-light fa-list"></i><span>图例</span></button>
+                    </div>
+                    <div v-if="isIntegratedMode && !isReplayTask && !isDualCompareActive" class="f2-diag-roll-inline f2-diag-roll-map" role="region" aria-label="自动滚动预报控制" :title="'关联场次：' + activeRollingEvent.name">
+                      <span class="f2-diag-roll-label">自动滚动</span>
+                      <a-switch :model-value="rollPolicy.enabled" size="small" @change="onRollMasterSwitch" />
+                      <span class="f2-sub-meta f2-diag-roll-next" :title="nextRollLabel">{{ nextRollLabel }}</span>
+                      <a-button size="mini" @click="openRollPolicyDrawer">
+                        <template #icon><icon-settings /></template>
+                        策略配置
+                      </a-button>
+                      <a-button size="mini" type="primary" :loading="isRollingNow" @click="triggerRollNow">
+                        <template #icon><icon-sync /></template>
+                        立即计算
+                      </a-button>
+                    </div>
                   </div>
                 </div>
               </div>
@@ -7165,7 +8654,7 @@
             </a-tab-pane>
 
             <!-- ==================== TAB 2：水库群 ==================== -->
-            <a-tab-pane v-if="showReservoirTabs" key="reservoir" title="水库清单">
+            <a-tab-pane v-if="showReservoirTabs" key="reservoir" :title="'重点水库 (' + (bundle.reservoirs ? bundle.reservoirs.length : 0) + ')'">
               <div class="pro-toolbar" style="margin-bottom:12px;">
                 <a-space wrap>
                   <a-radio-group v-model="selectedResKey" type="button" size="small" @change="resTablePage = 1">
@@ -7595,7 +9084,7 @@
             <a-tab-pane v-if="showPlainTabs" key="river" :title="'水位站 (' + (allRiverStations.length + (bundle.reservoirs ? bundle.reservoirs.length : 0)) + ')'" />
             <a-tab-pane v-if="showPlainTabs" key="gate" :title="'水闸 (' + bundle.gateResults.length + ')'" />
             <a-tab-pane v-if="showPlainTabs" key="pump" :title="'泵站 (' + bundle.pumpResults.length + ')'" />
-            <a-tab-pane v-if="showPlainTabs" key="tide" title="潮汐站" />
+            <a-tab-pane v-if="showPlainTabs" key="tide" :title="'潮汐站 (' + (bundle.tideStations ? bundle.tideStations.length : 0) + ')'" />
             <a-tab-pane v-if="showPlainTabs" key="levee" :title="'堤防 (' + bundle.leveeSegments.length + ')'" />
 
             <!-- ==================== TAB 4：精度评定（仅洪后复盘核定完成后显示） ==================== -->
@@ -8465,6 +9954,7 @@
             <strong v-else>{{ curFrameTime.short }}（+{{ curFrameTime.relHour }}h）</strong>
           </span>
           <a-space size="mini" style="flex:none;">
+            <a-button v-if="isDualCompareActive && isObservedRef && observedBundle && observedBundle.obsHorizon < playMaxStep" size="mini" @click="jumpToObsHorizon">定位实测末帧(+{{ observedBundle.obsHorizon }}h)</a-button>
             <a-button v-if="showPlainTabs" size="mini" @click="jumpToPeak">定位余姚洪峰</a-button>
             <a-button v-if="showPlainTabs" size="mini" @click="jumpToDrainWindow">定位抢排窗口</a-button>
             <a-button size="mini" type="text" @click="playbackExpanded = false">
@@ -8485,8 +9975,11 @@
             <div style="min-width:0;flex:1;">
               <div class="f2-nonblock-popup-title">
                 <span>{{ popupMeta.title }}</span>
-                <a-tag size="small" color="arcoblue">{{ popupMeta.typeLabel }}</a-tag>
-                <a-tag size="small" :color="popupMeta.statusTag.color">{{ popupMeta.statusTag.text }}</a-tag>
+                <template v-if="popupMeta.typeTags && popupMeta.typeTags.length">
+                  <a-tag v-for="(tg, ti) in popupMeta.typeTags" :key="ti" size="small" :color="tg.color || 'arcoblue'">{{ tg.text }}</a-tag>
+                </template>
+                <a-tag v-else size="small" color="arcoblue">{{ popupMeta.typeLabel }}</a-tag>
+                <a-tag v-if="popupMeta.statusTag && popupMeta.statusKpiIndex == null" size="small" :color="popupMeta.statusTag.color">{{ popupMeta.statusTag.text }}</a-tag>
               </div>
               <div class="f2-nonblock-popup-sub">
                 <span>{{ popupMeta.subtitle }}</span>
@@ -8516,7 +10009,14 @@
             <div class="f2-popup-kpis">
               <div v-for="(k, ki) in popupMeta.kpis" :key="ki" class="f2-popup-kpi" :title="k.title || ''">
                 <div class="f2-popup-kpi-label">{{ k.label }}</div>
-                <div class="f2-popup-kpi-val">{{ k.value }}</div>
+                <div class="f2-popup-kpi-val">
+                  <span>{{ k.value }}</span>
+                  <a-tag
+                    v-if="popupMeta.statusTag && ki === popupMeta.statusKpiIndex"
+                    size="small"
+                    :color="popupMeta.statusTag.color"
+                  >{{ popupMeta.statusTag.text }}</a-tag>
+                </div>
                 <div class="f2-popup-kpi-sub">{{ k.sub }}</div>
               </div>
             </div>
@@ -8583,8 +10083,16 @@
                   <forecast2-g2-chart :spec="popupMeta.triadSpecs.levelSpec" :height="164" aria-label="水库库水位过程图" />
                 </template>
                 <template v-else>
-                  <forecast2-g2-chart v-if="popupMeta.spec" :spec="popupMeta.spec" :height="popupMeta.auxSpec ? 175 : 225" aria-label="预报过程曲线" />
-                  <forecast2-g2-chart v-if="popupMeta.auxSpec" :spec="popupMeta.auxSpec" :height="145" aria-label="闸泵过流过程图" />
+                  <template v-if="popupMeta.rainSpec">
+                    <div class="f2-sub-meta" style="margin-bottom:4px;">测站降雨过程（对齐水雨情雨量站）</div>
+                    <forecast2-g2-chart :spec="popupMeta.rainSpec" :height="118" aria-label="测站降雨过程图" />
+                  </template>
+                  <forecast2-g2-chart v-if="popupMeta.spec" :spec="popupMeta.spec" :height="popupMeta.auxSpec ? 210 : (popupMeta.rainSpec ? 190 : 225)" aria-label="预报过程曲线" />
+                  <template v-if="popupMeta.flowSpec">
+                    <div class="f2-sub-meta" style="margin:6px 0 4px;">测站流量过程（对齐水雨情流量站）</div>
+                    <forecast2-g2-chart :spec="popupMeta.flowSpec" :height="165" aria-label="测站流量过程图" />
+                  </template>
+                  <forecast2-g2-chart v-if="popupMeta.auxSpec" :spec="popupMeta.auxSpec" :height="155" aria-label="闸泵过流过程图" />
                 </template>
               </template>
               <a-table
@@ -9633,5 +11141,5 @@
     `,
   }
 
-  mountProPage({ pageKey: 'forecast2/diagnosis', title: '四预研判', pageComponent: Page, breadcrumb: false })
+  mountProPage({ pageKey: DIAG_PAGE_CFG.pageKey, title: DIAG_PAGE_CFG.title, pageComponent: Page, breadcrumb: false })
 })()
