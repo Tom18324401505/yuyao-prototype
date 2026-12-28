@@ -950,7 +950,7 @@
                       <div class="pro-table-ops">
                         <a-button size="mini" type="text" @click="goNewRunExpert(record)">新增调度</a-button>
                         <a-button v-if="(record.runs || []).length > 1" size="mini" type="text" @click="goDecision(record)">方案比选</a-button>
-                        <a-button size="mini" type="text" @click="goTaskResult(record)">推演</a-button>
+                        <a-button size="mini" type="text" @click="goTaskResult(record)">预演</a-button>
                       </div>
                     </template>
                   </a-table-column>
@@ -1009,7 +1009,7 @@
                               <a-button v-if="run.status === 'success'" size="mini" type="text" :status="isPushedRun(record, run) ? 'success' : 'normal'" @click="openPushConfirm(record, run)">
                                 {{ isPushedRun(record, run) ? '已推送' : '推送' }}
                               </a-button>
-                              <a-button v-if="run.status === 'success'" size="mini" type="text" @click="goDiagnosis(record, run)">推演</a-button>
+                              <a-button v-if="run.status === 'success'" size="mini" type="text" @click="goDiagnosis(record, run)">预演</a-button>
                               <a-button v-if="run.status === 'success' || run.status === 'draft'" size="mini" type="text" @click="goExpert(record, run)">
                                 调优
                               </a-button>
