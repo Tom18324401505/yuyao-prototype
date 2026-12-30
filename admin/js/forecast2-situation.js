@@ -564,6 +564,7 @@
               objectType,
               objectId: archiveId,
               objectName: objName,
+              segmentKey: opts.segmentKey || '',
               stationCodes: opts.stationCodes || [],
               sectionKeys: opts.sectionKeys || [],
               explicitIds,
@@ -1320,23 +1321,24 @@
             if (st.code) boundCodes.push(String(st.code))
             rawLinks.push({ kind: 'river', key: st.key, label: `${st.name}站`, role: '代表水位站' })
           }
-          // 补充本堤段关联断面的水位站
-          secList.forEach((sc) => {
-            if (!sc || !sc.stationCode || String(sc.stationCode) === String(lv.stationCode || '')) return
-            boundCodes.push(String(sc.stationCode))
-            const visRv = (d.rivers || []).find((r) => String(r.code) === String(sc.stationCode))
+          // 补充本堤段在「实时监测」配置的本段参考测站
+          const segRefCodes = Array.isArray(lv.refStationCodes) ? lv.refStationCodes : []
+          segRefCodes.forEach((c) => {
+            const codeStr = String(c || '')
+            if (!codeStr || codeStr === String(lv.stationCode || '')) return
+            boundCodes.push(codeStr)
+            const visRv = (d.rivers || []).find((r) => String(r.code) === codeStr)
+            const rec = d.stationByCode && d.stationByCode[codeStr]
             rawLinks.push(visRv
-              ? { kind: 'river', key: visRv.key, label: `${visRv.name}站`, role: `断面测站·${sc.name}` }
-              : { kind: 'stationCode', key: String(sc.stationCode), label: `${sc.stationName || sc.name}站`, role: `断面测站·${sc.name}` })
+              ? { kind: 'river', key: visRv.key, label: `${visRv.name}站`, role: '堤段参考测站' }
+              : { kind: 'stationCode', key: codeStr, label: rec ? `${rec.name}站` : codeStr, role: '堤段参考测站' })
           })
-          // 补充上级堤防工程在「工程档案 -> 实时监测」绑定的参考测站（若本分段未配置断面，则回退展示整堤沿线断面站）
+          // 补充上级堤防工程在「工程档案 -> 实时监测」绑定的工程级参考/备用测站
           const arcApi = window.EngineeringArchive
           const parentBoundCodes = []
-          const hasCustomParentMon = Boolean(lv.archiveId && arcApi && typeof arcApi.hasCustomMonitorBindings === 'function' && arcApi.hasCustomMonitorBindings(lv.archiveId))
           if (lv.archiveId && arcApi && typeof arcApi.monitorBindingsOf === 'function') {
             ;(arcApi.monitorBindingsOf(lv.archiveId) || []).forEach((b) => {
               if (!b || !b.code) return
-              if (secList.length && b.role === 'section-level' && !hasCustomParentMon) return
               const codeStr = String(b.code)
               parentBoundCodes.push(codeStr)
               const rec = d.stationByCode && d.stationByCode[codeStr]
@@ -1349,17 +1351,23 @@
               })
             })
           }
+          // 补充同堤防工程下的同级堤段（点击可快捷切换查看）
+          if (lv.archiveId && !lv.isWholeFallback) {
+            ;(d.levees || []).forEach((sib) => {
+              if (!sib || sib.isWholeFallback || sib.key === lv.key) return
+              if (String(sib.archiveId || '') !== String(lv.archiveId)) return
+              rawLinks.push({ kind: 'levee', key: sib.key, label: sib.name, role: '同工程堤段' })
+            })
+          }
           const mnLinks = dedupeLinks(rawLinks)
-          const secKeyList = Array.from(new Set(
-            (lv.sectionKeys || []).concat(secList.map((s) => s.key || s.code).filter(Boolean))
-          ))
           const camStationCodes = Array.from(new Set(boundCodes.concat(parentBoundCodes)))
           const leveeCamPack = buildEngineeringCams({
             objectType: 'levee',
             archiveId: lv.archiveId,
             objectName: lv.parentName || lv.name,
+            segmentKey: lv.isWholeFallback ? '' : lv.key,
             stationCodes: camStationCodes,
-            sectionKeys: secKeyList,
+            sectionKeys: [],
           })
 
           const defaultSec = secList.find((s) => s.isRep) || secList[0] || null
@@ -3192,19 +3200,25 @@
                   <!-- Tab D: 现场视频监控 -->
                   <template v-else-if="popupTab === 'video'">
                     <template v-if="popupMeta.cams && popupMeta.cams.length">
-                      <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px;margin-bottom:8px;">
-                        <a-space wrap>
-                          <a-button
-                            v-for="(cam, idx) in popupMeta.cams"
-                            :key="cam.id"
-                            size="mini"
-                            :type="resCamIdx === idx ? 'primary' : 'outline'"
-                            @click="resCamIdx = idx"
+                      <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:nowrap;gap:8px;margin-bottom:8px;">
+                        <div style="display:flex;align-items:center;gap:8px;flex:1;min-width:0;">
+                          <a-select
+                            v-model="resCamIdx"
+                            size="small"
+                            allow-search
+                            placeholder="选择监控点位"
+                            style="flex:1;min-width:0;max-width:420px;"
                           >
-                            {{ cam.shortName }}（{{ cam.stateLabel }}）
-                          </a-button>
-                        </a-space>
-                        <a-button size="mini" type="primary" @click="openMediaWall('cam', popupMeta.curCam && popupMeta.curCam.id)">多画面查看</a-button>
+                            <a-option v-for="(cam, idx) in popupMeta.cams" :key="cam.id" :value="idx" :label="cam.shortName + '（' + cam.stateLabel + '）'">
+                              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+                                <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">{{ cam.shortName }}</span>
+                                <a-tag size="small" :color="cam.state === 'off' ? 'gray' : 'green'" style="flex:none;">{{ cam.stateLabel }}</a-tag>
+                              </div>
+                            </a-option>
+                          </a-select>
+                          <span class="f2-sub-meta" style="flex:none;white-space:nowrap;">共 {{ popupMeta.cams.length }} 路</span>
+                        </div>
+                        <a-button size="small" type="primary" style="flex:none;" @click="openMediaWall('cam', popupMeta.curCam && popupMeta.curCam.id)">多画面查看</a-button>
                       </div>
                       <div v-if="popupMeta.curCam" v-html="videoSceneSvg(popupMeta.curCam.name, popupMeta.curCam.ptz, popupMeta.curCam.state !== 'off', false)"></div>
                     </template>
