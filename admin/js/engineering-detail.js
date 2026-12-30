@@ -317,8 +317,7 @@
 
   function loadSegments(record) {
     if (store && typeof store.segmentsOf === 'function') {
-      const list = store.segmentsOf(record)
-      if (list.length) return list
+      return store.segmentsOf(record)
     }
     const saved = readArchiveExtra(record.id)
     if (saved && Array.isArray(saved.segments)) return saved.segments
@@ -341,7 +340,10 @@
         iotBindings,
       }
     }
-    const seedCodes = roleBindings.length ? roleBindings.map((b) => b.code) : defaultStationCodes(record, stations)
+    // 堤防工程的测站配置已下沉到「实时监测 → 分堤段配置」，工程级参考测站不做模糊默认匹配
+    const seedCodes = roleBindings.length
+      ? roleBindings.map((b) => b.code)
+      : (record && record.type === 'levee' ? [] : defaultStationCodes(record, stations))
     const bindings = roleBindings.length
       ? roleBindings
       : seedCodes.map((c) => ({ code: c, role: 'reference', note: '' }))
@@ -483,14 +485,29 @@
         ],
         equipmentData: currentType === 'pump' && !info.sourceFile ? buildPumpDevices(info) : [],
         segmentColumns: [
-          { title: '堤段', dataIndex: 'segment', width: 175 },
-          { title: '起止桩号', dataIndex: 'stakes', width: 165 },
-          { title: '代表水位站', slotName: 'repStation', width: 215 },
-          { title: '设计堤顶（m）', dataIndex: 'designCrestText', width: 118 },
-          { title: '实测堤顶（m）', dataIndex: 'actualCrestText', width: 118 },
-          { title: '设计洪水位（m）', dataIndex: 'floodLevelText', width: 128 },
-          { title: '关联断面', dataIndex: 'sections', minWidth: 180 },
-          { title: '操作', dataIndex: 'operations', width: 108, slotName: 'segmentOps' },
+          { title: '堤段', dataIndex: 'segment', width: 185 },
+          { title: '起止桩号', dataIndex: 'stakes', width: 155 },
+          { title: '堤段长度（km）', dataIndex: 'lengthKmText', width: 120 },
+          { title: '保护面积（km²）', dataIndex: 'protectedAreaText', width: 126 },
+          { title: '保护人口（万人）', dataIndex: 'protectedPopText', width: 128 },
+          { title: '设计堤顶（m）', dataIndex: 'designCrestText', width: 112 },
+          { title: '实测堤顶（m）', dataIndex: 'actualCrestText', width: 112 },
+          { title: '设计洪水位（m）', dataIndex: 'floodLevelText', width: 122 },
+          { title: '关联断面', dataIndex: 'sections', minWidth: 170 },
+          { title: '操作', dataIndex: 'operations', width: 108, fixed: 'right', slotName: 'segmentOps' },
+        ],
+        leveeSegmentStationColumns: [
+          { title: '堤段', dataIndex: 'segment', width: 215, slotName: 'leveeSegName' },
+          { title: '代表水位站', dataIndex: 'repStationText', minWidth: 270, slotName: 'leveeRepStation' },
+          { title: '本段参考测站', dataIndex: 'refStations', minWidth: 200, slotName: 'leveeRefStations' },
+          { title: '操作', dataIndex: 'ops', width: 108, align: 'center', slotName: 'leveeSegOps' },
+        ],
+        leveeVideoColumns: [
+          { title: '归属范围', dataIndex: 'scopeText', width: 210, slotName: 'videoScope' },
+          { title: '监控点', dataIndex: 'name', minWidth: 220 },
+          { title: '位置', dataIndex: 'position', width: 130 },
+          { title: '状态', dataIndex: 'onlineText', width: 90, slotName: 'videoOnline' },
+          { title: '操作', dataIndex: 'ops', width: 84, align: 'center', slotName: 'videoOps' },
         ],
         basinRainColumns: [
           { title: '雨量站编码', dataIndex: 'code', width: 120 },
@@ -508,6 +525,7 @@
         monitorModalVisible: false,
         monitorRoleOptions: store.MONITOR_ROLES || [],
         monitorForm: { coreSlots: {}, extraSlots: {}, videoIds: [], iotSwitchPointId: '', iotCountPointId: '' },
+        leveeMonitorForm: { segments: [], extraRefCodes: [], commonVideoIds: [], focusSegmentKey: '' },
         stationColumns: [
           { title: '业务角色', slotName: 'role', width: 170 },
           { title: '站点名称', dataIndex: 'name', minWidth: 145 },
@@ -740,23 +758,79 @@
         }))
       },
       segmentRows() {
+        const fmtNum = (val, digits) => {
+          if (val === null || val === undefined || val === '') return '—'
+          const n = Number(val)
+          return Number.isFinite(n) ? n.toFixed(digits) : '—'
+        }
         return this.segmentData.map((row) => {
           const repCode = String(row.repStationCode || '')
           const repSt = repCode ? this.stationCatalog.find((s) => String(s.code) === repCode) : null
           const repSec = repSt ? this.stationEnabledSection(repSt) : null
+          const refCodes = Array.isArray(row.refStationCodes) ? row.refStationCodes.map(String).filter(Boolean) : []
+          const refStations = refCodes.map((c) => {
+            const st = this.stationCatalog.find((s) => String(s.code) === c)
+            return { code: c, name: st ? st.name : c }
+          })
           return {
             ...row,
             stakes: (row.startStake || '—') + '—' + (row.endStake || '—'),
+            lengthKmText: fmtNum(row.lengthKm, 2),
+            protectedAreaText: fmtNum(row.protectedArea, 2),
+            protectedPopText: fmtNum(row.protectedPop, 2),
+            repStationCode: repCode,
+            repStationName: repSt ? repSt.name : repCode,
+            repSectionName: repSec ? repSec.name : '',
+            repStationItems: repCode ? this.monitorStationItems(repCode) : [],
             repStationText: repSt
-              ? `${repSt.name}（${repCode}${repSec ? ' · ' + repSec.name : ''}）`
-              : (repCode || '未指定'),
+              ? `${repSt.name}（${repCode}）`
+              : (repCode || '待配置'),
             repSectionValid: Boolean(repSec),
+            refStations,
             designCrestText: this.elevationText(row.designCrest),
             actualCrestText: this.elevationText(row.actualCrest),
             floodLevelText: this.elevationText(row.floodLevel),
             sections: this.sectionNames(row.sectionKeys),
           }
         })
+      },
+      leveeVideoRows() {
+        if (this.currentType !== 'levee') return []
+        const vs = window.VideoStore
+        const segOrder = {}
+        this.segmentData.forEach((s, idx) => { segOrder[String(s.key)] = idx })
+        if (vs && typeof vs.leveeBindingsForArchive === 'function') {
+          // 依赖 videoCatalog 以保持响应式刷新
+          const catalog = this.videoCatalog || []
+          const byId = {}
+          catalog.forEach((c) => { byId[c.id] = c })
+          const pack = vs.leveeBindingsForArchive(this.info.id)
+          return (pack.rows || [])
+            .map((r) => {
+              const cam = byId[r.camera.id] || r.camera
+              return {
+                key: `${r.scopeType}:${r.segmentKey || 'common'}:${cam.id}`,
+                cameraId: cam.id,
+                scopeType: r.scopeType,
+                segmentKey: r.segmentKey || '',
+                scopeText: r.scopeType === 'segment' ? r.segmentName : '整条堤防通用',
+                name: cam.name,
+                position: cam.position || '—',
+                online: Boolean(cam.online),
+                onlineText: cam.online ? '在线' : '离线',
+                _ord: r.scopeType === 'segment' ? (segOrder[String(r.segmentKey)] ?? 99) : 999,
+              }
+            })
+            .sort((a, b) => a._ord - b._ord)
+        }
+        return this.linkedVideoRows.map((r) => ({
+          ...r,
+          cameraId: r.key,
+          scopeType: 'common',
+          segmentKey: '',
+          scopeText: '整条堤防通用',
+          online: r.onlineText === '在线',
+        }))
       },
       leveeRepStationOptions() {
         // 强校验：仅允许选择含水位测项且已关联启用断面的水位站
@@ -766,13 +840,10 @@
           if (pts.indexOf('level') === -1) return false
           return Boolean(this.stationEnabledSection(st))
         })
-        return list.map((st) => {
-          const sec = this.stationEnabledSection(st)
-          return {
-            label: `${st.name}（${st.code} · ${sec.name}）`,
-            value: String(st.code),
-          }
-        })
+        return list.map((st) => ({
+          label: `${st.name}（${st.code}）`,
+          value: String(st.code),
+        }))
       },
       basinRainfallRows() {
         if (this.currentType !== 'reservoir' || !window.RainfallStationUtils || typeof window.RainfallStationUtils.loadMappings !== 'function') {
@@ -1838,19 +1909,21 @@
         return ['rain', 'level', 'flow', 'velocity'].filter((type) => devices.some((device) => device.type === type))
       },
       persistSegments() {
-        writeArchiveExtra(this.info.id, { segments: this.segmentData })
+        writeArchiveExtra(this.info.id, { segments: this.segmentData, segmentsSchemaV2: true })
       },
       emptySegmentForm() {
         return {
           segment: '',
           startStake: '',
           endStake: '',
+          lengthKm: null,
+          protectedArea: null,
+          protectedPop: null,
           indicator: '设计 / 实测',
           designCrest: null,
           actualCrest: null,
           floodLevel: this.info.designFloodLevel === null || this.info.designFloodLevel === undefined ? null : Number(this.info.designFloodLevel),
           surveyDate: '',
-          repStationCode: '',
           sectionKeys: [],
         }
       },
@@ -1867,12 +1940,14 @@
           segment: record.segment,
           startStake: record.startStake,
           endStake: record.endStake,
+          lengthKm: record.lengthKm === undefined ? null : record.lengthKm,
+          protectedArea: record.protectedArea === undefined ? null : record.protectedArea,
+          protectedPop: record.protectedPop === undefined ? null : record.protectedPop,
           indicator: record.indicator || '设计 / 实测',
           designCrest: record.designCrest,
           actualCrest: record.actualCrest,
           floodLevel: record.floodLevel,
           surveyDate: record.surveyDate || '',
-          repStationCode: record.repStationCode || '',
           sectionKeys: (record.sectionKeys || []).slice(),
         }
         this.segmentModalVisible = true
@@ -1883,30 +1958,26 @@
           ArcoVue.Message.warning('请填写堤段名称和起止桩号')
           return
         }
-        const repCode = String(form.repStationCode || '').trim()
-        const repStation = repCode ? this.stationCatalog.find((s) => String(s.code) === repCode) : null
-        const repSection = repStation ? this.stationEnabledSection(repStation) : null
-        if (!repCode || !repStation || !repSection) {
-          ArcoVue.Message.warning('请选择已关联启用断面的「代表水位站」')
-          return
-        }
         const prevRow = this.segmentMode === 'edit'
           ? (this.segmentData.find((item) => item.key === this.segmentEditingKey) || {})
           : {}
-        const secKeys = (form.sectionKeys || []).slice()
-        if (repSection.key && secKeys.indexOf(repSection.key) === -1) secKeys.push(repSection.key)
+        const numOrNull = (v) => (v === '' || v === undefined || v === null ? null : Number(v))
         const payload = {
           ...prevRow,
           segment: String(form.segment).trim(),
           startStake: String(form.startStake).trim(),
           endStake: String(form.endStake).trim(),
+          lengthKm: numOrNull(form.lengthKm),
+          protectedArea: numOrNull(form.protectedArea),
+          protectedPop: numOrNull(form.protectedPop),
           indicator: form.indicator || '设计 / 实测',
-          designCrest: form.designCrest === '' || form.designCrest === undefined ? null : form.designCrest,
-          actualCrest: form.actualCrest === '' || form.actualCrest === undefined ? null : form.actualCrest,
-          floodLevel: form.floodLevel === '' || form.floodLevel === undefined ? null : form.floodLevel,
+          designCrest: numOrNull(form.designCrest),
+          actualCrest: numOrNull(form.actualCrest),
+          floodLevel: numOrNull(form.floodLevel),
           surveyDate: form.surveyDate || '',
-          repStationCode: repCode,
-          sectionKeys: secKeys,
+          repStationCode: prevRow.repStationCode != null ? String(prevRow.repStationCode) : '',
+          refStationCodes: Array.isArray(prevRow.refStationCodes) ? prevRow.refStationCodes.slice() : [],
+          sectionKeys: (form.sectionKeys || []).slice(),
         }
         if (this.segmentMode === 'create') {
           this.segmentData.push(Object.assign({ key: 'seg-' + Date.now() }, payload))
@@ -1915,17 +1986,57 @@
           if (index !== -1) this.segmentData.splice(index, 1, Object.assign({ key: this.segmentEditingKey }, payload))
         }
         this.persistSegments()
+        this.videoCatalog = loadVideoCatalog()
         this.segmentModalVisible = false
-        ArcoVue.Message.success(this.segmentMode === 'create' ? '堤段沿程资料已新增' : '堤段沿程资料已保存')
+        ArcoVue.Message.success(this.segmentMode === 'create' ? '堤段沿程资料已新增，请前往「实时监测」配置代表水位站与监控' : '堤段沿程资料已保存')
       },
       deleteSegment(record) {
         const index = this.segmentData.findIndex((item) => item.key === record.key)
         if (index === -1) return
         this.segmentData.splice(index, 1)
         this.persistSegments()
-        ArcoVue.Message.success('堤段沿程资料已删除')
+        if (window.VideoStore && typeof window.VideoStore.removeLeveeSegmentBindings === 'function') {
+          window.VideoStore.removeLeveeSegmentBindings(this.info.id, record.key)
+          this.videoCatalog = loadVideoCatalog()
+        }
+        ArcoVue.Message.success('堤段及对应监测关联已删除')
       },
-      openMonitorEditor() {
+      repStationSectionText(code) {
+        const c = String(code || '').trim()
+        if (!c) return ''
+        const st = this.stationCatalog.find((s) => String(s.code) === c)
+        const sec = st ? this.stationEnabledSection(st) : null
+        return sec ? `${sec.name}（${sec.code || sec.key}）` : ''
+      },
+      openMonitorEditor(focusSegKey) {
+        this.videoCatalog = loadVideoCatalog()
+        if (this.currentType === 'levee') {
+          const vs = window.VideoStore
+          const vidPack = (vs && typeof vs.leveeBindingsForArchive === 'function')
+            ? vs.leveeBindingsForArchive(this.info.id)
+            : { commonIds: (this.monitorLinks.videoIds || []).slice(), segmentMap: {} }
+          const existing = Array.isArray(this.monitorLinks.stationBindings) ? this.monitorLinks.stationBindings : []
+          const extraRefCodes = Array.from(new Set(
+            existing
+              .filter((b) => b && b.code && b.role === 'reference')
+              .map((b) => String(b.code))
+          ))
+          this.leveeMonitorForm = {
+            segments: this.segmentData.map((seg) => ({
+              key: seg.key,
+              segment: seg.segment,
+              stakes: (seg.startStake || '—') + '—' + (seg.endStake || '—'),
+              repStationCode: seg.repStationCode ? String(seg.repStationCode) : '',
+              refStationCodes: Array.isArray(seg.refStationCodes) ? seg.refStationCodes.map(String) : [],
+              videoIds: Array.isArray(vidPack.segmentMap[seg.key]) ? vidPack.segmentMap[seg.key].slice() : [],
+            })),
+            extraRefCodes,
+            commonVideoIds: Array.isArray(vidPack.commonIds) ? vidPack.commonIds.slice() : [],
+            focusSegmentKey: typeof focusSegKey === 'string' ? focusSegKey : '',
+          }
+          this.monitorModalVisible = true
+          return
+        }
         const schema = this.currentRoleSchema
         const existing = Array.isArray(this.monitorLinks.stationBindings) ? this.monitorLinks.stationBindings : []
         const iotList = Array.isArray(this.monitorLinks.iotBindings) ? this.monitorLinks.iotBindings : []
@@ -2080,7 +2191,108 @@
         writeArchiveExtra(this.info.id, { monitor: this.monitorLinks })
         ArcoVue.Message.success(`已移除「${record.name}」的关联`)
       },
+      removeLeveeVideoBinding(record) {
+        if (!record || !record.cameraId) return
+        const vs = window.VideoStore
+        if (vs && typeof vs.leveeBindingsForArchive === 'function' && typeof vs.syncLeveeCameras === 'function') {
+          const pack = vs.leveeBindingsForArchive(this.info.id)
+          const commonIds = (pack.commonIds || []).slice()
+          const segmentMap = {}
+          const segmentNameMap = {}
+          this.segmentData.forEach((s) => {
+            segmentMap[s.key] = (pack.segmentMap[s.key] || []).slice()
+            segmentNameMap[s.key] = s.segment
+          })
+          if (record.scopeType === 'segment' && record.segmentKey && Array.isArray(segmentMap[record.segmentKey])) {
+            segmentMap[record.segmentKey] = segmentMap[record.segmentKey].filter((id) => id !== record.cameraId)
+          } else {
+            const idx = commonIds.indexOf(record.cameraId)
+            if (idx !== -1) commonIds.splice(idx, 1)
+          }
+          vs.syncLeveeCameras(this.info.id, this.info.name, { commonIds, segmentMap, segmentNameMap })
+          this.videoCatalog = loadVideoCatalog()
+          const allIds = Array.from(new Set(commonIds.concat(...Object.values(segmentMap))))
+          this.monitorLinks = { ...this.monitorLinks, videoIds: allIds, videoStoreSynced: true }
+          writeArchiveExtra(this.info.id, { monitor: this.monitorLinks })
+          ArcoVue.Message.success(`已移除「${record.name}」的视频关联`)
+        }
+      },
       saveMonitorLinks() {
+        if (this.currentType === 'levee') {
+          const form = this.leveeMonitorForm || { segments: [], extraRefCodes: [], commonVideoIds: [] }
+          const formSegs = Array.isArray(form.segments) ? form.segments : []
+          // 1) 校验每个堤段均已选择有效的代表水位站（含水位测项且关联启用断面）
+          for (let i = 0; i < formSegs.length; i += 1) {
+            const s = formSegs[i]
+            const repCode = String(s.repStationCode || '').trim()
+            const repSt = repCode ? this.stationCatalog.find((x) => String(x.code) === repCode) : null
+            const repSec = repSt ? this.stationEnabledSection(repSt) : null
+            if (!repCode || !repSt || !repSec) {
+              ArcoVue.Message.warning(`请为「${s.segment}」选择已关联启用断面的代表水位站`)
+              return
+            }
+          }
+          // 2) 更新各堤段的代表水位站、本段参考测站，并自动确保代表站所属断面包含在关联断面中
+          const segmentMap = {}
+          const segmentNameMap = {}
+          const nextSegs = this.segmentData.map((orig) => {
+            const edited = formSegs.find((x) => x.key === orig.key)
+            if (!edited) return orig
+            const repCode = String(edited.repStationCode || '').trim()
+            const repSt = this.stationCatalog.find((x) => String(x.code) === repCode)
+            const repSec = repSt ? this.stationEnabledSection(repSt) : null
+            const secKeys = Array.isArray(orig.sectionKeys) ? orig.sectionKeys.slice() : []
+            if (repSec && repSec.key && secKeys.indexOf(repSec.key) === -1) {
+              secKeys.push(repSec.key)
+            }
+            const refCodes = Array.from(new Set(
+              (Array.isArray(edited.refStationCodes) ? edited.refStationCodes : [])
+                .map((c) => String(c || '').trim())
+                .filter((c) => c && c !== repCode)
+            ))
+            segmentMap[orig.key] = Array.from(new Set((Array.isArray(edited.videoIds) ? edited.videoIds : []).map(String).filter(Boolean)))
+            segmentNameMap[orig.key] = orig.segment
+            return {
+              ...orig,
+              repStationCode: repCode,
+              refStationCodes: refCodes,
+              sectionKeys: secKeys,
+            }
+          })
+          this.segmentData = nextSegs
+          this.persistSegments()
+
+          // 3) 保存工程级补充参考测站
+          const existing = Array.isArray(this.monitorLinks.stationBindings) ? this.monitorLinks.stationBindings : []
+          const extraRefCodes = Array.from(new Set((Array.isArray(form.extraRefCodes) ? form.extraRefCodes : []).map(String).filter(Boolean)))
+          const bindings = extraRefCodes.map((code) => {
+            const prev = existing.find((b) => b && String(b.code) === code && b.role === 'reference')
+            return { code, role: 'reference', isPrimary: false, note: (prev && prev.note) || '' }
+          })
+
+          // 4) 双向同步堤段专属视频 + 整条堤防通用视频至 VideoStore
+          const commonIds = Array.from(new Set((Array.isArray(form.commonVideoIds) ? form.commonVideoIds : []).map(String).filter(Boolean)))
+          if (window.VideoStore && typeof window.VideoStore.syncLeveeCameras === 'function') {
+            window.VideoStore.syncLeveeCameras(String(this.info.id), this.info.name, {
+              commonIds,
+              segmentMap,
+              segmentNameMap,
+            })
+            this.videoCatalog = loadVideoCatalog()
+          }
+          const allVideoIds = Array.from(new Set(commonIds.concat(...Object.values(segmentMap))))
+          this.monitorLinks = {
+            stationCodes: extraRefCodes,
+            stationBindings: bindings,
+            videoIds: allVideoIds,
+            videoStoreSynced: true,
+            iotBindings: [],
+          }
+          writeArchiveExtra(this.info.id, { monitor: this.monitorLinks })
+          this.monitorModalVisible = false
+          ArcoVue.Message.success('堤防监测关联配置已保存')
+          return
+        }
         const schema = this.currentRoleSchema
         const coreSlots = this.monitorForm.coreSlots || {}
         const extraSlots = this.monitorForm.extraSlots || {}
@@ -2406,21 +2618,17 @@
                 <div class="eng-hint"><icon-info-circle />额定参数与泵组实时监测分开，实时数据在「实时监测」页签。</div>
               </template>
               <template v-else>
-                <a-table v-if="segmentRows.length" :columns="segmentColumns" :data="segmentRows" :pagination="false" :scroll="{ x: 1280 }" row-key="key">
-                  <template #repStation="{ record }">
-                    <a-tag size="small" :color="record.repSectionValid ? 'arcoblue' : 'orange'">{{ record.repStationText }}</a-tag>
-                  </template>
+                <a-table v-if="segmentRows.length" :columns="segmentColumns" :data="segmentRows" :pagination="false" :scroll="{ x: 1360 }" row-key="key">
                   <template #segmentOps="{ record }">
                     <a-space :size="12">
                       <a-link @click="openSegmentEdit(record)">编辑</a-link>
-                      <a-popconfirm content="确认删除该堤段沿程资料？" @ok="deleteSegment(record)">
+                      <a-popconfirm content="删除该堤段将同时移除其在「实时监测」中的测站与视频关联，确认删除？" @ok="deleteSegment(record)">
                         <a-link status="danger">删除</a-link>
                       </a-popconfirm>
                     </a-space>
                   </template>
                 </a-table>
                 <a-empty v-else description="暂无堤段沿程资料" />
-                <div class="eng-hint"><icon-info-circle />各堤防分段独立指定「代表水位站」（仅可选已关联启用断面的水位站），用于一图总览风险判定与超高计算。</div>
               </template>
             </a-tab-pane>
 
@@ -2469,50 +2677,125 @@
             </a-tab-pane>
 
             <a-tab-pane key="monitor" title="实时监测">
-              <a-typography-title :heading="6" class="profile-section-title">水雨情站点</a-typography-title>
-              <a-table v-if="linkedStationRows.length" :columns="stationColumns" :data="linkedStationRows" :pagination="false" :scroll="{ x: 760 }" row-key="key">
-                <template #role="{ record }">
-                  <a-tag size="small" :color="record.isPrimary ? 'arcoblue' : (record.isCore ? 'cyan' : 'gray')">{{ record.roleLabel }}</a-tag>
-                </template>
-                <template #ops="{ record }">
-                  <a-space :size="4">
-                    <a-button type="text" size="small" @click="openStationDetail(record.code)">详情</a-button>
-                    <a-popconfirm v-if="!record.isRequired" :content="'确认移除「' + record.name + '」的监测关联？'" @ok="removeMonitorStationBinding(record)">
-                      <a-button type="text" status="danger" size="small">移除</a-button>
-                    </a-popconfirm>
-                  </a-space>
-                </template>
-              </a-table>
-              <a-empty v-else description="未关联水雨情站点" />
-              <template v-if="currentType === 'reservoir'">
-                <div style="display:flex;align-items:center;justify-content:space-between;margin:18px 0 8px;">
-                  <a-typography-title :heading="6" class="profile-section-title" style="margin:0 !important;">库区面雨量站（引自预报计算参数）</a-typography-title>
-                  <a-link href="./data-preparation-rules.html?tab=rainfall">前往区域权重配置 &gt;</a-link>
-                </div>
-                <a-table v-if="basinRainfallRows.length" :columns="basinRainColumns" :data="basinRainfallRows" :pagination="false" size="small" row-key="key" />
-                <a-empty v-else description="暂未在「预报计算参数 → 区域权重（库区）」配置面雨量站" />
-              </template>
-              <a-typography-title :heading="6" class="profile-section-title eng-monitor-title">视频监控</a-typography-title>
-              <a-table v-if="linkedVideoRows.length" :columns="videoColumns" :data="linkedVideoRows" :pagination="false" row-key="key" />
-              <a-empty v-else description="未关联视频监控" />
-              <template v-if="supportsDispatchIot">
-                <a-typography-title :heading="6" class="profile-section-title eng-monitor-title">物联点位配置</a-typography-title>
-                <a-table v-if="linkedIotRows.length" :columns="iotPointColumns" :data="linkedIotRows" :pagination="false" :scroll="{ x: 960 }" row-key="key">
-                  <template #iotValue="{ record }">
-                    <template v-if="!record.online">—</template>
-                    <a-tag v-else-if="record.pointType === 'switch-status'" size="small" :color="record.latestValue === '开启' ? 'green' : 'gray'">{{ record.valueText }}</a-tag>
-                    <strong v-else>{{ record.valueText }}</strong>
+              <template v-if="currentType === 'levee'">
+                <a-typography-title :heading="6" class="profile-section-title">分堤段水雨情站点</a-typography-title>
+                <a-table v-if="segmentRows.length" :columns="leveeSegmentStationColumns" :data="segmentRows" :pagination="false" :scroll="{ x: 860 }" row-key="key">
+                  <template #leveeSegName="{ record }">
+                    <div style="font-weight:500;color:var(--color-text-1);">{{ record.segment }}</div>
+                    <div style="font-size:12px;color:var(--color-text-3);">{{ record.stakes }}</div>
                   </template>
-                  <template #iotComm="{ record }">
-                    <a-tag size="small" :color="record.online ? 'green' : 'orange'">{{ record.commText }}</a-tag>
+                  <template #leveeRepStation="{ record }">
+                    <template v-if="record.repStationCode">
+                      <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                        <a-link @click="openStationDetail(record.repStationCode)">{{ record.repStationName }}（{{ record.repStationCode }}）</a-link>
+                        <a-tag v-if="record.repSectionName" size="small" color="arcoblue">{{ record.repSectionName }}</a-tag>
+                        <a-tag v-else size="small" color="orange">未关联启用断面</a-tag>
+                      </div>
+                      <a-space v-if="record.repStationItems && record.repStationItems.length" wrap :size="4" style="margin-top:4px;">
+                        <a-tag v-for="it in record.repStationItems" :key="it.key" size="small" :color="it.color" :title="it.fullName">{{ it.label }}</a-tag>
+                      </a-space>
+                    </template>
+                    <a-tag v-else size="small" color="orange">待配置</a-tag>
                   </template>
-                  <template #iotOps="{ record }">
-                    <a-popconfirm content="确认移除该物联网点位关联？" @ok="removeIotBinding(record.pointId)">
+                  <template #leveeRefStations="{ record }">
+                    <a-space v-if="record.refStations && record.refStations.length" wrap :size="4">
+                      <a-tag
+                        v-for="st in record.refStations"
+                        :key="st.code"
+                        size="small"
+                        color="gray"
+                        style="cursor:pointer;"
+                        @click="openStationDetail(st.code)"
+                      >{{ st.name }}（{{ st.code }}）</a-tag>
+                    </a-space>
+                    <span v-else style="color:var(--color-text-3);">—</span>
+                  </template>
+                  <template #leveeSegOps="{ record }">
+                    <a-button type="text" size="small" @click="openMonitorEditor(record.key)">配置本段</a-button>
+                  </template>
+                </a-table>
+                <a-empty v-else description="尚未维护堤段沿程资料">
+                  <a-button size="small" type="outline" style="margin-top:8px;" @click="activeTab = 'special'">前往堤段沿程资料</a-button>
+                </a-empty>
+
+                <a-typography-title :heading="6" class="profile-section-title eng-monitor-title">工程级补充参考测站</a-typography-title>
+                <a-table v-if="linkedStationRows.length" :columns="stationColumns" :data="linkedStationRows" :pagination="false" :scroll="{ x: 760 }" row-key="key">
+                  <template #role="{ record }">
+                    <a-tag size="small" color="gray">{{ record.roleLabel }}</a-tag>
+                  </template>
+                  <template #ops="{ record }">
+                    <a-space :size="4">
+                      <a-button type="text" size="small" @click="openStationDetail(record.code)">详情</a-button>
+                      <a-popconfirm :content="'确认移除「' + record.name + '」的监测关联？'" @ok="removeMonitorStationBinding(record)">
+                        <a-button type="text" status="danger" size="small">移除</a-button>
+                      </a-popconfirm>
+                    </a-space>
+                  </template>
+                </a-table>
+                <a-empty v-else description="未关联工程级补充参考测站" />
+
+                <a-typography-title :heading="6" class="profile-section-title eng-monitor-title">视频监控</a-typography-title>
+                <a-table v-if="leveeVideoRows.length" :columns="leveeVideoColumns" :data="leveeVideoRows" :pagination="false" :scroll="{ x: 760 }" row-key="key">
+                  <template #videoScope="{ record }">
+                    <a-tag size="small" :color="record.scopeType === 'segment' ? 'arcoblue' : 'gray'">{{ record.scopeText }}</a-tag>
+                  </template>
+                  <template #videoOnline="{ record }">
+                    <a-tag size="small" :color="record.online ? 'green' : 'gray'">{{ record.onlineText }}</a-tag>
+                  </template>
+                  <template #videoOps="{ record }">
+                    <a-popconfirm :content="'确认移除「' + record.name + '」的视频关联？'" @ok="removeLeveeVideoBinding(record)">
                       <a-button type="text" status="danger" size="small">移除</a-button>
                     </a-popconfirm>
                   </template>
                 </a-table>
-                <a-empty v-else description="未关联工情物联网点位" />
+                <a-empty v-else description="未关联视频监控" />
+              </template>
+              <template v-else>
+                <a-typography-title :heading="6" class="profile-section-title">水雨情站点</a-typography-title>
+                <a-table v-if="linkedStationRows.length" :columns="stationColumns" :data="linkedStationRows" :pagination="false" :scroll="{ x: 760 }" row-key="key">
+                  <template #role="{ record }">
+                    <a-tag size="small" :color="record.isPrimary ? 'arcoblue' : (record.isCore ? 'cyan' : 'gray')">{{ record.roleLabel }}</a-tag>
+                  </template>
+                  <template #ops="{ record }">
+                    <a-space :size="4">
+                      <a-button type="text" size="small" @click="openStationDetail(record.code)">详情</a-button>
+                      <a-popconfirm v-if="!record.isRequired" :content="'确认移除「' + record.name + '」的监测关联？'" @ok="removeMonitorStationBinding(record)">
+                        <a-button type="text" status="danger" size="small">移除</a-button>
+                      </a-popconfirm>
+                    </a-space>
+                  </template>
+                </a-table>
+                <a-empty v-else description="未关联水雨情站点" />
+                <template v-if="currentType === 'reservoir'">
+                  <div style="display:flex;align-items:center;justify-content:space-between;margin:18px 0 8px;">
+                    <a-typography-title :heading="6" class="profile-section-title" style="margin:0 !important;">库区面雨量站（引自预报计算参数）</a-typography-title>
+                    <a-link href="./data-preparation-rules.html?tab=rainfall">前往区域权重配置 &gt;</a-link>
+                  </div>
+                  <a-table v-if="basinRainfallRows.length" :columns="basinRainColumns" :data="basinRainfallRows" :pagination="false" size="small" row-key="key" />
+                  <a-empty v-else description="暂未在「预报计算参数 → 区域权重（库区）」配置面雨量站" />
+                </template>
+                <a-typography-title :heading="6" class="profile-section-title eng-monitor-title">视频监控</a-typography-title>
+                <a-table v-if="linkedVideoRows.length" :columns="videoColumns" :data="linkedVideoRows" :pagination="false" row-key="key" />
+                <a-empty v-else description="未关联视频监控" />
+                <template v-if="supportsDispatchIot">
+                  <a-typography-title :heading="6" class="profile-section-title eng-monitor-title">物联点位配置</a-typography-title>
+                  <a-table v-if="linkedIotRows.length" :columns="iotPointColumns" :data="linkedIotRows" :pagination="false" :scroll="{ x: 960 }" row-key="key">
+                    <template #iotValue="{ record }">
+                      <template v-if="!record.online">—</template>
+                      <a-tag v-else-if="record.pointType === 'switch-status'" size="small" :color="record.latestValue === '开启' ? 'green' : 'gray'">{{ record.valueText }}</a-tag>
+                      <strong v-else>{{ record.valueText }}</strong>
+                    </template>
+                    <template #iotComm="{ record }">
+                      <a-tag size="small" :color="record.online ? 'green' : 'orange'">{{ record.commText }}</a-tag>
+                    </template>
+                    <template #iotOps="{ record }">
+                      <a-popconfirm content="确认移除该物联网点位关联？" @ok="removeIotBinding(record.pointId)">
+                        <a-button type="text" status="danger" size="small">移除</a-button>
+                      </a-popconfirm>
+                    </template>
+                  </a-table>
+                  <a-empty v-else description="未关联工情物联网点位" />
+                </template>
               </template>
             </a-tab-pane>
           </a-tabs>
@@ -2838,21 +3121,14 @@
               <a-col :span="12"><a-form-item label="指标"><a-input v-model="segmentForm.indicator" placeholder="如 设计 / 实测" /></a-form-item></a-col>
               <a-col :span="12"><a-form-item label="起点桩号" required><a-input v-model="segmentForm.startStake" placeholder="请输入起点桩号" /></a-form-item></a-col>
               <a-col :span="12"><a-form-item label="终点桩号" required><a-input v-model="segmentForm.endStake" placeholder="请输入终点桩号" /></a-form-item></a-col>
+              <a-col :span="8"><a-form-item label="堤段长度（km）"><a-input-number v-model="segmentForm.lengthKm" :precision="2" :min="0" style="width: 100%" placeholder="可留空" /></a-form-item></a-col>
+              <a-col :span="8"><a-form-item label="保护面积（km²）"><a-input-number v-model="segmentForm.protectedArea" :precision="2" :min="0" style="width: 100%" placeholder="可留空" /></a-form-item></a-col>
+              <a-col :span="8"><a-form-item label="保护人口（万人）"><a-input-number v-model="segmentForm.protectedPop" :precision="2" :min="0" style="width: 100%" placeholder="可留空" /></a-form-item></a-col>
               <a-col :span="8"><a-form-item label="设计堤顶高程（m）"><a-input-number v-model="segmentForm.designCrest" :precision="2" style="width: 100%" placeholder="可留空" /></a-form-item></a-col>
               <a-col :span="8"><a-form-item label="实测堤顶高程（m）"><a-input-number v-model="segmentForm.actualCrest" :precision="2" style="width: 100%" placeholder="缺测留空" /></a-form-item></a-col>
               <a-col :span="8"><a-form-item label="设计洪水位（m）"><a-input-number v-model="segmentForm.floodLevel" :precision="2" style="width: 100%" placeholder="可留空" /></a-form-item></a-col>
               <a-col :span="12"><a-form-item label="测量日期"><a-date-picker v-model="segmentForm.surveyDate" value-format="YYYY-MM-DD" style="width: 100%" placeholder="请选择测量日期" /></a-form-item></a-col>
               <a-col :span="12">
-                <a-form-item label="代表水位站（仅限已关联启用断面的测站）" required asterisk-position="end">
-                  <a-select
-                    v-model="segmentForm.repStationCode"
-                    :options="leveeRepStationOptions"
-                    allow-search
-                    placeholder="必选，用于判定该堤段防洪风险"
-                  />
-                </a-form-item>
-              </a-col>
-              <a-col :span="24">
                 <a-form-item label="关联断面">
                   <a-select v-model="segmentForm.sectionKeys" :options="sectionOptions" multiple allow-search allow-clear placeholder="选择断面" />
                 </a-form-item>
@@ -2868,11 +3144,106 @@
         <a-modal
           v-model:visible="monitorModalVisible"
           title="维护监测关联"
-          :width="780"
+          :width="currentType === 'levee' ? 860 : 780"
           unmount-on-close
           @cancel="monitorModalVisible = false"
         >
-          <a-form :model="monitorForm" layout="vertical">
+          <template v-if="currentType === 'levee'">
+            <a-form :model="leveeMonitorForm" layout="vertical">
+              <div style="font-size:13px;font-weight:600;margin-bottom:10px;color:var(--color-text-1);">分堤段测站与视频配置</div>
+              <template v-if="leveeMonitorForm.segments && leveeMonitorForm.segments.length">
+                <div
+                  v-for="seg in leveeMonitorForm.segments"
+                  :key="seg.key"
+                  :style="{
+                    padding: '12px 14px 4px',
+                    marginBottom: '12px',
+                    borderRadius: '6px',
+                    border: leveeMonitorForm.focusSegmentKey === seg.key ? '1px solid rgb(var(--primary-6))' : '1px solid var(--color-border-2)',
+                    background: leveeMonitorForm.focusSegmentKey === seg.key ? 'var(--color-primary-light-1)' : 'var(--color-fill-1)',
+                  }"
+                >
+                  <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;">
+                    <span style="font-weight:600;color:var(--color-text-1);">{{ seg.segment }}</span>
+                    <a-tag size="small">{{ seg.stakes }}</a-tag>
+                  </div>
+                  <a-row :gutter="14">
+                    <a-col :span="12">
+                      <a-form-item label="代表水位站" required asterisk-position="end">
+                        <div style="width:100%;">
+                          <a-select
+                            v-model="seg.repStationCode"
+                            :options="leveeRepStationOptions"
+                            allow-search
+                            placeholder="必选，限已关联启用断面的水位站"
+                          />
+                          <div v-if="seg.repStationCode" style="margin-top:6px;display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                            <a-tag v-if="repStationSectionText(seg.repStationCode)" size="small" color="arcoblue">断面：{{ repStationSectionText(seg.repStationCode) }}</a-tag>
+                            <a-tag v-for="it in monitorStationItems(seg.repStationCode)" :key="it.key" size="small" :color="it.color" :title="it.fullName">{{ it.label }}</a-tag>
+                          </div>
+                        </div>
+                      </a-form-item>
+                    </a-col>
+                    <a-col :span="12">
+                      <a-form-item label="本段参考测站">
+                        <a-select
+                          v-model="seg.refStationCodes"
+                          :options="stationOptions"
+                          multiple
+                          allow-search
+                          allow-clear
+                          placeholder="可选，补充本堤段辅助测站"
+                        />
+                      </a-form-item>
+                    </a-col>
+                    <a-col :span="24">
+                      <a-form-item label="本段视频监控">
+                        <a-select
+                          v-model="seg.videoIds"
+                          :options="videoOptions"
+                          multiple
+                          allow-search
+                          allow-clear
+                          placeholder="可选，绑定本堤段专属监控点位"
+                        />
+                      </a-form-item>
+                    </a-col>
+                  </a-row>
+                </div>
+              </template>
+              <a-empty v-else description="暂无堤段，请先在「堤段沿程资料」新增堤段" style="margin-bottom:12px;" />
+
+              <a-divider style="margin: 8px 0 12px;" />
+              <div style="font-size:13px;font-weight:600;margin-bottom:10px;color:var(--color-text-1);">工程级补充关联</div>
+              <a-row :gutter="16">
+                <a-col :span="12">
+                  <a-form-item label="工程级参考 / 备用测站">
+                    <a-select
+                      v-model="leveeMonitorForm.extraRefCodes"
+                      :options="stationOptions"
+                      multiple
+                      allow-search
+                      allow-clear
+                      placeholder="可选，整条堤防共用参考测站"
+                    />
+                  </a-form-item>
+                </a-col>
+                <a-col :span="12">
+                  <a-form-item label="整条堤防通用视频">
+                    <a-select
+                      v-model="leveeMonitorForm.commonVideoIds"
+                      :options="videoOptions"
+                      multiple
+                      allow-search
+                      allow-clear
+                      placeholder="可选，整条堤防共用监控点位"
+                    />
+                  </a-form-item>
+                </a-col>
+              </a-row>
+            </a-form>
+          </template>
+          <a-form v-else :model="monitorForm" layout="vertical">
             <template v-if="currentRoleSchema.coreSlots && currentRoleSchema.coreSlots.length">
               <div style="font-size:13px;font-weight:600;margin-bottom:10px;color:var(--color-text-1);">核心业务角色（按工程类型固定）</div>
               <a-row :gutter="16">
@@ -2897,9 +3268,6 @@
                 </a-col>
               </a-row>
             </template>
-            <a-alert v-else-if="currentType === 'levee'" type="info" style="margin-bottom:12px;">
-              各堤段的「代表水位站」已下沉至「堤段沿程资料」页签按分段维护（仅可选已关联启用断面的水位站）。
-            </a-alert>
             <template v-if="currentRoleSchema.extraSlots && currentRoleSchema.extraSlots.length">
               <a-divider v-if="currentRoleSchema.coreSlots && currentRoleSchema.coreSlots.length" style="margin: 8px 0 12px;" />
               <div style="font-size:13px;font-weight:600;margin-bottom:10px;color:var(--color-text-1);">扩展测站关联</div>

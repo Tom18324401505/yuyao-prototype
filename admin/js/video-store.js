@@ -570,6 +570,8 @@
         objectType: 'levee',
         objectId: '11',
         objectName: '姚江干流左岸堤防',
+        segmentKey: 'lv-1',
+        segmentName: '姚江上游—余姚城区堤段',
         category: '河道断面/水尺',
         riverZoneKey: 'zone-syj',
         riverZoneName: '上姚江',
@@ -601,6 +603,8 @@
         objectType: 'levee',
         objectId: '29',
         objectName: '姚江干流右岸堤防',
+        segmentKey: 'lv-3',
+        segmentName: '丈亭镇沿江低洼堤段',
         category: '河道断面/水尺',
         riverZoneKey: 'zone-xyj',
         riverZoneName: '下姚江',
@@ -627,11 +631,13 @@
         selfCheckStatus: 'normal',
         selfCheckMsg: '码流正常 · 25fps',
         lastSyncAt: '2026-12-12 14:45:00',
-        videoName: '慈江北岸堤防-北渡干流堤段枪机',
+        videoName: '慈江右岸堤防-北渡干流堤段枪机',
         orgName: '余姚市河道管理中心',
         objectType: 'levee',
         objectId: '12',
-        objectName: '慈江北岸堤防',
+        objectName: '慈江右岸堤防',
+        segmentKey: 'lv-5',
+        segmentName: '姚江下游—北渡/慈江堤段',
         category: '河道断面/水尺',
         riverZoneKey: 'zone-xyj',
         riverZoneName: '下姚江',
@@ -1030,6 +1036,42 @@
     return hit ? (hit.name || hit.label) : c
   }
 
+  function resolveLeveeSegmentName(leveeId, segmentKey, fallbackName) {
+    const sk = String(segmentKey || '').trim()
+    if (!sk) return ''
+    if (global.EngineeringArchive && typeof global.EngineeringArchive.segmentsOf === 'function' && leveeId) {
+      const segs = global.EngineeringArchive.segmentsOf(String(leveeId)) || []
+      const hit = segs.find((s) => s && String(s.key) === sk)
+      if (hit && hit.segment) return hit.segment
+    }
+    return String(fallbackName || '').trim() || sk
+  }
+
+  function leveeSegmentOptions(leveeId) {
+    const id = String(leveeId || '').trim()
+    if (!id) return []
+    if (global.EngineeringArchive && typeof global.EngineeringArchive.segmentsOf === 'function') {
+      return (global.EngineeringArchive.segmentsOf(id) || [])
+        .filter((s) => s && s.key)
+        .map((s) => ({
+          value: String(s.key),
+          label: s.segment || String(s.key),
+          stakes: `${s.startStake || '—'}—${s.endStake || '—'}`,
+        }))
+    }
+    return []
+  }
+
+  function bindingDisplayLabel(b) {
+    if (!b) return ''
+    const base = b.objectName || b.objectId || ''
+    if (b.objectType === 'levee' && b.segmentKey) {
+      const segName = resolveLeveeSegmentName(b.objectId, b.segmentKey, b.segmentName)
+      return segName ? `${base} · ${segName}` : base
+    }
+    return base
+  }
+
   function syncCamBindings(cam) {
     if (!cam || typeof cam !== 'object') return cam
     const rawList = Array.isArray(cam.bindings) ? cam.bindings : []
@@ -1041,16 +1083,30 @@
       const oid = b.objectId != null ? String(b.objectId) : ''
       const oname = b.objectName ? String(b.objectName).trim() : (oid ? resolveStationName(oid) : '')
       if (!oid && !oname) return
-      const sig = `${ot}:${oid || oname}`
+      const segKey = ot === 'levee' && b.segmentKey ? String(b.segmentKey).trim() : ''
+      const segName = segKey ? resolveLeveeSegmentName(oid, segKey, b.segmentName) : ''
+      const sig = ot === 'levee' ? `${ot}:${oid || oname}:${segKey}` : `${ot}:${oid || oname}`
       if (seen.has(sig)) return
       seen.add(sig)
-      uniq.push({ objectType: ot, objectId: oid, objectName: oname || oid })
+      const entry = { objectType: ot, objectId: oid, objectName: oname || oid }
+      if (segKey) {
+        entry.segmentKey = segKey
+        entry.segmentName = segName
+      }
+      uniq.push(entry)
     })
     cam.bindings = uniq
     const primary = uniq[0] || null
     cam.objectType = primary ? primary.objectType : (cam.objectType || 'other')
     cam.objectId = primary ? primary.objectId : ''
     cam.objectName = primary ? primary.objectName : ''
+    if (primary && primary.objectType === 'levee' && primary.segmentKey) {
+      cam.segmentKey = primary.segmentKey
+      cam.segmentName = primary.segmentName || ''
+    } else {
+      delete cam.segmentKey
+      delete cam.segmentName
+    }
     cam.stationCodes = uniq.filter((b) => b.objectType === 'station' && b.objectId).map((b) => b.objectId)
     return cam
   }
@@ -1060,11 +1116,16 @@
     if (Array.isArray(cam.bindings) && cam.bindings.length) return cam.bindings
     const list = []
     if (cam.objectName || cam.objectId) {
-      list.push({
+      const entry = {
         objectType: cam.objectType || 'other',
         objectId: cam.objectId != null ? String(cam.objectId) : '',
         objectName: cam.objectName || String(cam.objectId),
-      })
+      }
+      if (entry.objectType === 'levee' && cam.segmentKey) {
+        entry.segmentKey = String(cam.segmentKey)
+        entry.segmentName = resolveLeveeSegmentName(entry.objectId, cam.segmentKey, cam.segmentName)
+      }
+      list.push(entry)
     }
     if (Array.isArray(cam.stationCodes)) {
       cam.stationCodes.forEach((code) => {
@@ -1129,9 +1190,66 @@
     return cam
   }
 
+  const LEGACY_LEVEE_SEG_PATCH = {
+    'CAM-LV-01': { objectId: '11', objectName: '姚江干流左岸堤防', segmentKey: 'lv-1', segmentName: '姚江上游—余姚城区堤段' },
+    'CAM-LV-02': { objectId: '29', objectName: '姚江干流右岸堤防', segmentKey: 'lv-3', segmentName: '丈亭镇沿江低洼堤段' },
+    'CAM-LV-03': { objectId: '12', objectName: '慈江右岸堤防', segmentKey: 'lv-5', segmentName: '姚江下游—北渡/慈江堤段', videoName: '慈江右岸堤防-北渡干流堤段枪机' },
+  }
+
+  function migrateLeveeSegmentSeeds(store) {
+    if (!store || store.leveeSegmentMigrated || !Array.isArray(store.cameras)) return false
+    let changed = false
+    store.cameras.forEach((cam) => {
+      if (!cam) return
+      // 统一修正历史缓存中的「慈江北岸堤防」名称错位
+      if (cam.objectName === '慈江北岸堤防') {
+        cam.objectName = '慈江右岸堤防'
+        changed = true
+      }
+      if (cam.videoName && cam.videoName.indexOf('慈江北岸堤防') !== -1) {
+        cam.videoName = cam.videoName.replace(/慈江北岸堤防/g, '慈江右岸堤防')
+        changed = true
+      }
+      if (Array.isArray(cam.bindings)) {
+        cam.bindings.forEach((b) => {
+          if (b && b.objectType === 'levee' && (b.objectName === '慈江北岸堤防' || String(b.objectId) === '12')) {
+            if (b.objectName === '慈江北岸堤防') {
+              b.objectName = '慈江右岸堤防'
+              changed = true
+            }
+          }
+        })
+      }
+      const patch = LEGACY_LEVEE_SEG_PATCH[cam.id]
+      if (!patch) return
+      if (patch.videoName && cam.videoName === '慈江北岸堤防-北渡干流堤段枪机') {
+        cam.videoName = patch.videoName
+        changed = true
+      }
+      const binds = Array.isArray(cam.bindings) && cam.bindings.length ? cam.bindings : cameraBindings(cam)
+      const hasAnySeg = binds.some((b) => b && b.objectType === 'levee' && String(b.objectId) === patch.objectId && b.segmentKey)
+      if (!hasAnySeg) {
+        let hit = false
+        binds.forEach((b) => {
+          if (b && b.objectType === 'levee' && String(b.objectId) === patch.objectId && !b.segmentKey) {
+            b.objectName = patch.objectName
+            b.segmentKey = patch.segmentKey
+            b.segmentName = patch.segmentName
+            hit = true
+            changed = true
+          }
+        })
+        if (hit) cam.bindings = binds
+      }
+    })
+    store.leveeSegmentMigrated = true
+    return changed || true
+  }
+
   function buildSeed() {
     return {
       version: STORE_VERSION,
+      leveeSegmentMigrated: true,
       lastPlatformSyncAt: '2026-12-12 14:45:00',
       syncedBonus: false,
       groups: defaultGroups(),
@@ -1161,6 +1279,7 @@
               patched = true
             }
           })
+          if (migrateLeveeSegmentSeeds(parsed)) patched = true
           parsed.cameras.forEach(normalizeCamera)
           if (patched) save(parsed)
           return parsed
@@ -1488,11 +1607,127 @@
     if (changed) save(store)
   }
 
+  function leveeBindingsForArchive(archiveId) {
+    const oid = String(archiveId || '')
+    const commonIds = []
+    const segmentMap = {}
+    const rows = []
+    if (!oid) return { commonIds, segmentMap, rows }
+    catalogForSelect(true).forEach((cam) => {
+      const binds = Array.isArray(cam.bindings) ? cam.bindings : []
+      binds.forEach((b) => {
+        if (!b || b.objectType !== 'levee' || String(b.objectId) !== oid) return
+        if (b.segmentKey) {
+          const sk = String(b.segmentKey)
+          if (!segmentMap[sk]) segmentMap[sk] = []
+          if (segmentMap[sk].indexOf(cam.id) === -1) segmentMap[sk].push(cam.id)
+          rows.push({
+            camera: cam,
+            scopeType: 'segment',
+            segmentKey: sk,
+            segmentName: resolveLeveeSegmentName(oid, sk, b.segmentName),
+          })
+        } else {
+          if (commonIds.indexOf(cam.id) === -1) commonIds.push(cam.id)
+          rows.push({
+            camera: cam,
+            scopeType: 'common',
+            segmentKey: '',
+            segmentName: '整条堤防通用',
+          })
+        }
+      })
+    })
+    return { commonIds, segmentMap, rows }
+  }
+
+  function syncLeveeCameras(archiveId, archiveName, config) {
+    const oid = String(archiveId || '')
+    if (!oid) return
+    const cfg = config || {}
+    const commonSet = new Set((Array.isArray(cfg.commonIds) ? cfg.commonIds : []).map(String).filter(Boolean))
+    const segMap = cfg.segmentMap || {}
+    const segNameMap = cfg.segmentNameMap || {}
+    const segKeys = Object.keys(segMap)
+    const segSetMap = {}
+    segKeys.forEach((sk) => {
+      segSetMap[sk] = new Set((Array.isArray(segMap[sk]) ? segMap[sk] : []).map(String).filter(Boolean))
+    })
+    const store = load()
+    let changed = false
+    ;(store.cameras || []).forEach((cam) => {
+      if (!cam || !cam.id) return
+      const binds = cameraBindings(cam)
+      const kept = binds.filter((b) => !(b && b.objectType === 'levee' && String(b.objectId) === oid))
+      const added = []
+      if (commonSet.has(cam.id)) {
+        added.push({ objectType: 'levee', objectId: oid, objectName: archiveName || oid })
+      }
+      segKeys.forEach((sk) => {
+        if (segSetMap[sk].has(cam.id)) {
+          added.push({
+            objectType: 'levee',
+            objectId: oid,
+            objectName: archiveName || oid,
+            segmentKey: sk,
+            segmentName: segNameMap[sk] || resolveLeveeSegmentName(oid, sk, ''),
+          })
+        }
+      })
+      const prevSig = JSON.stringify(binds)
+      const nextBinds = kept.concat(added)
+      if (JSON.stringify(nextBinds) !== prevSig) {
+        cam.bindings = nextBinds
+        if (!nextBinds.length) {
+          cam.objectType = 'other'
+          cam.objectId = ''
+          cam.objectName = ''
+          cam.stationCodes = []
+          delete cam.segmentKey
+          delete cam.segmentName
+        } else {
+          syncCamBindings(cam)
+        }
+        changed = true
+      }
+    })
+    if (changed) save(store)
+  }
+
+  function removeLeveeSegmentBindings(archiveId, segmentKey) {
+    const oid = String(archiveId || '')
+    const sk = String(segmentKey || '')
+    if (!oid || !sk) return
+    const store = load()
+    let changed = false
+    ;(store.cameras || []).forEach((cam) => {
+      if (!cam) return
+      const binds = cameraBindings(cam)
+      const next = binds.filter((b) => !(b && b.objectType === 'levee' && String(b.objectId) === oid && String(b.segmentKey || '') === sk))
+      if (next.length !== binds.length) {
+        cam.bindings = next
+        if (!next.length) {
+          cam.objectType = 'other'
+          cam.objectId = ''
+          cam.objectName = ''
+          cam.stationCodes = []
+          delete cam.segmentKey
+          delete cam.segmentName
+        } else {
+          syncCamBindings(cam)
+        }
+        changed = true
+      }
+    })
+    if (changed) save(store)
+  }
+
   function camerasForObject(opts) {
     const o = opts || {}
     const ot = String(o.objectType || '')
     const oid = o.objectId != null ? String(o.objectId) : ''
     const oname = String(o.objectName || '')
+    const segKey = o.segmentKey != null ? String(o.segmentKey).trim() : ''
     const codeSet = new Set((o.stationCodes || []).map((c) => String(c || '')).filter(Boolean))
     const secSet = new Set((o.sectionKeys || []).map((s) => String(s || '')).filter(Boolean))
     const catalog = catalogForSelect()
@@ -1505,6 +1740,40 @@
       seen.add(c.id)
       out.push({ ...c })
     }
+
+    // 堤防分段精确查询：本堤段专属视频 → 整条堤防通用视频 → 本堤段关联断面/测站视频（不串入同工程下其他堤段专属视频）
+    if (ot === 'levee' && segKey) {
+      catalog.forEach((cam) => {
+        const binds = Array.isArray(cam.bindings) ? cam.bindings : []
+        if (binds.some((b) => b && b.objectType === 'levee' && (!oid || String(b.objectId) === oid) && String(b.segmentKey || '') === segKey)) {
+          push(cam)
+        }
+      })
+      catalog.forEach((cam) => {
+        const binds = Array.isArray(cam.bindings) ? cam.bindings : []
+        if (binds.some((b) => b && b.objectType === 'levee' && oid && String(b.objectId) === oid && !b.segmentKey)) {
+          push(cam)
+        }
+      })
+      catalog.forEach((cam) => {
+        const binds = Array.isArray(cam.bindings) ? cam.bindings : []
+        const hitRel = binds.some((b) => {
+          if (!b) return false
+          if (secSet.size && b.objectType === 'section' && secSet.has(String(b.objectId))) return true
+          if (codeSet.size && b.objectType === 'station' && codeSet.has(String(b.objectId))) return true
+          return false
+        })
+        if (hitRel) {
+          push(cam)
+          return
+        }
+        if (codeSet.size && Array.isArray(cam.stationCodes) && cam.stationCodes.some((c) => codeSet.has(String(c)))) {
+          push(cam)
+        }
+      })
+      return out
+    }
+
     if (Array.isArray(o.explicitIds) && o.explicitIds.length) {
       o.explicitIds.forEach((id) => push(byId[String(id)]))
     }
@@ -1551,6 +1820,11 @@
     syncFromAggregationPlatform,
     syncCamBindings,
     cameraBindings,
+    leveeSegmentOptions,
+    bindingDisplayLabel,
+    leveeBindingsForArchive,
+    syncLeveeCameras,
+    removeLeveeSegmentBindings,
     catalogForSelect,
     resolveByIds,
     idsForObject,

@@ -83,6 +83,8 @@
         editForm: null,
         bindDraftType: 'reservoir',
         bindDraftIds: [],
+        bindDraftLeveeId: '',
+        bindDraftSegmentKeys: [],
         bindDraftCustom: '',
         // 分区维护弹窗
         groupModalVisible: false,
@@ -236,7 +238,7 @@
             if (!hasType) return false
           }
           if (kw) {
-            const bindText = binds.map((b) => b.objectName).join(' ')
+            const bindText = binds.map((b) => [b.objectName, b.segmentName].filter(Boolean).join(' ')).join(' ')
             const hay = [cam.videoName, cam.externalCode, cam.objectName, bindText, cam.orgName, cam.townshipName, cam.riverZoneName].join(' ').toLowerCase()
             if (!hay.includes(kw)) return false
           }
@@ -258,6 +260,10 @@
       },
       editObjectOptions() {
         return VS.engineeringOptionsByType(this.bindDraftType)
+      },
+      editLeveeSegmentOptions() {
+        if (this.bindDraftType !== 'levee' || !this.bindDraftLeveeId) return []
+        return typeof VS.leveeSegmentOptions === 'function' ? VS.leveeSegmentOptions(this.bindDraftLeveeId) : []
       },
       columns() {
         return [
@@ -478,10 +484,13 @@
       cameraBindings(cam) {
         return VS.cameraBindings(cam)
       },
+      bindingLabel(b) {
+        return typeof VS.bindingDisplayLabel === 'function' ? VS.bindingDisplayLabel(b) : ((b && b.objectName) || '')
+      },
       cameraBindingsSummary(cam) {
         const list = VS.cameraBindings(cam)
         if (!list.length) return '未绑定对象'
-        return list.map((b) => b.objectName).filter(Boolean).join('、')
+        return list.map((b) => this.bindingLabel(b)).filter(Boolean).join('、')
       },
       openEdit(cam) {
         this.editForm = VS.clone(cam)
@@ -492,19 +501,54 @@
         if (!Array.isArray(this.editForm.groupIds)) this.editForm.groupIds = []
         this.bindDraftType = (this.editForm.bindings[0] && this.editForm.bindings[0].objectType) || this.editForm.objectType || 'reservoir'
         this.bindDraftIds = []
+        this.bindDraftLeveeId = ''
+        this.bindDraftSegmentKeys = []
         this.bindDraftCustom = ''
         this.editVisible = true
       },
       onBindTypeChange() {
         this.bindDraftIds = []
+        this.bindDraftLeveeId = ''
+        this.bindDraftSegmentKeys = []
         this.bindDraftCustom = ''
       },
       addSelectedBindings() {
-        if (!this.editForm) return
+        if (!this.editForm) return 0
         if (!Array.isArray(this.editForm.bindings)) this.editForm.bindings = []
         const opts = this.editObjectOptions || []
         let added = 0
-        if (opts.length) {
+        if (this.bindDraftType === 'levee' && opts.length) {
+          const leveeId = String(this.bindDraftLeveeId || '').trim()
+          if (leveeId) {
+            const hit = opts.find((opt) => String(opt.value) === leveeId)
+            const leveeName = (hit && hit.label) || leveeId
+            const segKeys = Array.isArray(this.bindDraftSegmentKeys) ? this.bindDraftSegmentKeys.filter(Boolean) : []
+            if (segKeys.length) {
+              const segOpts = this.editLeveeSegmentOptions || []
+              segKeys.forEach((sk) => {
+                const segHit = segOpts.find((s) => String(s.value) === String(sk))
+                this.editForm.bindings.push({
+                  objectType: 'levee',
+                  objectId: leveeId,
+                  objectName: leveeName,
+                  segmentKey: String(sk),
+                  segmentName: (segHit && segHit.label) || String(sk),
+                })
+                added += 1
+              })
+            } else {
+              this.editForm.bindings.push({
+                objectType: 'levee',
+                objectId: leveeId,
+                objectName: leveeName,
+              })
+              added += 1
+            }
+            if (hit && hit.org && !this.editForm.orgName) this.editForm.orgName = hit.org
+            this.bindDraftLeveeId = ''
+            this.bindDraftSegmentKeys = []
+          }
+        } else if (opts.length) {
           const ids = Array.isArray(this.bindDraftIds) ? this.bindDraftIds : []
           ids.forEach((val) => {
             const hit = opts.find((opt) => String(opt.value) === String(val))
@@ -1061,7 +1105,7 @@
                     <div class="vm-cam-card-body">
                       <div class="vm-cam-card-title" :title="cam.videoName">{{ cam.videoName }}</div>
                       <div class="vm-cam-card-meta">
-                        <a-tag v-for="(b, bi) in cameraBindings(cam).slice(0, 2)" :key="bi" size="small" :color="objectTypeColor(b.objectType)">{{ b.objectName }}</a-tag>
+                        <a-tag v-for="(b, bi) in cameraBindings(cam).slice(0, 2)" :key="bi" size="small" :color="objectTypeColor(b.objectType)">{{ bindingLabel(b) }}</a-tag>
                         <span v-if="cameraBindings(cam).length > 2">+{{ cameraBindings(cam).length - 2 }}</span>
                         <span>{{ cam.townshipName || '—' }}</span>
                         <span>·</span>
@@ -1144,12 +1188,36 @@
                 <a-col :span="24">
                   <a-form-item label="关联业务对象（可按类型多选追加工程、断面或水雨情测站）">
                     <div style="width:100%;display:flex;flex-direction:column;gap:8px;">
-                      <div style="display:flex;gap:8px;align-items:center;">
-                        <a-select v-model="bindDraftType" style="width:148px;flex:none;" @change="onBindTypeChange">
+                      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+                        <a-select v-model="bindDraftType" style="width:136px;flex:none;" @change="onBindTypeChange">
                           <a-option v-for="t in objectTypes" :key="t.value" :value="t.value">{{ t.label }}</a-option>
                         </a-select>
+                        <template v-if="bindDraftType === 'levee' && editObjectOptions.length">
+                          <a-select
+                            v-model="bindDraftLeveeId"
+                            allow-clear
+                            allow-search
+                            placeholder="选择堤防工程"
+                            style="flex:1;min-width:170px;"
+                            @change="bindDraftSegmentKeys = []"
+                          >
+                            <a-option v-for="opt in editObjectOptions" :key="opt.value" :value="opt.value">{{ opt.label }}</a-option>
+                          </a-select>
+                          <a-select
+                            v-model="bindDraftSegmentKeys"
+                            multiple
+                            allow-clear
+                            allow-search
+                            :max-tag-count="1"
+                            :disabled="!bindDraftLeveeId"
+                            placeholder="所属堤段（留空为整堤通用）"
+                            style="flex:1.15;min-width:190px;"
+                          >
+                            <a-option v-for="seg in editLeveeSegmentOptions" :key="seg.value" :value="seg.value">{{ seg.label }}</a-option>
+                          </a-select>
+                        </template>
                         <a-select
-                          v-if="editObjectOptions.length"
+                          v-else-if="editObjectOptions.length"
                           v-model="bindDraftIds"
                           multiple
                           allow-clear
@@ -1167,13 +1235,13 @@
                         <span v-if="!editForm.bindings || !editForm.bindings.length" style="font-size:12px;color:var(--color-text-3);">暂未关联业务对象，可从上方选择一种或多种对象添加</span>
                         <a-tag
                           v-for="(b, bi) in editForm.bindings"
-                          :key="b.objectType + ':' + (b.objectId || b.objectName)"
+                          :key="b.objectType + ':' + (b.objectId || b.objectName) + ':' + (b.segmentKey || '')"
                           size="small"
                           closable
                           :color="objectTypeColor(b.objectType)"
                           @close="removeBinding(bi)"
                         >
-                          {{ objectTypeLabel(b.objectType) }}：{{ b.objectName }}
+                          {{ objectTypeLabel(b.objectType) }}：{{ bindingLabel(b) }}
                         </a-tag>
                       </div>
                     </div>

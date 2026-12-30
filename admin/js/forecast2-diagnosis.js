@@ -3235,6 +3235,13 @@
             { label: '关联代表测站与岸别', value: `${lv.stationName} · ${lv.bank || '左/右岸全线'}` },
           ]
           mnLinks = [{ kind: 'river', key: st.key, label: st.name, role: '沿程代表水尺' }]
+          if (lv.archiveId) {
+            ;(this.bundle.leveeSegments || []).forEach((sib) => {
+              if (!sib || sib.key === lv.key) return
+              if (String(sib.archiveId || '') !== String(lv.archiveId)) return
+              mnLinks.push({ kind: 'levee', key: sib.key, label: sib.name, role: '同工程堤段' })
+            })
+          }
           tableCols = [
             { title: '时刻', dataIndex: 'time', width: 120 },
             { title: '预测水位(m)', dataIndex: 'level', width: 92 },

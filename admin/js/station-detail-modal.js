@@ -351,7 +351,14 @@
         const guarantee = sectionMeta && sectionMeta.ensure !== null && sectionMeta.ensure !== undefined ? sectionMeta.ensure : Number(station.guarantee)
         const status = { normal: '正常', offline: '离线', unknown: '未知' }[station.status] || '未知'
         const engRefs = (global.EngineeringArchive && global.EngineeringArchive.engineeringsForStation)
-          ? global.EngineeringArchive.engineeringsForStation(station.code).map((e) => `${e.name}（${e.roles.join(' / ')}）`).join('、')
+          ? global.EngineeringArchive.engineeringsForStation(station.code)
+              .map((e) => {
+                const segSuffix = (e.type === 'levee' && Array.isArray(e.segmentNames) && e.segmentNames.length)
+                  ? ` · ${e.segmentNames.join(' / ')}`
+                  : ''
+                return `${e.name}${segSuffix}（${e.roles.join(' / ')}）`
+              })
+              .join('、')
           : ''
         return [
           { label: '站点编码', value: station.code || '—' },

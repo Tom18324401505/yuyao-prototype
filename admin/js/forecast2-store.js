@@ -1593,56 +1593,98 @@
       }
     })
 
-    // 堤防风险分段（选项 A：5 段实测断面覆盖 + 附件「四级风险判定标准」：重大/较大/一般/低风险）
-    const leveeDefs = [
+    // 堤防风险分段：统一读取 EngineeringArchive 堤段真源（与一图总览 1:1 对齐，仅在未加载档案时回退默认 5 段）
+    const fallbackLeveeDefs = [
       {
         key: 'lv-1',
-        name: '姚江上游—余姚城区堤段（K00+0~K24+0）',
+        name: '姚江上游—余姚城区堤段（K0+000—K12+600）',
         stationKey: 'st-yy',
+        stationCode: '70304400',
         sectionKeys: ['sec-yj-01', 'sec-yj-02', 'sec-yj-03', 'sec-yj-04'],
         dangerTag: '右岸菁江渡偏低',
         levelGrade: '50年一遇防御标准',
-        lengthKm: 18.4,
+        lengthKm: 12.6,
       },
       {
         key: 'lv-2',
-        name: '蜀山枢纽上下游堤段（K24+0~K28+5）',
+        name: '蜀山枢纽上下游堤段（K12+600—K19+400）',
         stationKey: 'st-ss',
+        stationCode: '70304700',
         sectionKeys: ['sec-yj-05', 'sec-yj-06'],
         dangerTag: '干流枢纽段',
         levelGrade: '50年一遇防御标准',
-        lengthKm: 4.5,
+        lengthKm: 6.8,
       },
       {
         key: 'lv-3',
-        name: '丈亭镇沿江低洼堤段（K28+5~K33+0）',
+        name: '丈亭镇沿江低洼堤段（K19+400—K27+600）',
         stationKey: 'st-zt',
-        sectionKeys: ['sec-yj-07'],
+        stationCode: '70311600',
+        sectionKeys: ['sec-yj-07', 'sec-yj-08'],
         dangerTag: '重点低洼堤段',
         levelGrade: '50年一遇防御标准',
-        lengthKm: 4.5,
+        lengthKm: 8.2,
       },
       {
         key: 'lv-4',
-        name: '河姆渡—姚江大闸上游堤段（K33+0~K38+2）',
+        name: '河姆渡—姚江大闸上游堤段（K27+600—K38+200）',
         stationKey: 'st-yjz',
+        stationCode: '70305000',
         sectionKeys: ['sec-yj-08', 'sec-yj-09', 'sec-yj-10'],
         dangerTag: '左岸河姆渡偏低',
         levelGrade: '50年一遇防御标准',
-        lengthKm: 5.2,
+        lengthKm: 10.6,
       },
       {
         key: 'lv-5',
-        name: '姚江下游—三江口/北渡堤段（汇口段）',
+        name: '姚江下游—北渡/慈江堤段（CJ-K2+000—CJ-K14+300）',
         stationKey: 'st-bd',
-        sectionKeys: ['sec-yj-11', 'sec-yj-12'],
+        stationCode: '70300800',
+        sectionKeys: ['sec-yj-11', 'sec-yj-12', 'sec-yj-13'],
         dangerTag: '下游感潮汇口堤防',
-        levelGrade: '50年一遇防御标准',
-        lengthKm: 5.6,
+        levelGrade: '20年一遇防御标准',
+        lengthKm: 12.3,
       },
     ]
+    const leveeDefs = (() => {
+      const arcApi = global.EngineeringArchive
+      if (!arcApi || typeof arcApi.loadActive !== 'function' || typeof arcApi.segmentsOf !== 'function') {
+        return fallbackLeveeDefs
+      }
+      const orderRank = { 'lv-1': 1, 'lv-2': 2, 'lv-3': 3, 'lv-4': 4, 'lv-5': 5 }
+      const arcLevees = arcApi.loadActive().filter((x) => x && x.type === 'levee')
+      const out = []
+      arcLevees.forEach((arc) => {
+        const segs = arcApi.segmentsOf(arc) || []
+        segs.forEach((s, si) => {
+          const segKey = s.key || `lv-${arc.id}-${si + 1}`
+          const repCode = String(s.repStationCode || '')
+          const matchedSt = (repCode && riverStations.find((r) => String(r.stationCode || r.code || '') === repCode))
+            || (Array.isArray(s.sectionKeys) && riverStations.find((r) => s.sectionKeys.includes(r.sectionKey)))
+            || riverStations[0]
+          const stakeText = (s.startStake || s.endStake) ? `${s.startStake || '—'}—${s.endStake || '—'}` : ''
+          const baseName = s.segment || arc.name
+          out.push({
+            key: segKey,
+            archiveId: String(arc.id || ''),
+            parentName: arc.name || '',
+            name: stakeText ? `${baseName}（${stakeText}）` : baseName,
+            stationKey: matchedSt ? matchedSt.key : 'st-yy',
+            stationCode: repCode || (matchedSt ? String(matchedSt.stationCode || '') : ''),
+            sectionKeys: Array.isArray(s.sectionKeys) ? s.sectionKeys.slice() : [],
+            dangerTag: s.dangerTag || arc.leveeType || '河堤',
+            levelGrade: `${arc.planningStandard || '50年一遇'}防御标准`,
+            lengthKm: s.lengthKm != null && Number.isFinite(Number(s.lengthKm)) ? Number(s.lengthKm) : Number(arc.length || 0),
+            _rank: orderRank[segKey] || (10 + si),
+          })
+        })
+      })
+      if (!out.length) return fallbackLeveeDefs
+      out.sort((a, b) => a._rank - b._rank)
+      return out
+    })()
     const leveeSegments = leveeDefs.map((lv) => {
-      const st = riverStations.find((s) => s.key === lv.stationKey) || riverStations[0]
+      const st = riverStations.find((s) => s.key === lv.stationKey || (lv.stationCode && String(s.stationCode || '') === String(lv.stationCode))) || riverStations[0]
       const secs = lv.sectionKeys.map((sk) => spatialSections.find((s) => s.key === sk)).filter(Boolean)
       const crestLeft = secs.length ? Math.min(...secs.map((s) => Number(s.leftCrest || 99))) : st.crestLeft
       const crestRight = secs.length ? Math.min(...secs.map((s) => Number(s.rightCrest || 99))) : st.crestRight

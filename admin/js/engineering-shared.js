@@ -495,12 +495,12 @@
       primaryRole: '',
       coreSlots: [],
       extraSlots: [
-        { role: 'section-level', label: '沿线断面水位站', multiple: true, pointType: 'level', preferSection: true, placeholder: '可选，关联整堤沿线监测断面测站' },
-        { role: 'reference', label: '参考 / 备用测站', multiple: true, placeholder: '可选，补充关联其他参考测站' },
+        { role: 'reference', label: '工程级参考 / 备用测站', multiple: true, placeholder: '可选，补充整条堤防共用参考测站' },
       ],
     },
   }
-  // 堤防分段（堤段沿程资料）统一真源：代表水位站下沉至分段粒度，与一图总览 5 段 1:1 对齐
+  // 堤防分段（堤段沿程资料）统一真源：与一图总览、四预研判 5 段 1:1 对齐
+  // 静态资料在「堤段沿程资料」维护，repStationCode / refStationCodes 在「实时监测」维护
   const LEVEE_SEGMENTS_SEED = {
     '11': [
       {
@@ -517,7 +517,9 @@
         floodLevel: 3.20,
         surveyDate: '2026-08-01',
         repStationCode: '70304400',
+        refStationCodes: [],
         sectionKeys: ['sec-yj-01', 'sec-yj-02', 'sec-yj-03', 'sec-yj-04'],
+        dangerTag: '右岸菁江渡偏低',
       },
       {
         key: 'lv-4',
@@ -533,7 +535,9 @@
         floodLevel: 2.60,
         surveyDate: '2026-08-01',
         repStationCode: '70305000',
+        refStationCodes: [],
         sectionKeys: ['sec-yj-08', 'sec-yj-09', 'sec-yj-10'],
+        dangerTag: '左岸河姆渡偏低',
       },
     ],
     '29': [
@@ -551,7 +555,9 @@
         floodLevel: 2.60,
         surveyDate: '2026-08-01',
         repStationCode: '70304700',
+        refStationCodes: [],
         sectionKeys: ['sec-yj-05', 'sec-yj-06'],
+        dangerTag: '干流枢纽段',
       },
       {
         key: 'lv-3',
@@ -567,7 +573,9 @@
         floodLevel: 2.50,
         surveyDate: '2026-08-01',
         repStationCode: '70311600',
+        refStationCodes: [],
         sectionKeys: ['sec-yj-07', 'sec-yj-08'],
+        dangerTag: '重点低洼堤段',
       },
     ],
     '12': [
@@ -585,7 +593,9 @@
         floodLevel: 3.00,
         surveyDate: '2026-08-01',
         repStationCode: '70300800',
+        refStationCodes: [],
         sectionKeys: ['sec-yj-11', 'sec-yj-12', 'sec-yj-13'],
+        dangerTag: '下游感潮汇口堤防',
       },
     ],
   }
@@ -631,26 +641,10 @@
     '26': [{ code: '7030BG11', role: 'intake-level', isPrimary: true, note: '侯青江内河进水侧' }, { code: '70304400', role: 'outlet-level', note: '余姚站姚江干流侧' }],
     '27': [{ code: '7030BG01', role: 'intake-level', isPrimary: true, note: '上虞西排进水侧' }],
     '28': [{ code: '7030BG12', role: 'intake-level', isPrimary: true, note: '慈江内河进水侧' }, { code: '7031BG92', role: 'outlet-level', note: '河姆渡外河出口' }],
-    '11': [
-      { code: '7030BG08', role: 'section-level', note: '永思桥（典型断面01）' },
-      { code: '70304100', role: 'section-level', note: '开丰桥（典型断面03）' },
-      { code: '70304400', role: 'section-level', note: '余姚（典型断面04）' },
-      { code: '70304700', role: 'section-level', note: '蜀山大闸上（典型断面05）' },
-      { code: '70311600', role: 'section-level', note: '丈亭（典型断面07）' },
-      { code: '7031BG92', role: 'section-level', note: '河姆渡（典型断面08）' },
-      { code: '70305000', role: 'section-level', note: '姚江大闸上（典型断面10）' },
-    ],
-    '29': [
-      { code: '7031BG76', role: 'section-level', note: '菁江渡（典型断面02）' },
-      { code: '70304400', role: 'section-level', note: '余姚（典型断面04）' },
-      { code: '70304700', role: 'section-level', note: '蜀山大闸上（典型断面05）' },
-      { code: '70311600', role: 'section-level', note: '丈亭（典型断面07）' },
-    ],
-    '12': [
-      { code: '70300800', role: 'section-level', note: '北渡（典型断面12）' },
-      { code: '70311600', role: 'section-level', note: '丈亭（典型断面07）' },
-      { code: '73300115', role: 'section-level', note: '东山河闸下（典型断面09）' },
-    ],
+    // 堤防测站关联已统一收口至各堤段（代表水位站 + 本段参考测站），工程级仅保留可选参考/备用测站
+    '11': [],
+    '29': [],
+    '12': [],
   }
 
   function clone(value) {
@@ -1221,7 +1215,8 @@
       if (role === 'primary-station') role = primaryRole || 'reference'
       if (recType === 'reservoir' && role === 'reservoir-level') role = 'reservoir-main'
       if (recType === 'reservoir' && role === 'reservoir-rain') role = 'reference'
-      if (recType === 'levee' && role === 'levee-rep-level') role = 'section-level'
+      // 堤防已取消工程级沿线断面水位站，仅保留工程级参考/备用测站（各段代表站与本段参考站在堤段真源维护）
+      if (recType === 'levee' && (role === 'section-level' || role === 'levee-rep-level')) return
       // 固定核心角色槽位仅允许绑定 1 个测站，历史脏数据中重复的同角色记录自动去重/降级
       if (coreRoleSet.has(role)) {
         if (usedCoreRoles.has(role)) {
@@ -1245,17 +1240,31 @@
     return out
   }
 
+  function normalizeSegmentList(list) {
+    return (Array.isArray(list) ? list : [])
+      .filter((s) => s && typeof s === 'object')
+      .map((s) => ({
+        ...s,
+        repStationCode: s.repStationCode != null ? String(s.repStationCode) : '',
+        refStationCodes: Array.isArray(s.refStationCodes) ? Array.from(new Set(s.refStationCodes.map(String).filter(Boolean))) : [],
+        sectionKeys: Array.isArray(s.sectionKeys) ? Array.from(new Set(s.sectionKeys.map(String).filter(Boolean))) : [],
+      }))
+  }
+
   function segmentsOf(recordOrId) {
     const id = typeof recordOrId === 'object' && recordOrId ? String(recordOrId.id || '') : String(recordOrId || '')
-    const seed = clone(LEVEE_SEGMENTS_SEED[id] || [])
+    const seed = normalizeSegmentList(clone(LEVEE_SEGMENTS_SEED[id] || []))
     if (!id) return seed
     try {
       const all = JSON.parse(window.localStorage.getItem('yy.engineering.archiveExtra.v1') || '{}') || {}
-      const saved = all[id] && Array.isArray(all[id].segments) ? all[id].segments : null
-      if (saved && saved.length) {
-        // 兼容旧缓存（若旧段数据未配置 repStationCode，则自动回落至带代表水位站的种子结构）
-        if (saved.every((s) => s && s.repStationCode)) return clone(saved)
-        if (!seed.length) return clone(saved)
+      const entry = all[id]
+      const saved = entry && Array.isArray(entry.segments) ? entry.segments : null
+      if (saved) {
+        // 新版保存带 segmentsSchemaV2，或所有记录均含 repStationCode 字段（含空串）时直接使用已保存数据
+        if (entry.segmentsSchemaV2 || saved.every((s) => s && Object.prototype.hasOwnProperty.call(s, 'repStationCode'))) {
+          return normalizeSegmentList(clone(saved))
+        }
+        if (!seed.length) return normalizeSegmentList(clone(saved))
       }
     } catch (_) { /* ignore */ }
     return seed
@@ -1393,12 +1402,9 @@
         .filter((b) => String(b.code) === code)
         .forEach((m) => addRole(monitorRoleLabel(m.role)))
 
-      // 堤防分段级代表水位站与关联断面测站反向索引
+      // 堤防分段级代表水位站与本段参考测站反向索引（仅认「实时监测」直接配置，不由关联断面间接带出）
       if (rec.type === 'levee') {
         const segs = segmentsOf(rec)
-        const secs = (window.SpatialArchive && window.SpatialArchive.data && Array.isArray(window.SpatialArchive.data.sections))
-          ? window.SpatialArchive.data.sections
-          : []
         segs.forEach((seg) => {
           if (!seg) return
           let hitSeg = false
@@ -1406,15 +1412,9 @@
             addRole('代表水位站')
             hitSeg = true
           }
-          if (Array.isArray(seg.sectionKeys) && secs.length) {
-            const secHit = seg.sectionKeys.some((sk) => {
-              const s = secs.find((x) => x && x.status !== 'disabled' && (x.key === sk || x.code === sk))
-              return s && Array.isArray(s.stations) && s.stations.some((st) => st && String(st.code) === code)
-            })
-            if (secHit) {
-              addRole('沿线断面水位站')
-              hitSeg = true
-            }
+          if (Array.isArray(seg.refStationCodes) && seg.refStationCodes.map(String).includes(code)) {
+            addRole('堤段参考测站')
+            hitSeg = true
           }
           if (hitSeg) {
             if (seg.key && segmentKeys.indexOf(seg.key) === -1) segmentKeys.push(seg.key)

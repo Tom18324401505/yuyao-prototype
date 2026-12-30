@@ -1271,7 +1271,27 @@
 
     arcLevees.forEach((arc) => {
       const segs = (arcApi && typeof arcApi.segmentsOf === 'function') ? arcApi.segmentsOf(arc) : []
-      segs.forEach((s, si) => {
+      // 若已启用堤防工程暂未划分堤段，按整堤主档兜底生成一条记录，避免在一图总览完全隐身
+      const effectiveSegs = segs.length
+        ? segs
+        : [{
+            key: `lv-whole-${arc.id}`,
+            segment: arc.name || '未分段堤防',
+            startStake: arc.startStake || '—',
+            endStake: arc.endStake || '—',
+            lengthKm: arc.length != null ? Number(arc.length) : 0,
+            protectedArea: arc.protectedArea != null ? Number(arc.protectedArea) : 0,
+            protectedPop: arc.protectedPopulation != null ? Number(arc.protectedPopulation) : 0,
+            designCrest: arc.crestElevation != null ? Number(arc.crestElevation) : null,
+            actualCrest: null,
+            floodLevel: arc.designFloodLevel != null ? Number(arc.designFloodLevel) : null,
+            surveyDate: '',
+            repStationCode: '',
+            refStationCodes: [],
+            sectionKeys: [],
+            isWholeFallback: true,
+          }]
+      effectiveSegs.forEach((s, si) => {
         const segKey = s.key || `lv-${arc.id}-${si + 1}`
         const stakeRange = `${s.startStake || '—'}—${s.endStake || '—'}`
         const segDesignCrest = (s.designCrest != null && s.designCrest !== '' && Number.isFinite(Number(s.designCrest)))
@@ -1288,6 +1308,7 @@
           archiveId: String(arc.id || ''),
           code: arc.code || 'DF-YY-001',
           name: s.segment || arc.name,
+          isWholeFallback: Boolean(s.isWholeFallback),
           parentArchiveId: String(arc.id || ''),
           parentName: arc.name || '',
           parentCode: arc.code || '',
@@ -1308,6 +1329,7 @@
           protectedPop: s.protectedPop != null ? Number(s.protectedPop) : Number(arc.protectedPopulation || 0),
           lengthKm: s.lengthKm != null ? Number(s.lengthKm) : Number(arc.length || 0),
           repStationCode: String(s.repStationCode || ''),
+          refStationCodes: Array.isArray(s.refStationCodes) ? s.refStationCodes.map(String).filter(Boolean) : [],
           sectionKeys: Array.isArray(s.sectionKeys) ? s.sectionKeys.slice() : [],
           manageUnit: arc.manageUnit || '余姚市河道管理中心',
           _rank: orderRank[segKey] || (10 + si),
