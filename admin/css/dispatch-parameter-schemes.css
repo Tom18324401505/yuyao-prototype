@@ -1,24 +1,251 @@
-/* 联合调度方案：场景列表 + 成员工程默认调度参数；分栏与参数表单基础样式见 dispatch-preset-shared.css */
+/* 预案管理一体化中心：严格对齐全局 Arco Pro 灰画布多卡架构（顶层独立页签条卡 + 16px 灰隙 + 左右独立双白卡） */
 
+.pro-content-wrapper:has(.dps-hub-page) {
+  overflow: visible;
+}
+
+.dps-hub-page {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+  padding-bottom: 16px;
+}
+
+/* 顶部独立页签条卡（与 data-preparation-rules.css .dpr-tabs-card 完全对齐） */
+.dps-hub-page > .dps-tabs-card {
+  margin-bottom: 0;
+}
+
+.dps-hub-page > .dps-tabs-card > .arco-card-body {
+  padding: 0 20px;
+}
+
+.dps-hub-page .dps-main-tabs > .arco-tabs-nav {
+  margin-bottom: 0;
+}
+
+.dps-hub-page .dps-main-tabs > .arco-tabs-nav::before {
+  background-color: transparent;
+}
+
+.dps-hub-page .dps-main-tabs > .arco-tabs-content {
+  display: none;
+}
+
+.dps-tab-plan-badge {
+  margin-left: 6px;
+  height: 18px;
+  line-height: 16px;
+  font-size: 11px;
+  vertical-align: middle;
+}
+
+/* 统一 3 个主从分栏页签（联合/单工程/规程库）的左栏宽度（320px）与视口高度，切页签分界线零跳动 */
+.dps-hub-page .dps-page,
+.dps-hub-page .list-master-detail-page {
+  --dps-sticky-top: calc(var(--shell-navbar-height, 60px) + 16px);
+  --dps-panel-max-height: calc(100dvh - var(--shell-navbar-height, 60px) - 134px);
+  --list-md-sticky-top: calc(var(--shell-navbar-height, 60px) + 16px);
+  --list-md-panel-max-height: calc(100dvh - var(--shell-navbar-height, 60px) - 134px);
+}
+
+.dps-hub-page .list-master-detail-page .list-md-master {
+  flex: 0 0 320px;
+  width: 320px;
+}
+
+.dps-hub-page .dps-master > .arco-card,
+.dps-hub-page .dps-detail > .arco-card,
+.dps-hub-page .list-md-master > .arco-card,
+.dps-hub-page .list-md-detail > .arco-card {
+  margin-bottom: 0;
+}
+
+/* 联合调度预案左列表微调 */
 .js-page .dps-item {
   cursor: pointer;
+  padding: 12px 10px 12px 12px;
+  gap: 6px;
+}
+
+.js-page .dps-item-top {
+  align-items: center;
+}
+
+.js-page .dps-ver-tag {
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.js-page .dps-item-meta-line {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--color-text-3);
+}
+
+.js-page .dps-status-badge .arco-badge-status-text {
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--color-text-2);
+}
+
+.js-page .dps-meta-dot {
+  color: var(--color-text-4);
+}
+
+/* 右侧详情头部：严格对齐全局 list-master-detail（左标题与精简元信息，右单行动作按钮） */
+.js-page .dps-detail-header {
+  padding: 20px 24px 18px;
+}
+
+.js-page .dps-detail-header::after {
+  left: 24px;
+  right: 24px;
+}
+
+.js-page .dps-detail-header-main {
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 12px 16px;
+}
+
+.js-page .dps-detail-heading {
+  min-width: 240px;
+}
+
+.js-page .dps-detail-title {
+  margin: 0 0 8px;
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 26px;
+}
+
+.js-page .dps-detail-tags {
+  gap: 8px;
+  min-height: 22px;
+}
+
+.js-page .dps-detail-badge {
+  display: inline-flex;
+  align-items: center;
+}
+
+.js-page .dps-detail-badge .arco-badge-status-text {
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--color-text-2);
+}
+
+.js-page .dps-detail-meta-text {
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--color-text-3);
+}
+
+.js-page .dps-detail-meta-sep {
+  color: var(--color-text-4);
+  font-size: 12px;
+}
+
+.js-page .dps-detail-stack {
+  padding: 4px 24px 24px;
+}
+
+.js-page .dps-detail-section {
+  padding: 20px 0;
+}
+
+.js-page .dps-detail-section-title {
+  margin: 0 0 14px;
+}
+
+.js-page .dps-section-bar {
+  margin-bottom: 14px;
+}
+
+/* 触发阈值轻量单行条 + 全局标准 pro-detail 字段网格（摒弃大面积灰底嵌套框） */
+.dps-trigger-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px 14px;
+  margin-bottom: 16px;
+  border-radius: var(--border-radius-small, 4px);
+  background: var(--color-fill-1);
+  border: 1px solid var(--color-border-1);
+}
+
+.dps-trigger-bar-label {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--color-text-2);
+  flex-shrink: 0;
+}
+
+.dps-trigger-chip {
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.dps-trigger-logic {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 20px;
+  padding: 0 5px;
+  border-radius: 3px;
+  background: var(--color-fill-2);
+  color: var(--color-text-2);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.dps-trigger-logic-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-bottom: 6px;
+  border-bottom: 1px dashed var(--color-border-2);
+}
+
+.dps-trigger-logic-label {
+  font-size: 12px;
+  color: var(--color-text-2);
+}
+
+.dps-trigger-muted {
+  font-size: 13px;
+  color: var(--color-text-3);
+}
+
+.js-page .dps-detail .dps-meta-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px 28px;
+}
+
+.dps-reg-jump {
+  margin-left: 8px;
+  font-size: 13px;
+}
+
+.js-page .dps-member-name {
+  font-weight: 500;
+  color: var(--color-text-1);
 }
 
 .js-page .dps-detail .arco-table-tr {
   cursor: pointer;
 }
 
-/* 成员工程类型切换 */
 .js-type-switch .arco-radio-button {
   padding: 0 12px;
-}
-
-.js-remark {
-  margin: 0;
-  font-size: 14px;
-  line-height: 22px;
-  color: var(--color-text-2);
-  white-space: pre-wrap;
 }
 
 .js-form-title {
@@ -29,10 +256,341 @@
   color: var(--color-text-1);
 }
 
-.js-plans-tabs-card > .arco-card-body {
-  padding-top: 8px;
+/* 同步对齐「单工程调度预案」与「调度规程库」详情区紧凑内边距，四页签视觉韵律一致 */
+.dps-hub-page .sp-page .dps-detail-header,
+.dps-hub-page .list-master-detail-page .list-md-detail-header {
+  padding: 20px 24px 18px;
 }
 
-.js-plans-tabs > .arco-tabs-nav {
-  margin-bottom: 12px;
+.dps-hub-page .sp-page .dps-detail-header::after,
+.dps-hub-page .list-master-detail-page .list-md-detail-header::after {
+  left: 24px;
+  right: 24px;
+}
+
+.dps-hub-page .sp-page .dps-detail-title,
+.dps-hub-page .list-master-detail-page .list-md-detail-title {
+  font-size: 18px;
+  line-height: 26px;
+}
+
+.dps-hub-page .sp-page .dps-detail-stack,
+.dps-hub-page .list-master-detail-page .list-md-detail-stack {
+  padding: 4px 24px 24px;
+}
+
+.dps-hub-page .sp-page .dps-detail-section,
+.dps-hub-page .list-master-detail-page .list-md-detail-section {
+  padding: 20px 0;
+}
+
+/* 结构化触发阈值编辑器（抽屉内） */
+.dps-trigger-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: var(--border-radius-small, 4px);
+  background: var(--color-fill-1);
+  border: 1px solid var(--color-border-2);
+}
+
+.dps-trigger-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.dps-trigger-unit {
+  min-width: 28px;
+  font-size: 12px;
+  color: var(--color-text-3);
+}
+
+/* 版本迭代内嵌设置框 & 版本历史时间轴 */
+.dps-ver-box {
+  margin-top: 8px;
+  padding: 12px 14px;
+  border-radius: var(--border-radius-medium, 6px);
+  border: 1px solid rgba(var(--primary-6), 0.24);
+  background: rgba(var(--primary-6), 0.04);
+}
+
+.dps-ver-box-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.dps-ver-box-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-text-1);
+}
+
+.dps-ver-box-body {
+  margin-top: 12px;
+}
+
+.dps-iter-banner {
+  margin-bottom: 14px;
+  padding: 10px 12px;
+  border-radius: var(--border-radius-small, 4px);
+  background: var(--color-fill-1);
+  border: 1px solid var(--color-border-1);
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--color-text-2);
+}
+
+.dps-ver-drawer {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.dps-ver-drawer-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  border-radius: var(--border-radius-small, 4px);
+  background: var(--color-fill-1);
+  border: 1px solid var(--color-border-2);
+}
+
+.dps-ver-timeline {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.dps-ver-card {
+  padding: 14px 16px;
+  border-radius: var(--border-radius-medium, 6px);
+  border: 1px solid var(--color-border-2);
+  background: var(--color-bg-2);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.dps-ver-card.is-current {
+  border-color: rgba(var(--primary-6), 0.45);
+  background: rgba(var(--primary-6), 0.03);
+}
+
+.dps-ver-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.dps-ver-meta {
+  font-size: 12px;
+  color: var(--color-text-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.dps-ver-changelog {
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--color-text-1);
+  font-weight: 500;
+}
+
+.dps-ver-triggers {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.dps-ver-sublabel {
+  font-size: 12px;
+  color: var(--color-text-3);
+}
+
+.dps-ver-res-brief {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px 12px;
+  padding: 8px 10px;
+  border-radius: var(--border-radius-small, 4px);
+  background: var(--color-fill-1);
+  font-size: 12px;
+  line-height: 19px;
+  color: var(--color-text-2);
+}
+
+.dps-ver-snap-line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  font-size: 12px;
+  color: var(--color-text-2);
+}
+
+.dps-ver-member-table {
+  margin-top: 4px;
+  max-height: 260px;
+  overflow: auto;
+  border: 1px solid var(--color-border-2);
+  border-radius: var(--border-radius-small, 4px);
+}
+
+.dps-mini-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.dps-mini-table th,
+.dps-mini-table td {
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--color-border-1);
+  text-align: left;
+  color: var(--color-text-1);
+}
+
+.dps-mini-table th {
+  background: var(--color-fill-1);
+  color: var(--color-text-2);
+  font-weight: 500;
+  position: sticky;
+  top: 0;
+}
+
+/* 防汛应急预案 · 下期规划独立白卡（严格对齐 Arco Pro 政务后台克制风格，无营销渐变） */
+.dps-roadmap-shell > .arco-card-body {
+  padding: 0;
+}
+
+.dps-roadmap-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 20px 24px 18px;
+  border-bottom: 1px solid var(--color-border-2);
+}
+
+.dps-roadmap-title-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
+.dps-roadmap-title {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 26px;
+  color: var(--color-text-1);
+}
+
+.dps-roadmap-desc {
+  margin: 0;
+  font-size: 14px;
+  line-height: 22px;
+  color: var(--color-text-2);
+  max-width: 920px;
+}
+
+.dps-roadmap-body {
+  padding: 20px 24px 24px;
+}
+
+.dps-roadmap-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.dps-roadmap-card {
+  padding: 18px 20px;
+  border-radius: var(--border-radius-medium, 6px);
+  border: 1px solid var(--color-border-2);
+  background: var(--color-bg-2);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.dps-roadmap-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.dps-roadmap-card-code {
+  font-size: 12px;
+  font-weight: 600;
+  color: rgb(var(--primary-6));
+  font-variant-numeric: tabular-nums;
+}
+
+.dps-roadmap-card-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 22px;
+  color: var(--color-text-1);
+}
+
+.dps-roadmap-card-desc {
+  margin: 0;
+  flex: 1;
+  font-size: 13px;
+  line-height: 21px;
+  color: var(--color-text-2);
+}
+
+.dps-roadmap-card-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-top: 4px;
+}
+
+@media (max-width: 992px) {
+  .dps-hub-page .list-master-detail-page .list-md-master {
+    flex: none;
+    width: 100%;
+  }
+
+  .js-page .dps-detail .dps-meta-grid,
+  .dps-ver-res-brief,
+  .dps-roadmap-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .js-page .dps-detail-header,
+  .dps-hub-page .sp-page .dps-detail-header,
+  .dps-hub-page .list-master-detail-page .list-md-detail-header,
+  .dps-roadmap-head {
+    padding: 16px;
+  }
+
+  .js-page .dps-detail-header::after,
+  .dps-hub-page .sp-page .dps-detail-header::after,
+  .dps-hub-page .list-master-detail-page .list-md-detail-header::after {
+    left: 16px;
+    right: 16px;
+  }
+
+  .js-page .dps-detail-stack,
+  .dps-hub-page .sp-page .dps-detail-stack,
+  .dps-hub-page .list-master-detail-page .list-md-detail-stack,
+  .dps-roadmap-body {
+    padding: 4px 16px 16px;
+  }
 }

@@ -16,6 +16,7 @@
     name: 'DataPreparationRulesPage',
     components: {
       StationPicker: RainfallPageTools.StationPicker,
+      ThiessenMap: window.ThiessenMap,
       InflowSchemesPage: window.InflowSchemesPage,
       OutflowSchemesPage: window.OutflowSchemesPage,
     },
@@ -27,6 +28,8 @@
         regionType: '行政区划', regionKeyword: '', selectedRegionId: 'admin:330281',
         regionCatalog: RainfallPageTools.catalog(), regionDraft: [], stationPickerVisible: false,
         adminExpandedKeys: ['admin:330281'],
+        weightPanelCollapsed: false,
+        activeStationCode: '',
         // 当前区域的默认参数草稿：面雨量系数、雨强调整系数、控制面积。
         // 区域权重为默认页签，首屏即渲染表单，草稿在 data 中直接带入，不能等到 mounted。
         regionParamDraft: RainfallDataset.clone(RainfallDataset.regionParam('admin:330281')),
@@ -108,11 +111,10 @@
         ],
         regionMappings: window.RainfallStationUtils.loadMappings().map((row, index) => ({ ...row, _key: 'rg-' + index + '-' + Date.now() })),
         regionStationColumns: [
-          
-          { title: '雨量站编码', dataIndex: 'code', width: 150, slotName: 'code' },
-          { title: '雨量站名称', dataIndex: 'name', width: 160, slotName: 'name' },
-          { title: '权重（%）', dataIndex: 'weight', width: 150, slotName: 'weight' },
-          { title: '操作', dataIndex: 'ops', width: 80, slotName: 'ops' },
+          { title: '站点编码', dataIndex: 'code', width: 92, ellipsis: true, tooltip: true, slotName: 'code' },
+          { title: '站点名称', dataIndex: 'name', minWidth: 76, ellipsis: true, tooltip: true, slotName: 'name' },
+          { title: '权重(%)', dataIndex: 'weight', width: 92, slotName: 'weight' },
+          { title: '操作', dataIndex: 'ops', width: 52, align: 'center', slotName: 'ops' },
         ],
       }
     },
@@ -188,6 +190,30 @@
       loadRegionDraft() {
         this.regionDraft = this.selectedRainRegion ? this.regionMappings.filter(r => RainfallPageTools.matches(r, this.selectedRainRegion)).map(r => ({...r})) : []
         this.regionParamDraft = RainfallDataset.clone(RainfallDataset.regionParam(this.selectedRainRegion ? this.selectedRainRegion.id : ''))
+        this.activeStationCode = ''
+      },
+      onSelectMapStation(code) {
+        this.activeStationCode = code || ''
+        if (!code) return
+        if (this.weightPanelCollapsed) this.weightPanelCollapsed = false
+        this.$nextTick(() => {
+          const panel = this.$refs.weightPanelBody
+          if (!panel) return
+          const rowEl = panel.querySelector('[data-station-code="' + code + '"]')
+          if (rowEl && typeof rowEl.scrollIntoView === 'function') {
+            rowEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+          }
+        })
+      },
+      stationRowClass(record) {
+        return this.activeStationCode && record && record.code === this.activeStationCode ? 'dpr-station-row-active' : ''
+      },
+      stationRowProps(record) {
+        return {
+          'data-station-code': record && record.code ? record.code : '',
+          onMouseenter: () => { this.activeStationCode = (record && record.code) || '' },
+          onMouseleave: () => { this.activeStationCode = '' },
+        }
       },
       changeRainRegion(id, type) {
         const apply = () => { this.selectedRegionId = id; if (type) this.regionType = type; this.loadRegionDraft() }
@@ -366,33 +392,72 @@
               <a-empty v-if="regionType==='行政区划'?!adminRegionTree.length:!visibleRainRegions.length" description="暂无匹配区域" />
             </div>
           </aside>
-          <a-card class="general-card dpr-rain-content" :bordered="false">
-            <template v-if="selectedRainRegion">
-              <div class="dpr-model-section-head">
-                <div><h3 class="dpr-rain-title">{{selectedRainRegion.name}}</h3><div class="dpr-rain-meta">{{selectedRainRegion.code}} <a-divider direction="vertical" /> {{selectedRainRegion.type}}</div></div>
-                <a-button @click="addRegionStation"><template #icon><icon-plus /></template>添加雨量站</a-button>
-              </div>
-              <a-table :columns="regionStationColumns" :data="regionDraft" :bordered="false" :pagination="false" row-key="code" :scroll="{x:600}">
-                <template #code="{record}">{{record.code}}</template><template #name="{record}">{{record.name}}</template>
-                <template #weight="{record}"><a-input-number v-model="record.weight" :min="0" :max="100" :precision="2" style="width:130px" /></template>
-                <template #ops="{rowIndex}"><a-button type="text" status="danger" @click="removeRegionStation(rowIndex)">移除</a-button></template>
-              </a-table>
-              <div class="dpr-region-params">
-                <div class="dpr-region-params-title">区域默认参数</div>
-                <a-form :model="regionParamDraft" :layout="isMobile ? 'vertical' : 'inline'">
-                  <a-form-item label="面雨量系数"><a-input-number v-model="regionParamDraft.areaCoef" :min="0" :step="0.01" :precision="2" class="dpr-region-param-input" /></a-form-item>
-                  <a-form-item label="雨强调整系数"><a-input-number v-model="regionParamDraft.intensityCoef" :min="0.2" :max="5" :step="0.1" :precision="2" class="dpr-region-param-input" /></a-form-item>
-                  <a-form-item label="控制面积（km²）"><a-input-number v-model="regionParamDraft.area" :min="0.01" :step="1" :precision="2" placeholder="可选，用于闭合分配" class="dpr-region-param-input" /></a-form-item>
-                </a-form>
-              </div>
-              <div class="dpr-rain-footer">
-                <span v-if="regionDraft.length" :class="{'dpr-rain-error':Math.abs(regionWeightTotal-100)>0.000001}">权重合计 <strong>{{regionWeightTotal.toFixed(2)}}%</strong></span>
-                <span v-else class="dpr-rain-muted">尚未配置代表站</span>
-                <a-space><a-button :disabled="!regionDirty" @click="resetRegionMappings">取消修改</a-button><a-button type="primary" @click="saveRegionMappings">保存配置</a-button></a-space>
-              </div>
-            </template>
-            <a-empty v-else description="请选择区域" />
-          </a-card>
+          <div class="dpr-rain-workspace" :class="{ 'is-panel-collapsed': weightPanelCollapsed }">
+            <div class="dpr-rain-map-stage">
+              <thiessen-map
+                v-if="selectedRainRegion"
+                :region="selectedRainRegion"
+                :stations="regionDraft"
+                :active-code="activeStationCode"
+                :panel-collapsed="weightPanelCollapsed"
+                @select-station="onSelectMapStation"
+                @hover-station="code => activeStationCode = code"
+              />
+              <div v-else class="dpr-rain-map-empty"><a-empty description="请选择区域" /></div>
+              <button
+                v-if="selectedRainRegion && weightPanelCollapsed"
+                type="button"
+                class="dpr-panel-expand-btn"
+                @click="weightPanelCollapsed = false"
+              >展开站点权重（{{ regionDraft.length }}）</button>
+            </div>
+            <a-card v-show="!weightPanelCollapsed" class="general-card dpr-rain-panel" :bordered="false">
+              <template v-if="selectedRainRegion">
+                <div class="dpr-panel-head">
+                  <div class="dpr-panel-heading">
+                    <h3 class="dpr-rain-title">{{selectedRainRegion.name}}</h3>
+                    <div class="dpr-rain-meta"><span>{{selectedRainRegion.code}}</span><a-tag size="small" color="arcoblue">{{selectedRainRegion.type}}</a-tag></div>
+                  </div>
+                  <div class="dpr-panel-head-actions">
+                    <a-button size="small" @click="addRegionStation"><template #icon><icon-plus /></template>添加雨量站</a-button>
+                    <a-button size="small" type="text" class="dpr-panel-collapse-btn" @click="weightPanelCollapsed = true">收起</a-button>
+                  </div>
+                </div>
+                <div ref="weightPanelBody" class="dpr-panel-body">
+                  <a-table
+                    class="dpr-station-table"
+                    :columns="regionStationColumns"
+                    :data="regionDraft"
+                    :bordered="false"
+                    :pagination="false"
+                    row-key="code"
+                    size="small"
+                    :row-class="stationRowClass"
+                    :row-props="stationRowProps"
+                  >
+                    <template #code="{record}">{{record.code}}</template>
+                    <template #name="{record}">{{record.name}}</template>
+                    <template #weight="{record}"><a-input-number v-model="record.weight" :min="0" :max="100" :precision="2" size="small" style="width:78px" /></template>
+                    <template #ops="{rowIndex}"><a-button type="text" status="danger" size="small" class="dpr-station-remove-btn" @click="removeRegionStation(rowIndex)">移除</a-button></template>
+                  </a-table>
+                  <div class="dpr-region-params">
+                    <div class="dpr-region-params-title">区域默认参数</div>
+                    <a-form :model="regionParamDraft" layout="vertical" class="dpr-region-params-grid">
+                      <a-form-item label="面雨量系数"><a-input-number v-model="regionParamDraft.areaCoef" :min="0" :step="0.01" :precision="2" class="dpr-region-param-input" /></a-form-item>
+                      <a-form-item label="雨强调整系数"><a-input-number v-model="regionParamDraft.intensityCoef" :min="0.2" :max="5" :step="0.1" :precision="2" class="dpr-region-param-input" /></a-form-item>
+                      <a-form-item label="控制面积（km²）" class="dpr-region-param-full"><a-input-number v-model="regionParamDraft.area" :min="0.01" :step="1" :precision="2" placeholder="可选，用于闭合分配" class="dpr-region-param-input" /></a-form-item>
+                    </a-form>
+                  </div>
+                </div>
+                <div class="dpr-rain-footer">
+                  <span v-if="regionDraft.length" :class="{'dpr-rain-error':Math.abs(regionWeightTotal-100)>0.000001}">权重合计 <strong>{{regionWeightTotal.toFixed(2)}}%</strong></span>
+                  <span v-else class="dpr-rain-muted">尚未配置代表站</span>
+                  <a-space size="small"><a-button size="small" :disabled="!regionDirty" @click="resetRegionMappings">取消修改</a-button><a-button size="small" type="primary" @click="saveRegionMappings">保存配置</a-button></a-space>
+                </div>
+              </template>
+              <a-empty v-else description="请选择区域" />
+            </a-card>
+          </div>
           <station-picker v-model:visible="stationPickerVisible" :excluded="regionDraft.map(r=>r.code)" @select="pickedRainStations" />
           <a-modal v-model:visible="regionSwitchVisible" title="当前区域尚未保存" :width="460">
             当前区域的站点或权重已修改，请选择处理方式。

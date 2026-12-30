@@ -1,19 +1,15 @@
 ;(function () {
   // 从数据准备原页面抽出同一份原型资料；生产内容仍由原有本地资料库覆盖。
   const inflows = (() => {
-  function pad(n) {
-    return n < 10 ? '0' + n : String(n)
-  }
-
-  function makePoints(date, startHour, values, stepHours) {
+  function makePoints(values, stepHours) {
     const step = Number(stepHours || 1)
-    return values.map((value, index) => ({
-      time: date + ' ' + pad(startHour + index * step) + ':00',
-      flow: value,
-    }))
+    return values.map((value, index) => {
+      const h = Number((index * step).toFixed(2))
+      return { offsetHours: h, time: h + 'h', flow: value }
+    })
   }
 
-  // 原型示意数据：入库流量方案只关联单一水库 + 控运时段，供预报按起报时间匹配。
+  // 原型示意数据：入库流量方案关联单一水库 + 控运时段，采用过程历时 + 时间步长 + 相对时刻，便于跨场次复用。
   const SEED = [
     {
       id: '1',
@@ -23,13 +19,12 @@
       conditionKey: 'main-flood',
       condition: '主汛期（汛限水位）',
       source: 'measured',
-      timeStart: '2026-09-12 08:00',
-      timeEnd: '2026-09-12 19:00',
-      stepHours: 1,
+      durationHours: 24,
+      stepHours: 2,
       scaleFactor: 1,
       updatedAt: '2026-10-18 09:40',
-      sourceDesc: '2026 年汛期实测反推入库过程（整编成果）',
-      points: makePoints('2026-09-12', 8, [18, 24, 32, 46, 63, 82, 96, 88, 74, 60, 48, 38], 1),
+      sourceDesc: '2026 年汛期实测反推入库过程（整编成果，24h 历时）',
+      points: makePoints([18, 24, 34, 48, 66, 84, 96, 88, 74, 60, 48, 38, 30], 2),
     },
     {
       id: '2',
@@ -39,13 +34,12 @@
       conditionKey: 'main-flood',
       condition: '主汛期（汛限水位）',
       source: 'design',
-      timeStart: '2026-07-01 06:00',
-      timeEnd: '2026-07-01 17:00',
-      stepHours: 1,
+      durationHours: 24,
+      stepHours: 2,
       scaleFactor: 1.05,
       updatedAt: '2026-09-26 14:10',
-      sourceDesc: '设计洪水过程线（P=1%）成果表',
-      points: makePoints('2026-07-01', 6, [12, 18, 28, 42, 58, 71, 80, 86, 78, 66, 54, 40], 1),
+      sourceDesc: '设计洪水过程线（P=1%，24h 标准历时）成果表',
+      points: makePoints([12, 18, 28, 42, 58, 71, 80, 86, 78, 66, 54, 40, 28], 2),
     },
     {
       id: '3',
@@ -55,13 +49,12 @@
       conditionKey: 'post-flood',
       condition: '后汛期（汛限水位）',
       source: 'manual',
-      timeStart: '2026-10-05 08:00',
-      timeEnd: '2026-10-05 15:00',
+      durationHours: 12,
       stepHours: 1,
       scaleFactor: 0.9,
       updatedAt: '2026-10-30 16:25',
-      sourceDesc: '人工录入复核过程',
-      points: makePoints('2026-10-05', 8, [26, 31, 38, 44, 52, 60, 55, 47], 1),
+      sourceDesc: '人工录入复核过程（12h 历时）',
+      points: makePoints([22, 26, 31, 38, 44, 52, 60, 58, 55, 47, 40, 34, 28], 1),
     },
     {
       id: '4',
@@ -71,13 +64,12 @@
       conditionKey: 'post-flood',
       condition: '后汛期（汛限水位）',
       source: 'measured',
-      timeStart: '2024-09-15 07:00',
-      timeEnd: '2024-09-15 16:00',
-      stepHours: 1,
+      durationHours: 48,
+      stepHours: 6,
       scaleFactor: 1,
       updatedAt: '2025-12-08 10:05',
-      sourceDesc: '2024 年 9 月历史洪水反推入库过程',
-      points: makePoints('2024-09-15', 7, [20, 35, 55, 78, 102, 120, 110, 92, 70, 52], 1),
+      sourceDesc: '2024 年 9 月历史台风洪水反推入库过程（48h 历时）',
+      points: makePoints([20, 42, 78, 120, 108, 86, 64, 46, 32], 6),
     },
     {
       id: '5',
@@ -87,13 +79,12 @@
       conditionKey: 'main-flood',
       condition: '主汛期（汛限水位）',
       source: 'manual',
-      timeStart: '2026-08-20 09:00',
-      timeEnd: '2026-08-20 18:00',
-      stepHours: 1,
+      durationHours: 24,
+      stepHours: 3,
       scaleFactor: 1,
       updatedAt: '2026-10-22 11:30',
-      sourceDesc: '主汛期入库按工况人工估算',
-      points: makePoints('2026-08-20', 9, [6, 9, 14, 20, 27, 33, 30, 25, 19, 13], 1),
+      sourceDesc: '主汛期入库按工况人工估算（24h 历时）',
+      points: makePoints([6, 10, 18, 27, 33, 29, 22, 16, 11], 3),
     },
   ]
 
@@ -583,17 +574,19 @@
   })()
   // 出库（下泄）流量方案：供平原河网预报模式作为上游水库出库边界按起报时间匹配。
   const outflows = (() => {
-    function pad(n) { return n < 10 ? '0' + n : String(n) }
-    function makePoints(date, startHour, values, stepHours) {
+    function makePoints(values, stepHours) {
       const step = Number(stepHours || 1)
-      return values.map((value, index) => ({ time: date + ' ' + pad(startHour + index * step) + ':00', flow: value }))
+      return values.map((value, index) => {
+        const h = Number((index * step).toFixed(2))
+        return { offsetHours: h, time: h + 'h', flow: value }
+      })
     }
     return [
-      { id: 'of-1', code: 'OF-YY-001', name: '四明湖水库 主汛期控泄出库过程', applicableObjects: ['四明湖水库'], conditionKey: 'main-flood', condition: '主汛期（汛限水位）', source: 'measured', timeStart: '2026-09-12 08:00', timeEnd: '2026-09-12 19:00', stepHours: 1, scaleFactor: 1, updatedAt: '2026-10-18 10:15', sourceDesc: '2026 年汛期实测下泄流量过程（闸门开度换算）', points: makePoints('2026-09-12', 8, [22, 30, 42, 55, 68, 80, 80, 74, 65, 55, 45, 36], 1) },
-      { id: 'of-2', code: 'OF-YY-002', name: '梁辉水库设计防洪下泄过程（P=1%）', applicableObjects: ['梁辉水库'], conditionKey: 'main-flood', condition: '主汛期（汛限水位）', source: 'design', timeStart: '2026-07-01 06:00', timeEnd: '2026-07-01 17:00', stepHours: 1, scaleFactor: 1, updatedAt: '2026-09-26 14:30', sourceDesc: '按汛期控泄规则演算出库过程（P=1%）', points: makePoints('2026-07-01', 6, [10, 15, 22, 32, 42, 52, 60, 62, 56, 48, 38, 28], 1) },
-      { id: 'of-3', code: 'OF-YY-003', name: '陆埠水库后汛期下泄流量复核', applicableObjects: ['陆埠水库'], conditionKey: 'post-flood', condition: '后汛期（汛限水位）', source: 'manual', timeStart: '2026-10-05 08:00', timeEnd: '2026-10-05 15:00', stepHours: 1, scaleFactor: 1, updatedAt: '2026-10-30 16:45', sourceDesc: '人工录入下泄复核过程', points: makePoints('2026-10-05', 8, [18, 22, 28, 35, 40, 45, 42, 35], 1) },
-      { id: 'of-4', code: 'OF-YY-004', name: '四明湖水库后汛期滞洪错峰下泄', applicableObjects: ['四明湖水库'], conditionKey: 'post-flood', condition: '后汛期（汛限水位）', source: 'measured', timeStart: '2024-09-15 07:00', timeEnd: '2024-09-15 16:00', stepHours: 1, scaleFactor: 1, updatedAt: '2025-12-08 10:30', sourceDesc: '2024 年 9 月历史台风调洪出库实测过程', points: makePoints('2024-09-15', 7, [18, 26, 38, 52, 68, 76, 72, 60, 48, 38], 1) },
-      { id: 'of-5', code: 'OF-YY-005', name: '双溪口水库主汛期计划下泄过程', applicableObjects: ['双溪口水库'], conditionKey: 'main-flood', condition: '主汛期（汛限水位）', source: 'manual', timeStart: '2026-08-20 09:00', timeEnd: '2026-08-20 18:00', stepHours: 1, scaleFactor: 1, updatedAt: '2026-10-22 11:50', sourceDesc: '主汛期安全控泄下泄估算过程', points: makePoints('2026-08-20', 9, [5, 8, 12, 16, 20, 24, 22, 18, 14, 10], 1) },
+      { id: 'of-1', code: 'OF-YY-001', name: '四明湖水库 主汛期控泄出库过程', applicableObjects: ['四明湖水库'], conditionKey: 'main-flood', condition: '主汛期（汛限水位）', source: 'measured', durationHours: 24, stepHours: 2, scaleFactor: 1, updatedAt: '2026-10-18 10:15', sourceDesc: '2026 年汛期实测下泄流量过程（闸门开度换算，24h 历时）', points: makePoints([22, 30, 42, 55, 68, 80, 80, 74, 65, 55, 45, 36, 28], 2) },
+      { id: 'of-2', code: 'OF-YY-002', name: '梁辉水库设计防洪下泄过程（P=1%）', applicableObjects: ['梁辉水库'], conditionKey: 'main-flood', condition: '主汛期（汛限水位）', source: 'design', durationHours: 24, stepHours: 2, scaleFactor: 1, updatedAt: '2026-09-26 14:30', sourceDesc: '按汛期控泄规则演算出库过程（P=1%，24h 历时）', points: makePoints([10, 15, 22, 32, 42, 52, 60, 62, 56, 48, 38, 28, 20], 2) },
+      { id: 'of-3', code: 'OF-YY-003', name: '陆埠水库后汛期下泄流量复核', applicableObjects: ['陆埠水库'], conditionKey: 'post-flood', condition: '后汛期（汛限水位）', source: 'manual', durationHours: 12, stepHours: 1, scaleFactor: 1, updatedAt: '2026-10-30 16:45', sourceDesc: '人工录入下泄复核过程（12h 历时）', points: makePoints([16, 18, 22, 28, 35, 40, 45, 44, 42, 35, 30, 24, 18], 1) },
+      { id: 'of-4', code: 'OF-YY-004', name: '四明湖水库后汛期滞洪错峰下泄', applicableObjects: ['四明湖水库'], conditionKey: 'post-flood', condition: '后汛期（汛限水位）', source: 'measured', durationHours: 48, stepHours: 6, scaleFactor: 1, updatedAt: '2025-12-08 10:30', sourceDesc: '2024 年 9 月历史台风调洪出库实测过程（48h 历时）', points: makePoints([18, 32, 52, 76, 72, 60, 48, 36, 24], 6) },
+      { id: 'of-5', code: 'OF-YY-005', name: '双溪口水库主汛期计划下泄过程', applicableObjects: ['双溪口水库'], conditionKey: 'main-flood', condition: '主汛期（汛限水位）', source: 'manual', durationHours: 24, stepHours: 3, scaleFactor: 1, updatedAt: '2026-10-22 11:50', sourceDesc: '主汛期安全控泄下泄估算过程（24h 历时）', points: makePoints([5, 9, 14, 20, 24, 21, 16, 12, 8], 3) },
     ]
   })()
   const seeds = { inflows, outflows, designs, storms: historical.filter(item => item.type === 'storm'), floods: historical.filter(item => item.type === 'flood') }
@@ -615,9 +608,53 @@
       condition: String(record && record.condition || (recipe && recipe.name) || ''),
     }
   }
+  function normalizeFlowPoints(rawPoints, stepHours) {
+    const step = Math.max(0.5, Number(stepHours || 1))
+    const list = Array.isArray(rawPoints) ? rawPoints : []
+    if (!list.length) return []
+    let baseMs = null
+    return list.map((pt, idx) => {
+      let h = null
+      if (pt && pt.offsetHours !== undefined && pt.offsetHours !== null && pt.offsetHours !== '' && Number.isFinite(Number(pt.offsetHours))) {
+        h = Number(pt.offsetHours)
+      } else {
+        const rawTime = String((pt && pt.time) || '').trim()
+        const relMatch = /^(?:T\s*\+\s*)?(\d+(?:\.\d+)?)\s*(?:h|小时)?$/i.exec(rawTime)
+        if (relMatch) {
+          h = Number(relMatch[1])
+        } else {
+          const parsed = Date.parse(rawTime.replace(' ', 'T'))
+          if (Number.isFinite(parsed)) {
+            if (baseMs === null) baseMs = parsed
+            h = Number(((parsed - baseMs) / 3600000).toFixed(2))
+          } else {
+            h = Number((idx * step).toFixed(2))
+          }
+        }
+      }
+      if (!Number.isFinite(h) || h < 0) h = Number((idx * step).toFixed(2))
+      return { offsetHours: h, time: h + 'h', flow: pt ? pt.flow : null }
+    })
+  }
   function normalizeInflow(record) {
     const objects = objectsOf(record).filter((name) => name !== '全部').slice(0, 1)
-    const next = Object.assign({}, record, { applicableObjects: objects }, conditionOf(record))
+    const step = Math.max(1, Number((record && record.stepHours) || 1))
+    const points = normalizeFlowPoints(record && record.points, step)
+    let durationHours = Number(record && record.durationHours)
+    if (!Number.isFinite(durationHours) || durationHours <= 0) {
+      if (points.length >= 2) {
+        const span = Number((points[points.length - 1].offsetHours - points[0].offsetHours).toFixed(2))
+        durationHours = span > 0 ? span : Math.max(step, (points.length - 1) * step)
+      } else {
+        durationHours = 24
+      }
+    }
+    const next = Object.assign({}, record, {
+      applicableObjects: objects,
+      stepHours: step,
+      durationHours,
+      points,
+    }, conditionOf(record))
     delete next.reservoir
     return next
   }

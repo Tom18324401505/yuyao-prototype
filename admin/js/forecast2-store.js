@@ -2372,7 +2372,7 @@
       stageT2: 44,
       rainBoundary: '余姚市',
       rainDataSource: '气象预报',
-      rainSource: '气象预报 · 宁波气象 × 1.2（累计 154.1mm）',
+      rainSource: '气象预报 · 宁波气象（累计 154.1mm）',
       rainTotalMm: 154.1,
       rainScale: 1.2,
       rainShift: 0,
@@ -2583,17 +2583,59 @@
       },
     ]
 
+    const seedPushedPlans = [
+      {
+        taskId: 'T-20260810-1800',
+        runId: 'V1-PRE80',
+        taskName: t1.name,
+        runName: (t1.runs.find((r) => r.id === 'V1-PRE80') || {}).name || '联合预报调度-20260810-003',
+        eventId: t1.eventId || 'ty-5',
+        eventName: t1.eventName || '烟花',
+        scope: 'coupled',
+        t0: t1.t0 || '2026-08-10 18:00',
+        leadHours: t1.leadHours || 72,
+        rainTotalMm: t1.rainTotalMm,
+        pushType: 'consultation',
+        pushedBy: '王立群',
+        pushedAt: '2026-08-10 18:45',
+        consultationId: 'mtg-preset-yanhua-1',
+        consultationTitle: '烟花台风临前库河联合调度专题会商',
+        consultationTime: '2026-08-10 18:20',
+        consultationPlace: '市防指会商室',
+        expertNames: ['周明远', '陈志强', '郑晓梅'],
+        consensus: '同意采用预泄 80 m³/s 联合调度方案，四明湖、梁辉水库提前预泄腾库，平原骨干泵站提前预排，姚江大闸候潮抢排，力保余姚站洪峰不超警戒。',
+      },
+      {
+        taskId: 'T-20260810-1200',
+        runId: 'RES-R2',
+        taskName: t3.name,
+        runName: (t3.runs.find((r) => r.id === 'RES-R2') || {}).name || '水库群调度-20260810-002',
+        eventId: t3.eventId || 'ty-5',
+        eventName: t3.eventName || '烟花',
+        scope: 'reservoir',
+        t0: t3.t0 || '2026-08-10 12:00',
+        leadHours: t3.leadHours || 72,
+        rainTotalMm: t3.rainTotalMm,
+        pushType: 'direct',
+        pushedBy: '王立群',
+        pushedAt: '2026-08-10 15:20',
+        consultationId: '',
+        consultationTitle: '',
+        consultationTime: '',
+        consultationPlace: '',
+        expertNames: [],
+        consensus: '',
+      },
+    ]
+
     return {
       schemaVersion: 5,
       jointExerciseVersion: 1,
       unified72CoupledVersion: 2,
       matrixV2Version: 2,
-      pushedPlan: {
-        taskId: 'T-20260810-1800',
-        runId: 'V1-PRE80',
-        pushedBy: '王立群',
-        pushedAt: '2026-08-10 18:45',
-      },
+      pushedPlansVersion: 1,
+      pushedPlans: seedPushedPlans,
+      pushedPlan: clone(seedPushedPlans[0]),
       tasks: [buildUnified72CoupledTask(t1), t1, t2, t3, jointExercise(t1)],
       matrices,
     }
@@ -2679,14 +2721,16 @@
     const areaRain = round(Number(b.cityRainTotal != null ? b.cityRainTotal : (task.rainTotalMm || 128.4)), 2)
     const pushedBy = opts.pushedBy || ''
     const pushedAt = opts.pushedAt || ''
+    const pushTypeLabel = opts.pushType === 'consultation' ? '会商推送' : '方案直推'
     const subtitle = kind === 'pushed'
-      ? `调度方案：${run.name}${pushedBy ? ' ｜ 推送人：' + pushedBy : ''}`
+      ? `${pushTypeLabel}：${run.name}${pushedBy ? ' ｜ 推送人：' + pushedBy : ''}`
       : `自动滚动基线 ｜ ${run.name}`
 
     return {
       id: kind === 'pushed' ? 'pushed-plan' : 'rolling-latest',
       kind,
-      badge: kind === 'pushed' ? '推送方案' : '滚动预报',
+      pushType: kind === 'pushed' ? (opts.pushType === 'consultation' ? 'consultation' : 'direct') : '',
+      badge: kind === 'pushed' ? pushTypeLabel : '滚动预报',
       name: kind === 'pushed' ? run.name : `${task.eventName || '余姚'}滚动预报`,
       taskId: task.id,
       runId: run.id,
@@ -2695,7 +2739,7 @@
       eventName: task.eventName || '',
       rain: areaRain,
       start: String(task.t0 || '').slice(5, 16),
-      status: kind === 'pushed' ? '已推送' : '滚动预报',
+      status: kind === 'pushed' ? pushTypeLabel : '滚动预报',
       pushedBy,
       pushedAt,
       rise: kind === 'pushed' ? 0.14 : 0.22,
@@ -2772,6 +2816,7 @@
         if (found && found.task && found.run && found.run.status === 'success') {
           pushedPayload = buildBigScreenSchemePayload(found.task, found.run, {
             kind: 'pushed',
+            pushType: state.pushedPlan.pushType || 'direct',
             pushedBy: state.pushedPlan.pushedBy || '王立群',
             pushedAt: state.pushedPlan.pushedAt || '',
           })
@@ -2823,12 +2868,16 @@
         changed = true
       }
       const rawSrc = String(t.rainSource || '')
+      if (/\s*[×x]\s*\d+(?:\.\d+)?/i.test(rawSrc)) {
+        t.rainSource = rawSrc.replace(/\s*[×x]\s*\d+(?:\.\d+)?/gi, '')
+        changed = true
+      }
       if (rawSrc.indexOf('网格预报') >= 0) {
         t.rainDataSource = t.rainDataSource || '气象预报'
-        t.rainSource = '气象预报 · ' + rawSrc.replace(/网格预报/g, '')
+        t.rainSource = '气象预报 · ' + String(t.rainSource || '').replace(/网格预报/g, '')
         changed = true
       } else if (rawSrc.indexOf('气象预报数据接入') >= 0) {
-        t.rainSource = rawSrc.replace(/气象预报数据接入/g, '气象预报')
+        t.rainSource = String(t.rainSource || '').replace(/气象预报数据接入/g, '气象预报')
         changed = true
       } else if ((rawSrc === '宁波气象' || rawSrc === '浙江气象') && t.rainDataSource !== '人工填报') {
         t.rainDataSource = '气象预报'
@@ -2925,14 +2974,37 @@
             parsed.matrixV2Version = 2
             dirty = true
           }
-          if (!parsed.pushedPlan && parsed.tasks.some((t) => t && t.id === 'T-20260810-1800')) {
-            parsed.pushedPlan = {
-              taskId: 'T-20260810-1800',
-              runId: 'V1-PRE80',
-              pushedBy: '王立群',
-              pushedAt: '2026-08-10 18:45',
+          if (!parsed.pushedPlansVersion) {
+            const seedRef = createSeedState()
+            const seedConsult = (seedRef.pushedPlans || []).find((p) => p.taskId === 'T-20260810-1800' && p.runId === 'V1-PRE80')
+            const seedDirect = (seedRef.pushedPlans || []).find((p) => p.taskId === 'T-20260810-1200' && p.runId === 'RES-R2')
+            const migrated = Array.isArray(parsed.pushedPlans) ? parsed.pushedPlans.slice() : []
+            if (parsed.pushedPlan && parsed.pushedPlan.taskId && parsed.pushedPlan.runId) {
+              const oldP = parsed.pushedPlan
+              const exists = migrated.some((x) => x && x.taskId === oldP.taskId && x.runId === oldP.runId)
+              if (!exists) {
+                if (oldP.taskId === 'T-20260810-1800' && oldP.runId === 'V1-PRE80' && !oldP.pushType && seedConsult) {
+                  migrated.push({ ...clone(seedConsult), pushedBy: oldP.pushedBy || seedConsult.pushedBy, pushedAt: oldP.pushedAt || seedConsult.pushedAt })
+                } else {
+                  migrated.push({
+                    ...oldP,
+                    pushType: oldP.pushType === 'consultation' ? 'consultation' : 'direct',
+                    expertNames: Array.isArray(oldP.expertNames) ? oldP.expertNames : [],
+                  })
+                }
+              }
+            } else if (seedConsult && findExactTaskAndRun(parsed, seedConsult.taskId, seedConsult.runId)) {
+              migrated.push(clone(seedConsult))
             }
+            if (seedDirect && !migrated.some((x) => x && x.taskId === seedDirect.taskId && x.runId === seedDirect.runId) && findExactTaskAndRun(parsed, seedDirect.taskId, seedDirect.runId)) {
+              migrated.push(clone(seedDirect))
+            }
+            parsed.pushedPlans = migrated
+            parsed.pushedPlansVersion = 1
+            normalizePushedPlans(parsed)
             dirty = true
+          } else {
+            if (normalizePushedPlans(parsed)) dirty = true
           }
           if (dirty) saveState(parsed)
           if (!global.localStorage.getItem(BIGSCREEN_BRIDGE_KEY)) syncBigScreenBridge(parsed)
@@ -2956,6 +3028,140 @@
     const seed = createSeedState()
     saveState(seed)
     return seed
+  }
+
+  function findExactTaskAndRun(state, taskId, runId) {
+    if (!state || !Array.isArray(state.tasks) || !taskId || !runId) return null
+    const task = state.tasks.find((t) => t && t.id === taskId)
+    if (!task || !Array.isArray(task.runs)) return null
+    const run = task.runs.find((r) => r && r.id === runId)
+    if (!run) return null
+    return { task, run }
+  }
+
+  function formatStampNow() {
+    const d = new Date()
+    const pad = (v) => String(v).padStart(2, '0')
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`
+  }
+
+  function sortPushedPlansDesc(list) {
+    return list.slice().sort((a, b) => {
+      const ta = String((a && a.pushedAt) || '')
+      const tb = String((b && b.pushedAt) || '')
+      if (tb !== ta) return tb.localeCompare(ta)
+      return Number((b && b._seq) || 0) - Number((a && a._seq) || 0)
+    })
+  }
+
+  function enrichPushRecord(rec, task, run) {
+    const pushType = rec && rec.pushType === 'consultation' ? 'consultation' : 'direct'
+    return {
+      taskId: task.id,
+      runId: run.id,
+      taskName: task.name || rec.taskName || task.id,
+      runName: run.name || rec.runName || run.id,
+      eventId: task.eventId || rec.eventId || '',
+      eventName: task.eventName || rec.eventName || '',
+      scope: runScope(task, run),
+      t0: task.t0 || rec.t0 || '',
+      leadHours: task.leadHours || rec.leadHours || 72,
+      rainTotalMm: task.rainTotalMm != null ? task.rainTotalMm : rec.rainTotalMm,
+      pushType,
+      pushedBy: (rec && rec.pushedBy) || '王立群',
+      pushedAt: (rec && rec.pushedAt) || '',
+      consultationId: pushType === 'consultation' ? ((rec && rec.consultationId) || '') : '',
+      consultationTitle: pushType === 'consultation' ? ((rec && rec.consultationTitle) || '') : '',
+      consultationTime: pushType === 'consultation' ? ((rec && rec.consultationTime) || '') : '',
+      consultationPlace: pushType === 'consultation' ? ((rec && rec.consultationPlace) || '') : '',
+      expertNames: pushType === 'consultation' && Array.isArray(rec && rec.expertNames) ? rec.expertNames.filter(Boolean) : [],
+      consensus: pushType === 'consultation' ? ((rec && rec.consensus) || '') : '',
+    }
+  }
+
+  function normalizePushedPlans(state) {
+    if (!state || typeof state !== 'object') return false
+    const rawList = Array.isArray(state.pushedPlans) ? state.pushedPlans : []
+    const beforeStr = JSON.stringify(rawList)
+    const beforeCur = state.pushedPlan ? `${state.pushedPlan.taskId}::${state.pushedPlan.runId}::${state.pushedPlan.pushedAt || ''}::${state.pushedPlan.pushType || ''}` : ''
+    const seen = new Set()
+    const valid = []
+    sortPushedPlansDesc(rawList).forEach((rec) => {
+      if (!rec || !rec.taskId || !rec.runId) return
+      const key = `${rec.taskId}::${rec.runId}`
+      if (seen.has(key)) return
+      const hit = findExactTaskAndRun(state, rec.taskId, rec.runId)
+      if (!hit || hit.run.status !== 'success') return
+      seen.add(key)
+      valid.push(enrichPushRecord(rec, hit.task, hit.run))
+    })
+    state.pushedPlans = valid
+    state.pushedPlan = valid.length ? clone(valid[0]) : null
+    const afterStr = JSON.stringify(state.pushedPlans)
+    const afterCur = state.pushedPlan ? `${state.pushedPlan.taskId}::${state.pushedPlan.runId}::${state.pushedPlan.pushedAt || ''}::${state.pushedPlan.pushType || ''}` : ''
+    return beforeStr !== afterStr || beforeCur !== afterCur
+  }
+
+  function getPushedPlans(state) {
+    if (!state || !Array.isArray(state.tasks)) return []
+    const rawList = Array.isArray(state.pushedPlans)
+      ? state.pushedPlans
+      : (state.pushedPlan ? [state.pushedPlan] : [])
+    const seen = new Set()
+    const valid = []
+    sortPushedPlansDesc(rawList).forEach((rec) => {
+      if (!rec || !rec.taskId || !rec.runId) return
+      const key = `${rec.taskId}::${rec.runId}`
+      if (seen.has(key)) return
+      const hit = findExactTaskAndRun(state, rec.taskId, rec.runId)
+      if (!hit || hit.run.status !== 'success') return
+      seen.add(key)
+      valid.push(enrichPushRecord(rec, hit.task, hit.run))
+    })
+    return valid
+  }
+
+  function getPushRecord(state, taskId, runId) {
+    if (!state || !taskId || !runId) return null
+    const list = getPushedPlans(state)
+    return list.find((item) => item.taskId === taskId && item.runId === runId) || null
+  }
+
+  function pushPlan(state, payload) {
+    if (!state || !payload || !payload.taskId || !payload.runId) return null
+    const hit = findExactTaskAndRun(state, payload.taskId, payload.runId)
+    if (!hit || hit.run.status !== 'success') return null
+    const existing = Array.isArray(state.pushedPlans) ? state.pushedPlans.slice() : []
+    const seq = Date.now()
+    const rec = enrichPushRecord({
+      ...payload,
+      pushedAt: payload.pushedAt || formatStampNow(),
+      pushedBy: payload.pushedBy || '王立群',
+    }, hit.task, hit.run)
+    const nextList = existing.filter((x) => !(x && x.taskId === rec.taskId && x.runId === rec.runId))
+    nextList.unshift({ ...rec, _seq: seq })
+    state.pushedPlans = sortPushedPlansDesc(nextList).map((x) => {
+      const cleaned = clone(x)
+      delete cleaned._seq
+      return cleaned
+    })
+    state.pushedPlan = state.pushedPlans.length ? clone(state.pushedPlans[0]) : null
+    state.pushedPlansVersion = 1
+    saveState(state)
+    return rec
+  }
+
+  function revokePushedPlan(state, taskId, runId) {
+    if (!state || !taskId || !runId) return false
+    const existing = Array.isArray(state.pushedPlans) ? state.pushedPlans : []
+    const nextList = existing.filter((x) => !(x && x.taskId === taskId && x.runId === runId))
+    const changed = nextList.length !== existing.length
+      || Boolean(state.pushedPlan && state.pushedPlan.taskId === taskId && state.pushedPlan.runId === runId)
+    state.pushedPlans = nextList
+    normalizePushedPlans(state)
+    state.pushedPlansVersion = 1
+    saveState(state)
+    return changed
   }
 
   function findTaskAndRun(state, taskId, runId) {
@@ -3137,6 +3343,20 @@
     return { stageLabel: meta.label, cols, joint }
   }
 
+  function taskBoundarySummary(task, run) {
+    if (!task) return ''
+    const sample = run || ((task.runs || []).find((r) => r && r.calcKind === 'forward-base')) || (task.runs || [])[0] || {}
+    const taskScale = Number(task.rainScale ?? 1)
+    const runScale = Number(sample.rainScaleDelta ?? 1)
+    const scaleVal = Number.isFinite(taskScale * runScale) ? round(taskScale * runScale, 2) : 1
+    const shiftVal = round(Number(task.rainShift || 0) + Number(sample.rainShiftDelta || 0), 1)
+    const surgeRaw = sample.surgeDelta != null && Number(sample.surgeDelta) !== 0
+      ? Number(sample.surgeDelta)
+      : Number(task.surgeAdd ?? task.surgeDelta ?? 0)
+    const surgeVal = Number.isFinite(surgeRaw) ? round(surgeRaw, 2) : 0
+    return `降雨缩放 ×${scaleVal} · 雨峰偏移 ${shiftVal}h · 增水修正 ${surgeVal}m`
+  }
+
   function navUrl(page, taskId, runId, extra) {
     const params = new URLSearchParams()
     if (taskId) params.set('task', taskId)
@@ -3205,7 +3425,13 @@
     resetState,
     buildBigScreenSchemePayload,
     syncBigScreenBridge,
+    findExactTaskAndRun,
     findTaskAndRun,
+    normalizePushedPlans,
+    getPushedPlans,
+    getPushRecord,
+    pushPlan,
+    revokePushedPlan,
     latestDispatchScheme,
     resolveObservedHorizon,
     buildSimulationBundle,
@@ -3215,6 +3441,7 @@
     safetyOverview,
     computeReservoirStageMatrix,
     formatTaskName,
+    taskBoundarySummary,
     classifyLeveeRisk,
     navUrl,
     round,

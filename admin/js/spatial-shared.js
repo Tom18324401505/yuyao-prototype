@@ -376,19 +376,19 @@
   // 该表未提供河底高程：按「警戒水位 − 1.14m」推算为原型示意值，正式数据须以实测断面为准；缺警戒的停用断面河底留空。
   // 原「北渡」「澄浪堰」堤顶为「/」：暂按同河段断面代表堤顶 4.13m 补齐以便绘制横剖面，正式须以实测替换。
   const SECTION_DISPLAY_NAMES = {
-    'sec-yj-01': '永思桥',
-    'sec-yj-02': '菁江渡',
-    'sec-yj-03': '开丰桥',
-    'sec-yj-04': '余姚',
-    'sec-yj-05': '蜀山闸上',
-    'sec-yj-06': '蜀山闸下',
-    'sec-yj-07': '丈亭',
-    'sec-yj-08': '河姆渡',
-    'sec-yj-09': '东山河闸下',
-    'sec-yj-10': '姚江大闸',
-    'sec-yj-11': '宁波三江口',
-    'sec-yj-12': '北渡',
-    'sec-yj-13': '澄浪堰',
+    'sec-yj-01': '典型断面01',
+    'sec-yj-02': '典型断面02',
+    'sec-yj-03': '典型断面03',
+    'sec-yj-04': '典型断面04',
+    'sec-yj-05': '典型断面05',
+    'sec-yj-06': '典型断面06',
+    'sec-yj-07': '典型断面07',
+    'sec-yj-08': '典型断面08',
+    'sec-yj-09': '典型断面09',
+    'sec-yj-10': '典型断面10',
+    'sec-yj-11': '典型断面11',
+    'sec-yj-12': '典型断面12',
+    'sec-yj-13': '典型断面13',
   }
   const SECTION_STATION_BINDINGS = {
     'sec-yj-01': [{ code: '7030BG08', name: '永思桥', purpose: '断面水位站', point: '雨量、水位、流量' }],
@@ -843,7 +843,8 @@
   // 结构版本：5 = 八大流域 + 姚江挂甬江 + 删除三个原子流域 + 补齐河流/河段 + 河流业务档案与单归属。
   // 结构版本：6 = 控制断面说明字段脱敏为「通用断面-编号」。
   // 结构版本：7 = 录入 13 处控制断面真实测站名称并建立与水雨情测站台账的双向关联。
-  const STRUCTURE_VERSION = 7
+  // 结构版本：8 = 13 处控制断面统一按「典型断面01~13」命名规范更新。
+  const STRUCTURE_VERSION = 8
 
   function readStored(key) {
     try {
@@ -1015,6 +1016,7 @@
       const valid = legacy.filter((row) => row && typeof row.key === 'string' && row.water && typeof row.water === 'object')
       if (valid.length || legacy.length === 0) {
         replaceList(sections, valid)
+        migrateSectionDisplayNames()
         persistRecords()
       }
     }
@@ -1022,6 +1024,7 @@
   }
 
   hydrateRecords()
+  store.reload = hydrateRecords
 
   global.SpatialArchive = store
 })(window)

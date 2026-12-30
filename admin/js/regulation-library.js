@@ -59,6 +59,9 @@
 
   const RegulationLibraryPage = {
     name: 'RegulationLibraryPage',
+    props: {
+      initialDocId: { type: String, default: '' },
+    },
     data() {
       return {
         keyword: '',
@@ -69,7 +72,7 @@
         ruleEditor: emptyRule(),
         ruleMode: 'create',
         editVisible: false,
-        editForm: { id: '', name: '', fileName: '', file: null },
+        editForm: { id: '', name: '', version: '', fileName: '', file: null },
         pdfFrameError: false,
         isMobile: typeof window !== 'undefined' ? window.innerWidth <= 768 : false,
       }
@@ -104,6 +107,11 @@
       },
     },
     watch: {
+      initialDocId(val) {
+        if (val && this.list.some((item) => item.id === val)) {
+          this.selectedId = val
+        }
+      },
       selectedId() {
         this.pdfFrameError = false
       },
@@ -114,7 +122,12 @@
     mounted() {
       this._onResize = () => { this.isMobile = window.innerWidth <= 768 }
       window.addEventListener('resize', this._onResize)
-      if (!this.selectedId && this.list.length) this.selectedId = this.list[0].id
+      const wantedId = this.initialDocId || (typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('doc') : '')
+      if (wantedId && this.list.some((item) => item.id === wantedId)) {
+        this.selectedId = wantedId
+      } else if (!this.selectedId && this.list.length) {
+        this.selectedId = this.list[0].id
+      }
     },
     beforeUnmount() {
       if (this._onResize) window.removeEventListener('resize', this._onResize)
@@ -167,7 +180,7 @@
       openEdit() {
         const doc = this.selected
         if (!doc) return
-        this.editForm = { id: doc.id, name: doc.name, fileName: doc.fileName || '', file: null }
+        this.editForm = { id: doc.id, name: doc.name, version: doc.version || 'v1.0', fileName: doc.fileName || '', file: null }
         this.editVisible = true
       },
       pickEditFile() {
@@ -199,6 +212,7 @@
         if (index < 0) return
         const doc = this.list[index]
         doc.name = name
+        doc.version = String(this.editForm.version || '').trim()
         if (this.editForm.file) {
           doc.fileName = this.editForm.file.name
           this.rememberFile(doc.id, this.editForm.file)
@@ -315,9 +329,9 @@
                         <a-tag v-else-if="!selectedPdfUrl" size="small" color="orange">需重新上传后预览</a-tag>
                       </div>
                     </div>
-                    <a-space class="list-md-detail-actions">
-                      <a-button type="outline" @click="openEdit">编辑</a-button>
-                      <a-button status="danger" @click="removeDoc(selected)">删除</a-button>
+                    <a-space class="list-md-detail-actions" :size="8">
+                      <a-button size="small" @click="openEdit">编辑</a-button>
+                      <a-button status="danger" size="small" @click="removeDoc(selected)">删除</a-button>
                     </a-space>
                   </div>
                 </div>
@@ -388,6 +402,9 @@
             <a-form-item label="规程名称" required>
               <a-input v-model="editForm.name" placeholder="请输入规程名称" allow-clear />
             </a-form-item>
+            <a-form-item label="规程版本号">
+              <a-input v-model="editForm.version" placeholder="如 v3.0" allow-clear />
+            </a-form-item>
             <a-form-item label="PDF 文件">
               <div class="reg-edit-file">
                 <div class="reg-edit-file-name">{{ editForm.fileName || '未上传 PDF' }}</div>
@@ -425,10 +442,13 @@
     `,
   }
 
-  mountProPage({
-    pageKey: 'engineering/regulations',
-    title: '调度规程',
-    breadcrumb: true,
-    pageComponent: RegulationLibraryPage,
-  })
+  window.RegulationLibraryTab = RegulationLibraryPage
+  if (!window.__SCHEMES_TAB_HOST__) {
+    mountProPage({
+      pageKey: 'engineering/regulations',
+      title: '调度规程',
+      breadcrumb: true,
+      pageComponent: RegulationLibraryPage,
+    })
+  }
 })()

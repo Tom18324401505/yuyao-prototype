@@ -67,15 +67,34 @@
     }
   }
 
-  // 视频监控目录为原型示意，正式接入由视频/物联平台提供摄像头档案
-  const VIDEO_CAMERAS = [
-    { id: 'CAM-YY-01', name: '姚江干流上游（左岸）', position: '左岸', online: true },
-    { id: 'CAM-YY-02', name: '姚江干流上游（右岸）', position: '右岸', online: true },
-    { id: 'CAM-YY-03', name: '开丰桥断面（上游）', position: '上游', online: true },
-    { id: 'CAM-YY-04', name: '开丰桥断面（下游）', position: '下游', online: false },
-    { id: 'CAM-YY-05', name: '姚江大闸（闸上）', position: '闸上', online: true },
-    { id: 'CAM-YY-06', name: '姚江大闸（闸下）', position: '闸下', online: true },
+  // 视频监控目录统一取自 VideoStore（视频监控管理真源），无 VideoStore 时回落兜底目录
+  const FALLBACK_VIDEO_CAMERAS = [
+    { id: 'CAM-YY-01', name: '姚江干流-永思桥断面（左岸）', position: '河道断面/水尺', online: true },
+    { id: 'CAM-YY-02', name: '姚江干流-永思桥断面（右岸）', position: '河道断面/水尺', online: true },
+    { id: 'CAM-YY-03', name: '姚江干流-开丰桥断面（上游）', position: '河道断面/水尺', online: true },
+    { id: 'CAM-YY-04', name: '姚江干流-开丰桥断面（下游）', position: '河道断面/水尺', online: false },
+    { id: 'CAM-YY-05', name: '姚江大闸-闸上候潮排涝球机', position: '闸门/闸上下游', online: true },
+    { id: 'CAM-YY-06', name: '姚江大闸-闸下外江潮位枪机', position: '闸门/闸上下游', online: false },
   ]
+
+  function loadVideoCatalog(includeDisabled) {
+    if (window.VideoStore && typeof window.VideoStore.catalogForSelect === 'function') {
+      const list = window.VideoStore.catalogForSelect(includeDisabled)
+      if (Array.isArray(list) && list.length) return list
+    }
+    return FALLBACK_VIDEO_CAMERAS.slice()
+  }
+
+  function resolveStationVideoIds(station) {
+    if (!station) return []
+    const base = Array.isArray(station.videos) ? station.videos.map(String).filter(Boolean) : []
+    if (window.VideoStore && typeof window.VideoStore.idsForObject === 'function' && station.code) {
+      const vsIds = window.VideoStore.idsForObject('station', station.code, station.name)
+      if (station.videoStoreSynced) return vsIds
+      return Array.from(new Set(base.concat(vsIds)))
+    }
+    return base
+  }
 
   // 控制断面与水雨情测站台账关联（对齐 13 处控制断面特征参数表，14 个对应水雨情测站）
   const SECTION_BINDING_VERSION_KEY = 'yy.monitoringPrep.v1.sectionBindingVer'
@@ -448,7 +467,10 @@
         pointOptions: POINT_ORDER.map((key) => ({ label: POINT_META[key].label, value: key })),
         basinOptions: riverZoneOptions(),
         sectionOptions: sectionOptions(),
-        videoOptions: VIDEO_CAMERAS.map((cam) => ({ label: cam.name + ' · ' + cam.position, value: cam.id })),
+        videoOptions: loadVideoCatalog(false).map((cam) => ({
+          label: `${cam.name} · ${cam.position}${cam.online ? '' : ' [离线]'}`,
+          value: cam.id,
+        })),
         zoomOptions: ['一级', '二级', '三级'].map((v) => ({ label: v, value: v })),
         boundaryOptions: [
           { label: '是', value: 'yes' },
@@ -631,8 +653,9 @@
         return max
       },
       detailVideos() {
-        const ids = this.detailStation && Array.isArray(this.detailStation.videos) ? this.detailStation.videos : []
-        return ids.map((id) => VIDEO_CAMERAS.find((cam) => cam.id === id)).filter(Boolean)
+        const ids = resolveStationVideoIds(this.detailStation)
+        const catalog = loadVideoCatalog(true)
+        return ids.map((id) => catalog.find((cam) => cam.id === id)).filter(Boolean)
       },
       activeVideo() {
         const videos = this.detailVideos
@@ -670,6 +693,7 @@
           { label: '关联水利工程', value: engRefs || '未关联' },
           { label: '警戒水位', value: warning > 0 ? Number(warning).toFixed(2) + ' m' : '—' },
           { label: '保证水位', value: guarantee > 0 ? Number(guarantee).toFixed(2) + ' m' : '—' },
+          { label: '历史最高水位', value: Number(station.historyMaxLevel) > 0 ? Number(station.historyMaxLevel).toFixed(2) + ' m' : '—' },
           { label: '设备数量', value: (station.devices || []).length + ' 台' },
           { label: '设备状态', value: status },
           { label: '展示设置', value: (station.visible === 'hide' ? '隐藏' : '显示') + ' / ' + (station.appVisible === false ? 'APP 不展示' : 'APP 展示') },
@@ -1245,10 +1269,15 @@
       },
       openEditSite(record) {
         this.siteDrawerMode = 'edit'
+        this.videoOptions = loadVideoCatalog(false).map((cam) => ({
+          label: `${cam.name} · ${cam.position}${cam.online ? '' : ' [离线]'}`,
+          value: cam.id,
+        }))
         const editor = JSON.parse(JSON.stringify(record))
         editor._id = record.id
         editor.mapMode = 'onemap'
         editor.localEdited = true
+        editor.videos = resolveStationVideoIds(record)
         editor.devices = (editor.devices || []).map((d) => ({ ...d }))
         const activePoints = pointTypesOfRecord(editor)
         const baseCategories = Array.isArray(record.categories) ? record.categories : this.displayCategories(record)
@@ -1307,11 +1336,16 @@
               derivedStations.push(stCode)
             }
           })
+          const nextVideos = (e.videos || []).slice()
+          if (window.VideoStore && typeof window.VideoStore.syncObjectCameras === 'function' && e.code) {
+            window.VideoStore.syncObjectCameras('station', String(e.code), e.name, nextVideos)
+          }
           const target = this.mockList.find((r) => r.id === e._id)
           if (target) {
             target.basin = e.basin
             target.sectionKey = e.sectionKey || ''
-            target.videos = (e.videos || []).slice()
+            target.videos = nextVideos
+            target.videoStoreSynced = true
             target.relatedStationItems = relatedStationItems
             target.relatedStations = derivedStations
             target.zoom = e.zoom

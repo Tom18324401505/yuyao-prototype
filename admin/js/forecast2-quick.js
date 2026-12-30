@@ -143,6 +143,27 @@
     { code: '70302500', name: '横山水库',   fallback: [29.573527, 121.35548] },
   ]
   const DEV_TYPE_LABELS = { rain: '雨量', level: '水位', flow: '流量' }
+  const NON_FORECAST_LEVEL_MAP = {
+    '前溪湖水库': 34.82,
+    '向家弄水库': 42.15,
+    '黄明水库': 68.40,
+    '姚岭水库': 51.30,
+    '外牌楼水库': 28.65,
+    '卖柴岙水库': 39.10,
+    '英雄水库': 31.45,
+    '横山水库': 54.20,
+    '车厩水库': 36.70,
+  }
+  function resolveNonForecastLevel(item) {
+    if (item && item.floodLimitLevel != null && Number.isFinite(Number(item.floodLimitLevel))) {
+      return Number((Number(item.floodLimitLevel) - 0.85).toFixed(2))
+    }
+    const name = (item && item.name) || ''
+    if (NON_FORECAST_LEVEL_MAP[name] != null) return NON_FORECAST_LEVEL_MAP[name]
+    let hash = 0
+    for (let i = 0; i < name.length; i += 1) hash = (hash * 31 + name.charCodeAt(i)) % 3500
+    return Number((24 + hash / 100).toFixed(2))
+  }
   function getNonForecastReservoirs() {
     const out = []
     const seen = new Set()
@@ -1000,6 +1021,9 @@
     computed: {
       isRainBoundaryLocked() {
         return Boolean(this.optimizeSource && this.optimizeSource.action === 'new-scheme')
+      },
+      nonForecastReservoirCount() {
+        return getNonForecastReservoirs().length
       },
       reservoirIssueList() {
         if (this.quickDrawer.scope === 'plain') return []
@@ -2009,7 +2033,12 @@
           return
         }
         const condOpt = (this.outflowCondOptions || []).find((c) => c.value === f.conditionKey)
-        const pts = f.points.slice().sort((a, b) => String(a.time).localeCompare(String(b.time))).map((p) => ({ time: p.time, flow: Number(p.flow) }))
+        const stepH = Number(f.stepHours || 1)
+        const pts = f.points.slice().sort((a, b) => String(a.time).localeCompare(String(b.time))).map((p, idx) => {
+          const h = Number((idx * stepH).toFixed(2))
+          return { offsetHours: h, time: h + 'h', flow: Number(p.flow) }
+        })
+        const durH = pts.length >= 2 ? Number((pts[pts.length - 1].offsetHours - pts[0].offsetHours).toFixed(2)) : Math.max(stepH, Number(this.cfg && this.cfg.leadHours) || 24)
         const prepStore = window.MonitoringPrepStore
         const prepData = window.ForecastPreparationData
         const list = prepStore
@@ -2024,10 +2053,9 @@
           applicableObjects: [f.name],
           conditionKey: f.conditionKey,
           condition: condOpt ? condOpt.name : '主汛期（汛限水位）',
-          source: f.source,
-          timeStart: (f.timeRange && f.timeRange[0]) || pts[0].time,
-          timeEnd: (f.timeRange && f.timeRange[1]) || pts[pts.length - 1].time,
-          stepHours: Number(f.stepHours || 1),
+          source: f.source || 'manual',
+          durationHours: durH > 0 ? durH : 24,
+          stepHours: stepH,
           scaleFactor: Number(f.scaleFactor || 1),
           updatedAt: nowStamp,
           sourceDesc: String(this.saveOutflowForm.desc || '').trim() || '由一键模式另存为出库流量方案',
@@ -2828,27 +2856,22 @@
             })
             mk.addTo(this._quickOverlay)
           })
-          // 水库预报调度视图：除一大三中外，其余无预报能力水库以灰显点位呈现，默认不显示小面板，鼠标移入后展示并标记「暂无预报能力」
+          // 水库预报调度视图：除一大三中外，其余无预报能力水库面板与一大三中对齐，底部附带「暂无预报能力」说明
           if (q.scope === 'reservoir') {
             getNonForecastReservoirs().forEach((item) => {
-              const lines = item.hasArchive
-                ? [
-                  `工程规模：${item.scale}${item.river && item.river !== '—' ? ' · ' + item.river : ''}`,
-                  item.floodLimitLevel != null ? `汛限水位：${Number(item.floodLimitLevel).toFixed(2)} m` : `工程编码：${item.code || '—'}`,
-                  '能力说明：暂无预报能力（仅支持监测）',
-                ]
-                : [
-                  `测站编码：${item.code}`,
-                  `监测要素：${item.devText}`,
-                  '能力说明：暂无预报能力（未接入预报模型）',
-                ]
+              const curLv = resolveNonForecastLevel(item)
+              const lines = [
+                `当前水位：${curLv.toFixed(2)}m`,
+                '出库流量：0m³/s',
+              ]
               const html = stationMarkerHtml('reservoir', {
                 name: item.name,
-                badge: '暂无预报能力',
+                badge: '蓄',
                 color: '#86909C',
                 offline: true,
                 showPanel: false,
                 lines,
+                footerNote: '暂无预报能力',
               })
               const mk = L.marker(item.coord, {
                 zIndexOffset: -50,
@@ -4435,22 +4458,37 @@
                 </div>
               </aside>
 
-              <div class="f2-map-toolbar" role="toolbar" aria-label="地图工具">
-                <button type="button" :class="{ 'is-on': layersOpen }" @click="toggleMapPanel('layers')">
-                  <i class="fa-solid fa-layer-group"></i><span>图层</span>
-                </button>
-                <button type="button" :class="{ 'is-on': mapPanel === 'base' }" @click="toggleMapPanel('base')">
-                  <i class="fa-solid fa-map"></i><span>底图</span>
-                </button>
-                <button type="button" :class="{ 'is-on': mapPanel === 'tools' }" @click="toggleMapPanel('tools')">
-                  <i class="fa-solid fa-wrench"></i><span>工具</span>
-                </button>
-                <button type="button" @click="resetQuickMapView">
-                  <i class="fa-solid fa-crosshairs"></i><span>复位</span>
-                </button>
-                <button type="button" :class="{ 'is-on': legendOpen }" @click="toggleMapPanel('legend')">
-                  <i class="fa-solid fa-list"></i><span>图例</span>
-                </button>
+              <div class="f2-map-bottom-bar">
+                <div class="f2-map-toolbar" role="toolbar" aria-label="地图工具">
+                  <button type="button" :class="{ 'is-on': layersOpen }" @click="toggleMapPanel('layers')">
+                    <i class="fa-solid fa-layer-group"></i><span>图层</span>
+                  </button>
+                  <button type="button" :class="{ 'is-on': mapPanel === 'base' }" @click="toggleMapPanel('base')">
+                    <i class="fa-solid fa-map"></i><span>底图</span>
+                  </button>
+                  <button type="button" :class="{ 'is-on': mapPanel === 'tools' }" @click="toggleMapPanel('tools')">
+                    <i class="fa-solid fa-wrench"></i><span>工具</span>
+                  </button>
+                  <button type="button" @click="resetQuickMapView">
+                    <i class="fa-solid fa-crosshairs"></i><span>复位</span>
+                  </button>
+                  <button type="button" :class="{ 'is-on': legendOpen }" @click="toggleMapPanel('legend')">
+                    <i class="fa-solid fa-list"></i><span>图例</span>
+                  </button>
+                </div>
+                <div class="f2-diag-roll-inline f2-diag-roll-map" role="region" aria-label="自动滚动预报控制" :title="'关联场次：' + activeRollingEvent.name">
+                  <span class="f2-diag-roll-label">自动滚动</span>
+                  <a-switch :model-value="rollPolicy.enabled" size="small" @change="onRollMasterSwitch" />
+                  <span class="f2-sub-meta f2-diag-roll-next" :title="nextRollLabel">{{ nextRollLabel }}</span>
+                  <a-button size="mini" @click="openRollPolicyDrawer">
+                    <template #icon><icon-settings /></template>
+                    策略配置
+                  </a-button>
+                  <a-button size="mini" type="primary" :loading="isRollingNow" @click="triggerRollNow">
+                    <template #icon><icon-sync /></template>
+                    立即计算
+                  </a-button>
+                </div>
               </div>
             </div>
 
@@ -4533,7 +4571,7 @@
                         </div>
                       </a-form-item>
 
-                      <a-form-item v-if="quickDrawer.scope === 'reservoir'" label="参与计算水库（一大三中）" required>
+                      <a-form-item v-if="quickDrawer.scope === 'reservoir'" :label="'可预报水库（' + reservoirSpecList.length + '座），暂无计算能力（' + nonForecastReservoirCount + '座）'" required>
                         <a-checkbox-group :model-value="quickDrawer.selectedReservoirKeys" @change="onSelectedResChange" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 8px;width:100%;">
                           <a-checkbox v-for="sp in reservoirSpecList" :key="sp.key" :value="sp.key" style="margin-right:0;white-space:nowrap;">
                             <span style="font-size:12px;white-space:nowrap;">{{ sp.name }}<span class="f2-sub-meta" style="font-size:11px;">({{ sp.sizeTag === '大Ⅱ型' ? '大Ⅱ' : '中' }})</span></span>
@@ -4873,7 +4911,7 @@
                           </a-form-item>
                         </a-col>
                         <a-col v-if="quickDrawer.scope === 'reservoir'" :span="24">
-                          <a-form-item label="参与计算水库（一大三中）" required>
+                          <a-form-item :label="'可预报水库（' + reservoirSpecList.length + '座），暂无计算能力（' + nonForecastReservoirCount + '座）'" required>
                             <a-checkbox-group :model-value="quickDrawer.selectedReservoirKeys" @change="onSelectedResChange" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 8px;width:100%;">
                               <a-checkbox v-for="sp in reservoirSpecList" :key="sp.key" :value="sp.key" style="margin-right:0;white-space:nowrap;">
                                 <span style="font-size:12px;white-space:nowrap;">{{ sp.name }}<span class="f2-sub-meta" style="font-size:11px;">({{ sp.sizeTag === '大Ⅱ型' ? '大Ⅱ' : '中' }})</span></span>

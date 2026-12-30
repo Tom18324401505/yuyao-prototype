@@ -137,33 +137,99 @@
   }
 }
 
-/* 区域权重：目录与当前区域编辑分离。 */
-.dpr-rain-layout{display:grid;grid-template-columns:240px minmax(0,1fr);gap:16px;align-items:start}
-.dpr-rain-directory{background:var(--color-bg-2);border:1px solid var(--color-border-2);border-radius:4px;padding:16px;display:grid;gap:12px}
+/* 区域权重：左目录 + 右泰森多边形地图 + 可展开/收起的站点权重面板。 */
+.dpr-rain-layout{display:grid;grid-template-columns:212px minmax(0,1fr);gap:12px;align-items:stretch}
+.dpr-rain-directory{background:var(--color-bg-2);border:1px solid var(--color-border-2);border-radius:4px;padding:12px;display:flex;flex-direction:column;gap:10px;height:calc(100vh - 208px);min-height:560px;box-sizing:border-box}
 .dpr-rain-label{font-weight:500;color:var(--color-text-1)}
-.dpr-rain-tree{max-height:calc(100vh - 360px);min-height:240px;overflow:auto}
+.dpr-rain-tree{flex:1;min-height:0;overflow:auto}
 .dpr-rain-region{display:flex;flex-direction:column;gap:4px;text-align:left;width:100%;border:0;border-radius:4px;background:transparent;padding:12px;cursor:pointer;color:var(--color-text-1);font:inherit}
 .dpr-rain-region small{color:var(--color-text-3)}
 .dpr-rain-region:hover{background:var(--color-fill-2)}
 .dpr-rain-region.is-active{background:var(--color-primary-light-1);color:rgb(var(--primary-6));box-shadow:inset 3px 0 rgb(var(--primary-6))}
 .dpr-rain-region:focus-visible{outline:2px solid rgb(var(--primary-6));outline-offset:-2px}
-.dpr-rain-content{min-width:0}.dpr-rain-title{font-size:18px;margin:0 0 8px}.dpr-rain-meta{color:var(--color-text-3)}
-.dpr-rain-footer{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-top:20px;padding-top:16px;border-top:1px solid var(--color-border-2)}
+.dpr-rain-workspace{display:grid;grid-template-columns:minmax(0,1fr) 408px;gap:12px;min-width:0;height:calc(100vh - 208px);min-height:560px}
+.dpr-rain-workspace.is-panel-collapsed{grid-template-columns:minmax(0,1fr)}
+.dpr-rain-map-stage{position:relative;min-width:0;height:100%;border-radius:4px;overflow:hidden;border:1px solid var(--color-border-2);background:#1b2838;isolation:isolate;z-index:0}
+.dpr-rain-map-empty{display:flex;align-items:center;justify-content:center;height:100%;background:var(--color-bg-2)}
+.dpr-panel-expand-btn{position:absolute;top:12px;right:12px;z-index:600;border:1px solid var(--color-border-2);background:rgba(255,255,255,0.96);color:var(--color-text-1);font-size:13px;font-weight:500;padding:6px 12px;border-radius:4px;box-shadow:0 2px 8px rgba(15,23,42,0.16);cursor:pointer;transition:all 0.15s ease}
+.dpr-panel-expand-btn:hover{border-color:rgb(var(--primary-6));color:rgb(var(--primary-6))}
+
+/* 右侧站点权重面板：固定头尾、中间独立滚动 */
+.dpr-rain-panel{min-width:0;height:100%;border:1px solid var(--color-border-2);border-radius:4px;overflow:hidden;display:flex;flex-direction:column}
+.dpr-rain-panel > .arco-card-body{flex:1;min-height:0;display:flex;flex-direction:column;padding:14px 12px 14px 14px;overflow:hidden}
+.dpr-panel-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;padding-bottom:12px;border-bottom:1px solid var(--color-border-2);flex-shrink:0}
+.dpr-panel-heading{min-width:0}
+.dpr-panel-head-actions{display:flex;align-items:center;gap:4px;flex-shrink:0}
+.dpr-panel-collapse-btn{color:var(--color-text-2);padding:0 6px}
+.dpr-panel-body{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;padding-top:8px;padding-right:6px;scrollbar-gutter:stable}
+.dpr-rain-title{font-size:16px;line-height:24px;margin:0 0 4px;color:var(--color-text-1);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dpr-rain-meta{display:flex;align-items:center;gap:8px;color:var(--color-text-3);font-size:12px}
+.dpr-station-table{font-size:12px}
+.dpr-station-table .arco-table-th,.dpr-station-table .arco-table-td{padding:8px 4px !important;white-space:nowrap}
+.dpr-station-table .arco-table-cell{padding:0 4px !important}
+.dpr-station-table .dpr-station-remove-btn{padding:0 4px;min-width:auto;height:24px}
+.dpr-station-table .dpr-station-row-active > td{background:var(--color-primary-light-1) !important}
+.dpr-rain-footer{flex-shrink:0;display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:12px;padding-top:12px;border-top:1px solid var(--color-border-2);font-size:13px;flex-wrap:wrap}
 .dpr-rain-error{color:rgb(var(--danger-6))}
 .dpr-admin-node{display:flex;flex-direction:column;gap:4px;padding:6px 0;white-space:normal}
 .dpr-admin-node small{color:var(--color-text-3);font-size:12px}
 .dpr-admin-tree .arco-tree-node-title{min-width:0;flex:1}
-/* 区域默认参数与计算分区 */
+
+/* 区域默认参数 */
 .dpr-rain-muted{color:var(--color-text-3)}
-.dpr-region-params{margin-top:20px;padding-top:16px;border-top:1px solid var(--color-border-2)}
-.dpr-region-params-title{margin-bottom:12px;font-size:13px;font-weight:600;line-height:22px;color:var(--color-text-1)}
-.dpr-region-params .arco-form-item{margin-bottom:0;margin-right:24px}
-.dpr-region-param-input{width:150px}
+.dpr-region-params{margin-top:14px;padding-top:12px;border-top:1px solid var(--color-border-2)}
+.dpr-region-params-title{margin-bottom:10px;font-size:13px;font-weight:600;line-height:22px;color:var(--color-text-1)}
+.dpr-region-params-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 12px}
+.dpr-region-params-grid .arco-form-item{margin-bottom:0}
+.dpr-region-param-full{grid-column:1 / -1}
+.dpr-region-param-input{width:100%}
 .dpr-region-partition-select{width:300px}
 .dpr-partition-foot{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-top:20px;padding-top:16px;border-top:1px solid var(--color-border-2)}
 .dpr-partition-check{display:inline-flex;align-items:center;gap:8px;color:var(--color-text-2)}
-@media(max-width:768px){.dpr-partition-foot{flex-direction:column;align-items:stretch}.dpr-region-params .arco-form-item{margin-bottom:12px;margin-right:0}.dpr-region-param-input,.dpr-region-partition-select{width:100%}}
-@media(max-width:900px){.dpr-rain-layout{grid-template-columns:1fr}.dpr-rain-tree{min-height:0;max-height:180px}.dpr-rain-footer{flex-wrap:wrap}}
+
+/* 泰森多边形地图及控件 */
+.dpr-thiessen-map-wrap{position:relative;width:100%;height:100%}
+.dpr-thiessen-map-host{width:100%;height:100%;background:#1e2c3a}
+.dpr-thiessen-top-left{position:absolute;top:12px;left:12px;z-index:500;display:flex;align-items:center;gap:8px;pointer-events:none}
+.dpr-thiessen-reset-btn{pointer-events:auto;border:1px solid rgba(15,23,42,0.12);background:rgba(255,255,255,0.94);color:#1d2129;font-size:12px;font-weight:500;padding:5px 10px;border-radius:4px;box-shadow:0 2px 6px rgba(15,23,42,0.16);cursor:pointer}
+.dpr-thiessen-reset-btn:hover{color:rgb(var(--primary-6));border-color:rgb(var(--primary-6))}
+.dpr-thiessen-status-badge{pointer-events:none;background:rgba(15,23,42,0.72);color:#e2e8f0;font-size:12px;padding:4px 8px;border-radius:4px;backdrop-filter:blur(4px)}
+.dpr-thiessen-status-badge.is-warn{background:rgba(234,88,12,0.88);color:#fff}
+.dpr-thiessen-basemap-card{position:absolute;right:12px;bottom:12px;z-index:500;display:flex;flex-direction:column;gap:6px;padding:8px 12px;background:rgba(255,255,255,0.96);border:1px solid var(--color-border-2);border-radius:4px;box-shadow:0 2px 10px rgba(15,23,42,0.18)}
+.dpr-thiessen-radio{display:inline-flex;align-items:center;gap:6px;font-size:12px;line-height:18px;color:#4e5969;cursor:pointer;user-select:none;white-space:nowrap}
+.dpr-thiessen-radio input{margin:0;accent-color:rgb(var(--primary-6));cursor:pointer}
+.dpr-thiessen-radio.is-checked{color:#1d2129;font-weight:500}
+.dpr-thiessen-div-icon{background:transparent !important;border:0 !important}
+.dpr-thiessen-marker{display:inline-flex;align-items:center;gap:4px;transform:translate(-12px,-12px);white-space:nowrap;pointer-events:auto;cursor:pointer}
+.dpr-thiessen-pin{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:4px;background:#165dff;border:1.5px solid #fff;box-shadow:0 2px 6px rgba(15,23,42,0.35);transition:transform 0.12s ease,box-shadow 0.12s ease}
+.dpr-thiessen-name{display:inline-block;padding:2px 6px;border-radius:3px;background:rgba(255,255,255,0.95);color:#1d2129;font-size:12px;font-weight:500;line-height:16px;box-shadow:0 1px 4px rgba(15,23,42,0.28);border:1px solid rgba(15,23,42,0.08)}
+.dpr-thiessen-marker.is-active .dpr-thiessen-pin{transform:scale(1.12);box-shadow:0 0 0 3px var(--pin-color,#00e5ff),0 3px 10px rgba(15,23,42,0.45)}
+.dpr-thiessen-marker.is-active .dpr-thiessen-name{border-color:rgb(var(--primary-6));color:rgb(var(--primary-6));font-weight:600}
+.dpr-thiessen-tooltip-wrap{background:rgba(15,23,42,0.9) !important;border:1px solid rgba(255,255,255,0.16) !important;border-radius:4px !important;color:#f8fafc !important;box-shadow:0 4px 12px rgba(0,0,0,0.28) !important;padding:6px 10px !important}
+.dpr-thiessen-tooltip-wrap::before{border-top-color:rgba(15,23,42,0.9) !important}
+.dpr-thiessen-tip{font-size:12px;line-height:1.55}
+.dpr-thiessen-tip-title{font-weight:600;margin-bottom:2px;color:#fff}
+
+@media(max-width:1280px){
+  .dpr-rain-layout{grid-template-columns:196px minmax(0,1fr)}
+  .dpr-rain-workspace{grid-template-columns:minmax(0,1fr) 388px}
+}
+@media(max-width:960px){
+  .dpr-rain-layout{grid-template-columns:1fr}
+  .dpr-rain-directory{height:auto;min-height:0}
+  .dpr-rain-tree{min-height:0;max-height:180px}
+  .dpr-rain-workspace{grid-template-columns:1fr;height:auto;min-height:0}
+  .dpr-rain-map-stage{height:400px}
+  .dpr-rain-panel{height:auto}
+  .dpr-rain-panel > .arco-card-body{overflow:visible}
+  .dpr-panel-body{overflow:visible}
+  .dpr-rain-footer{flex-wrap:wrap}
+}
+@media(max-width:768px){
+  .dpr-partition-foot{flex-direction:column;align-items:stretch}
+  .dpr-region-params-grid{grid-template-columns:1fr}
+  .dpr-region-partition-select{width:100%}
+}
 
 /* 入库流量并入本页后的嵌套列表壳 */
 .dpr-inflow-view{min-width:0}

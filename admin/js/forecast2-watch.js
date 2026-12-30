@@ -1191,7 +1191,7 @@
           <div class="f2-watch-trust-bar" :class="{ 'is-warn': !showingPushed && (latestFailedFallback || (activeValidIssue && !activeValidIssue.reviewed)) }">
             <div class="f2-watch-trust-items">
               <span class="f2-watch-trust-item">
-                <a-tag v-if="showingPushed" size="mini" color="arcoblue">最新推送方案</a-tag>
+                <a-tag v-if="showingPushed" size="mini" :color="pushedPlan.meta.pushType === 'consultation' ? 'purple' : 'arcoblue'">{{ pushedPlan.meta.pushType === 'consultation' ? '会商推送' : '方案直推' }}</a-tag>
                 <a-tag v-else size="mini" color="green">自动滚动基线</a-tag>
                 <span>起报：</span>
                 <strong>{{ activeDisplayT0 }}</strong>
@@ -1202,6 +1202,11 @@
                 <strong>{{ activeSchemeName || '—' }}</strong>
               </span>
               <span v-if="showingPushed" class="f2-watch-trust-item">
+                <template v-if="pushedPlan.meta.pushType === 'consultation' && pushedPlan.meta.consultationTitle">
+                  <span>关联会商：</span>
+                  <strong>{{ pushedPlan.meta.consultationTitle }}</strong>
+                  <span style="margin-left:6px;"></span>
+                </template>
                 <span>推送人：</span>
                 <strong>{{ pushedPlan.meta.pushedBy || '王立群' }}</strong>
                 <span style="margin-left:6px;">推送时间：</span>

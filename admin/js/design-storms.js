@@ -1217,8 +1217,8 @@
             <div class="ds-sub-head">
               <span class="ds-sub-title">区域降雨（7 核心区域全部必填 · 区域面雨量）</span>
               <a-space wrap>
-                <a-button size="small" @click="downloadImportTemplate">下载 7 区模板</a-button>
-                <a-button size="small" @click="pickImportFile">导入 7 区 CSV</a-button>
+                <a-button size="small" @click="downloadImportTemplate">下载模板</a-button>
+                <a-button size="small" @click="pickImportFile">导入</a-button>
                 <a-button size="small" type="primary" @click="convertByPattern">按雨型换算过程</a-button>
               </a-space>
             </div>

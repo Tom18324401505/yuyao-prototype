@@ -14,7 +14,7 @@ window.ArcoProPageHref = {
   'engineering/pump': 'engineering-list.html?type=pump',
   'engineering/levee': 'engineering-list.html?type=levee',
   'engineering/curves': 'engineering-curves.html',
-  'engineering/regulations': 'regulation-library.html',
+  'engineering/regulations': 'dispatch-parameter-schemes.html?tab=regulations',
   'monitoring/bindings': 'monitoring-bindings.html',
   'monitoring/videos': 'video-management.html',
   'monitoring/realtime': 'realtime-monitoring.html',
@@ -104,6 +104,7 @@ window.ArcoProStandalonePages = {
   'forecast2/task-detail': ['menu.preparation', 'menu.forecast2.tasks', 'menu.forecast2.taskDetail'],
   'user/setting': ['menu.dashboard', 'menu.userSetting'],
   'user/message': ['menu.user.message'],
+  'engineering/regulations': ['menu.preparation', 'menu.schemes', 'menu.engineering.regulations'],
 }
 
 /**
@@ -242,7 +243,6 @@ window.ArcoProRoutes = [
       { name: 'menu.engineering.pump', key: 'engineering/pump' },
       { name: 'menu.engineering.levee', key: 'engineering/levee' },
       { name: 'menu.engineering.curves', key: 'engineering/curves' },
-      { name: 'menu.engineering.regulations', key: 'engineering/regulations' },
     ],
   },
   {

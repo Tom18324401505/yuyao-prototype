@@ -12,7 +12,7 @@
   const M = window.Forecast2MapShared || {}
   const DIAG_PAGE_CFG = window.Forecast2DiagnosisPage || {
     pageKey: 'forecast2/diagnosis',
-    title: '正反正调优',
+    title: '调度优化',
     pageFile: 'forecast2-diagnosis.html',
   }
   const PLAIN_TABS = ['river', 'gate', 'pump', 'tide', 'levee']
@@ -1444,11 +1444,29 @@
     },
     data() {
       const state = S.loadState()
+      const isIntegratedMode = DIAG_PAGE_CFG.pageKey === 'forecast2/integrated'
       const requestedTask = query.get('task') || ''
-      const { task, run } = requestedTask
-        ? S.findTaskAndRun(state, requestedTask, query.get('run') || '')
-        : S.latestDispatchScheme(state)
-      const initScope = S.runScope(task, run)
+      const requestedRun = query.get('run') || ''
+      let task = null
+      let run = null
+      if (isIntegratedMode) {
+        const pushedList = typeof S.getPushedPlans === 'function' ? S.getPushedPlans(state) : []
+        const hitPush = (requestedTask && requestedRun)
+          ? pushedList.find((p) => p.taskId === requestedTask && p.runId === requestedRun)
+          : (requestedTask ? pushedList.find((p) => p.taskId === requestedTask) : null)
+        const targetPush = hitPush || pushedList[0] || null
+        if (targetPush && typeof S.findExactTaskAndRun === 'function') {
+          const found = S.findExactTaskAndRun(state, targetPush.taskId, targetPush.runId)
+          if (found) { task = found.task; run = found.run }
+        }
+      } else {
+        const found = requestedTask
+          ? S.findTaskAndRun(state, requestedTask, requestedRun)
+          : S.latestDispatchScheme(state)
+        task = found.task
+        run = found.run
+      }
+      const initScope = (task && run) ? S.runScope(task, run) : 'coupled'
       const defaultRef = task
         ? (task.runs.find((r) => r.calcKind === 'forward-base' && r.id !== (run && run.id) && S.runScope(task, r) === initScope) || null)
         : null
@@ -1573,7 +1591,8 @@
         isRollingNow: false,
         // 双视口对比模式（左：原方案/当前方案；右：对比方案）
         dualCompareMode: false,
-        isIntegratedMode: DIAG_PAGE_CFG.pageKey === 'forecast2/integrated',
+        isIntegratedMode,
+        consultDetailModal: { visible: false, record: null },
       }
     },
     mounted() {
@@ -1582,7 +1601,7 @@
         history.replaceState(null, '', S.navUrl(DIAG_PAGE_CFG.pageFile, this.taskId, this.runId))
       }
       this.$nextTick(() => {
-        if (this.activeTab === 'map') this.initLeafletMap()
+        if (this.activeTab === 'map' && this.task && this.run && (!this.isIntegratedMode || this.currentPushRecord)) this.initLeafletMap()
         const act = query.get('action')
         if (act === 'reverse') {
           if (this.isReverseRun) this.openRoundingDrawer()
@@ -1683,11 +1702,52 @@
       taskId() { this.renderLeafletOverlays() },
     },
     computed: {
-      task() { return this.state.tasks.find((t) => t.id === this.taskId) || this.state.tasks[0] || null },
+      task() {
+        if (this.isIntegratedMode) {
+          if (!this.taskId) return null
+          return this.state.tasks.find((t) => t.id === this.taskId) || null
+        }
+        return this.state.tasks.find((t) => t.id === this.taskId) || this.state.tasks[0] || null
+      },
       isPlainTab() { return PLAIN_TABS.includes(this.activeTab) },
-      run() { return this.task ? (this.task.runs.find((r) => r.id === this.runId) || this.task.runs[0] || null) : null },
+      run() {
+        if (!this.task) return null
+        if (this.isIntegratedMode) {
+          if (!this.runId) return null
+          return (this.task.runs || []).find((r) => r.id === this.runId) || null
+        }
+        return this.task.runs.find((r) => r.id === this.runId) || this.task.runs[0] || null
+      },
+      pushedPlansList() {
+        return typeof S.getPushedPlans === 'function' ? S.getPushedPlans(this.state) : []
+      },
+      currentPushRecord() {
+        if (!this.taskId || !this.runId) return null
+        return typeof S.getPushRecord === 'function' ? S.getPushRecord(this.state, this.taskId, this.runId) : null
+      },
+      isConsultationPushed() {
+        return Boolean(this.currentPushRecord && this.currentPushRecord.pushType === 'consultation')
+      },
+      pushedPlanSelectValue() {
+        return (this.taskId && this.runId && this.currentPushRecord) ? `${this.taskId}::${this.runId}` : ''
+      },
       isObservedRef() { return this.refRunId === OBSERVED_REF_ID },
-      refRun() { return (this.task && this.refRunId && !this.isObservedRef) ? (this.task.runs.find((r) => r.id === this.refRunId) || null) : null },
+      refTaskAndRun() {
+        if (!this.refRunId || this.isObservedRef) return null
+        const raw = String(this.refRunId)
+        if (raw.startsWith('PUSHREF::')) {
+          const parts = raw.split('::')
+          const tid = parts[1] || ''
+          const rid = parts[2] || ''
+          if (!tid || !rid || typeof S.findExactTaskAndRun !== 'function') return null
+          return S.findExactTaskAndRun(this.state, tid, rid)
+        }
+        if (!this.task) return null
+        const found = (this.task.runs || []).find((r) => r.id === raw)
+        return found ? { task: this.task, run: found } : null
+      },
+      refTask() { return this.refTaskAndRun ? this.refTaskAndRun.task : this.task },
+      refRun() { return this.refTaskAndRun ? this.refTaskAndRun.run : null },
       observedBundle() { return (this.task && this.run && this.bundle) ? buildObservedBundleFrom(this.bundle, this.task, this.run) : null },
       observedRun() {
         if (!this.task || !this.observedBundle) return null
@@ -1749,12 +1809,14 @@
             children: runs.map((r) => {
               const scopeTxt = S.runScopeLabel(t, r)
               const hasPrefix = String(r.name || '').startsWith(scopeTxt.split(' · ')[0])
+              const pushRec = typeof S.getPushRecord === 'function' ? S.getPushRecord(this.state, t.id, r.id) : null
               return {
                 value: `${t.id}::${r.id}`,
                 label: hasPrefix ? r.name : `[${scopeTxt}] ${r.name}`,
                 isReverse: r.calcKind === 'reverse-opt',
                 status: r.status || 'success',
                 statusMeta: getRunStatusMeta(r.status || 'success'),
+                pushType: pushRec ? pushRec.pushType : '',
               }
             }),
           }
@@ -1806,10 +1868,37 @@
           : (obsHrs >= leadHrs
             ? `历史实况数据（全过程 0~${leadHrs}h）`
             : (obsHrs === 0 ? '历史实况数据（仅起报初态 0h）' : `历史实况数据（实时已到报 0~${obsHrs}h）`))
-        return [
+        const baseOpts = [
           { label: '不选择对比方案', value: '' },
           { label: obsLabel, value: OBSERVED_REF_ID },
-        ].concat(
+        ]
+        if (this.isIntegratedMode) {
+          const added = new Set()
+          // 1) 同任务自动滚动基线方案
+          if (this.task && Array.isArray(this.task.runs)) {
+            this.task.runs.forEach((r) => {
+              if (!r || r.status !== 'success' || r.id === this.runId) return
+              if (r.track !== 'auto' && r.calcKind !== 'forward-base') return
+              if (S.runScope(this.task, r) !== curScope) return
+              if (curScope === 'single-reservoir' && S.runTargetReservoirKey(this.task, r) !== curTarget) return
+              added.add(`${this.task.id}::${r.id}`)
+              baseOpts.push({ label: `[滚动基线] ${r.name}`, value: r.id })
+            })
+          }
+          // 2) 其他已推送方案（会商推送 / 方案直推，支持跨任务对比）
+          this.pushedPlansList.forEach((p) => {
+            if (!p || !p.taskId || !p.runId) return
+            const pairKey = `${p.taskId}::${p.runId}`
+            if (pairKey === `${this.taskId}::${this.runId}` || added.has(pairKey)) return
+            added.add(pairKey)
+            const tagTxt = p.pushType === 'consultation' ? '会商推送' : '方案直推'
+            const tTxt = p.pushedAt ? `（${String(p.pushedAt).slice(5, 16)}）` : ''
+            const val = p.taskId === this.taskId ? p.runId : `PUSHREF::${p.taskId}::${p.runId}`
+            baseOpts.push({ label: `[${tagTxt}] ${p.runName}${tTxt}`, value: val })
+          })
+          return baseOpts
+        }
+        return baseOpts.concat(
           (this.task ? this.task.runs.filter((r) => {
             if (r.status !== 'success' || r.id === this.runId) return false
             if (S.runScope(this.task, r) !== curScope) return false
@@ -1825,7 +1914,7 @@
       showPlainTabs() { return S.scopeHasPlain(this.activeScope) },
       showReservoirTabs() { return S.scopeHasReservoir(this.activeScope) },
       bundle() { return (this.task && this.run) ? S.buildSimulationBundle(this.task, this.run) : null },
-      refBundle() { return (this.task && this.refRun) ? S.buildSimulationBundle(this.task, this.refRun) : null },
+      refBundle() { return this.refTaskAndRun ? S.buildSimulationBundle(this.refTaskAndRun.task, this.refTaskAndRun.run) : null },
       t0Idx() {
         if (!this.bundle || !Array.isArray(this.bundle.times)) return 24
         const i = this.bundle.times.findIndex((t) => Number(t.relHour) === 0)
@@ -3492,6 +3581,34 @@
         })
         const matchedResCount = reservoirItems.filter((x) => x.schemeName && x.schemeName !== '按现状调度').length
 
+        // 结合当前方案水雨情特征值智能匹配推荐联合调度预案
+        const rainSeries = (this.bundle && Array.isArray(this.bundle.cityRainSeries)) ? this.bundle.cityRainSeries : []
+        let max24hRain = 0
+        if (rainSeries.length) {
+          for (let i = 0; i < rainSeries.length; i += 1) {
+            let winSum = 0
+            for (let j = i; j < Math.min(rainSeries.length, i + 24); j += 1) {
+              winSum += Number((rainSeries[j] && (rainSeries[j].fcRain ?? rainSeries[j].rain)) || 0)
+            }
+            if (winSum > max24hRain) max24hRain = winSum
+          }
+        }
+        const fallbackRain = Number(cityRow ? cityRow.rainTotal : (ov.areaRain || 0))
+        const rain24hVal = max24hRain > 0 ? max24hRain : fallbackRain
+        const yySt = riverStationsAll.find((st) => st && (st.name === '余姚站' || st.name === '余姚'))
+        const ztSt = riverStationsAll.find((st) => st && (st.name === '丈亭站' || st.name === '丈亭'))
+        const smhObj = resList.find((r) => r && r.spec && String(r.spec.name || '').includes('四明湖'))
+        const tideStationsAll = (this.bundle && Array.isArray(this.bundle.tideStations)) ? this.bundle.tideStations : []
+        const matchedRec = (P && typeof P.matchRecommendedScenario === 'function')
+          ? P.matchRecommendedScenario({
+            rain24h: rain24hVal,
+            yuyaoPeak: yySt ? Number(yySt.maxLevel) : Number((this.bundle && this.bundle.summary && this.bundle.summary.yuyaoPeak) || NaN),
+            zhangtingPeak: ztSt ? Number(ztSt.maxLevel) : NaN,
+            smhPeak: (smhObj && smhObj.stats) ? Number(smhObj.stats.maxLevel) : NaN,
+            tidePeak: tideStationsAll.length ? Math.max(...tideStationsAll.map((t) => Number(t.maxLevel || 0))) : NaN,
+          }, presetStore)
+          : null
+
         return {
           forecast: {
             eventName: eventName || '当前场次',
@@ -3548,6 +3665,13 @@
             matchedResCount,
             totalResCount: reservoirItems.length,
             reservoirItems,
+            recommendedPlan: matchedRec ? {
+              id: matchedRec.scenario.id,
+              name: matchedRec.scenario.name,
+              version: matchedRec.scenario.version || 'v1.0',
+              season: matchedRec.scenario.season || '',
+              reasonText: matchedRec.hitReasons.join('；'),
+            } : null,
           },
         }
       },
@@ -3556,14 +3680,14 @@
         return this.buildDiagOverviewDataFor(this.bundle, this.run, false)
       },
       refDiagOverviewData() {
-        return this.dualRefBundle ? this.buildDiagOverviewDataFor(this.dualRefBundle, this.dualRefRun, true) : null
+        return this.dualRefBundle ? this.buildDiagOverviewDataFor(this.dualRefBundle, this.dualRefRun, true, this.refTask) : null
       },
       // 「方案简报」结构化文本（异常状态按地图图例配色，支持一键复制纯文本）
       diagConclusionReport() {
-        return this.buildDiagConclusionReportFor(this.bundle, this.run)
+        return this.buildDiagConclusionReportFor(this.bundle, this.run, this.task)
       },
       refDiagConclusionReport() {
-        return this.dualRefBundle ? this.buildDiagConclusionReportFor(this.dualRefBundle, this.dualRefRun) : null
+        return this.dualRefBundle ? this.buildDiagConclusionReportFor(this.dualRefBundle, this.dualRefRun, this.refTask) : null
       },
       overviewRainSpec() {
         return this.buildOverviewRainSpecFor(this.bundle)
@@ -4897,8 +5021,9 @@
           }),
         }
       },
-      buildDiagOverviewDataFor(targetBundle, targetRun, isRefSide) {
-        if (!this.task || !targetRun || !targetBundle) return null
+      buildDiagOverviewDataFor(targetBundle, targetRun, isRefSide, targetTask) {
+        const effTask = targetTask || this.task
+        if (!effTask || !targetRun || !targetBundle) return null
         const b = targetBundle
         const isObs = Boolean(b.isObservedBundle)
         const isOv = this.isOverviewFrame
@@ -4909,10 +5034,10 @@
         const historyComplete = history.length === 24 && history.every(p => Number.isFinite(p.rain))
         const yy = (b.riverStations || []).find(st => st.key === 'st-yy')
         const relH = Number(this.curFrameTime && this.curFrameTime.relHour != null ? this.curFrameTime.relHour : 0)
-        const stageT1 = Number((this.task && this.task.stageT1) || 14)
-        const stageT2 = Number((this.task && this.task.stageT2) || 42)
+        const stageT1 = Number((effTask && effTask.stageT1) || 14)
+        const stageT2 = Number((effTask && effTask.stageT2) || 42)
         const curStageKey = relH < stageT1 ? 'pre' : (relH < stageT2 ? 'during' : 'post')
-        const isUnifiedStage = Boolean(this.task && this.task.stageSplitEnabled === false)
+        const isUnifiedStage = Boolean(effTask && effTask.stageSplitEnabled === false)
         const peaks = (b.reservoirs || []).map((r) => {
           const curPt = r.series && (r.series[idx] || r.series[0])
           const evalLv = isOv ? Number(r.stats.maxLevel) : Number(curPt ? curPt.level : r.stats.maxLevel)
@@ -5027,10 +5152,11 @@
           peakAt: yy?.maxTime || '—',
         }
       },
-      buildDiagConclusionReportFor(targetBundle, targetRun) {
-        if (!this.task || !targetRun || !targetBundle) return null
+      buildDiagConclusionReportFor(targetBundle, targetRun, targetTask) {
+        const effTask = targetTask || this.task
+        if (!effTask || !targetRun || !targetBundle) return null
         const b = targetBundle
-        const t0Raw = String(this.task.t0 || '').trim()
+        const t0Raw = String(effTask.t0 || '').trim()
         const yearPrefix = /^\d{4}/.test(t0Raw) ? t0Raw.slice(0, 4) : '2026'
         const toSlashFullTime = (val, withSec = false) => {
           const s = String(val || '').trim()
@@ -5057,7 +5183,7 @@
         })
 
         const startText = toSlashFullTime(t0Raw, true)
-        const leadHours = Number(this.task.leadHours || 72)
+        const leadHours = Number(effTask.leadHours || 72)
         const isObs = Boolean(b.isObservedBundle)
         const obsHrs = Number(b.obsHorizon != null ? b.obsHorizon : leadHours)
         const endObsText = toSlashFullTime(b.obsEndShort || '', false)
@@ -6136,6 +6262,43 @@
             mk.on('click', () => this.openMapPopup('tide', td.key, false))
             mk.addTo(overlayGroup)
           })
+        }
+      },
+      onPushedPlanChange(val) {
+        if (!val) return
+        const [tid, rid] = String(val).split('::')
+        if (!tid || !rid) return
+        const wasEmpty = !this.taskId || !this.runId
+        this.onTaskRunCascadeChange(val)
+        this.$nextTick(() => {
+          if (this.activeTab === 'snapshot') this.activeTab = 'map'
+          const validRef = this.refOptions.some((o) => o.value === this.refRunId)
+          if (!validRef) this.refRunId = this.showObserved ? OBSERVED_REF_ID : ''
+          if (wasEmpty && this.activeTab === 'map') this.initLeafletMap()
+          else this.renderLeafletOverlays()
+        })
+      },
+      openConsultDetail() {
+        const rec = this.currentPushRecord
+        if (!rec || rec.pushType !== 'consultation') return
+        let fullMeeting = null
+        try {
+          const raw = JSON.parse(localStorage.getItem('yy.dispatch.consultations.v1') || 'null')
+          const list = raw && Array.isArray(raw.records) ? raw.records : []
+          if (rec.consultationId) fullMeeting = list.find((m) => m && m.id === rec.consultationId) || null
+          if (!fullMeeting) fullMeeting = list.find((m) => m && m.taskId === rec.taskId && m.runId === rec.runId) || null
+        } catch (_) { /* ignore */ }
+        this.consultDetailModal = {
+          visible: true,
+          record: {
+            ...rec,
+            people: fullMeeting && Array.isArray(fullMeeting.people) ? fullMeeting.people : (rec.expertNames || []).map((n) => ({ name: n, role: '', opinion: '' })),
+            topic: (fullMeeting && fullMeeting.topic) || '',
+            place: (fullMeeting && fullMeeting.place) || rec.consultationPlace || '',
+            time: fullMeeting && fullMeeting.time ? String(fullMeeting.time).replace('T', ' ') : (rec.consultationTime || ''),
+            consensus: (fullMeeting && fullMeeting.consensus) || rec.consensus || '',
+            title: (fullMeeting && fullMeeting.title) || rec.consultationTitle || '',
+          },
         }
       },
       onTaskRunCascadeChange(val) {
@@ -7809,22 +7972,84 @@
       },
     },
     template: `
-      <div class="f2-page" v-if="task && run && bundle">
+      <div v-if="isIntegratedMode && (!task || !run || !currentPushRecord)" class="f2-page">
+        <a-card class="general-card pro-page-card">
+          <div class="f2-integrated-empty">
+            <a-empty description="当前暂无已推送的预报调度方案" />
+            <p class="f2-integrated-empty-sub">四预研判仅展示经「专家会商」推送或「预报调度成果」直推的方案。</p>
+            <a-space size="small">
+              <a-button type="primary" size="small" @click="goPage('./expert-consultation.html')">前往专家会商</a-button>
+              <a-button size="small" @click="goPage('./forecast2-tasks.html')">前往预报调度成果</a-button>
+            </a-space>
+          </div>
+        </a-card>
+      </div>
+      <div class="f2-page" v-else-if="task && run && bundle">
         <!-- 合并顶部工具栏与五大诊断 Tab 于单卡，压缩垂直占比 -->
         <a-card class="general-card pro-page-card f2-diag-main-card">
           <div class="pro-toolbar f2-diag-head-bar">
             <div class="pro-toolbar-main">
-              <a-tooltip v-if="state.pushedPlan && state.pushedPlan.taskId === task.id && state.pushedPlan.runId === run.id" position="bottom">
-                <template #content>
-                  <div>推送人：{{ state.pushedPlan.pushedBy || '王立群' }}</div>
-                  <div>推送时间：{{ state.pushedPlan.pushedAt || '—' }}</div>
-                </template>
-                <a-tag size="small" color="arcoblue" style="cursor:pointer;">已推送</a-tag>
-              </a-tooltip>
               <a-tag v-if="isReplayTask" size="small" color="purple">复盘试算（实测数据）</a-tag>
               <a-tag v-if="run.degraded" size="small" color="gold">冷启动延长预热成果</a-tag>
-              <span class="f2-context-label">当前方案：</span>
+              <span class="f2-context-label">{{ isIntegratedMode ? '已推送方案：' : '当前方案：' }}</span>
+              <a-select
+                v-if="isIntegratedMode"
+                class="f2-diag-pushed-select"
+                :model-value="pushedPlanSelectValue"
+                size="small"
+                allow-search
+                placeholder="请选择已推送方案"
+                :trigger-props="{ autoFitPopupMinWidth: true }"
+                @change="onPushedPlanChange"
+              >
+                <template #label="{ data }">
+                  <span class="f2-pushed-selected-label">
+                    <span class="f2-pushed-selected-text" :title="(data && data.label) || (task.name + ' / ' + run.name)">{{ (data && data.label) || (task.name + ' / ' + run.name) }}</span>
+                    <a-tooltip v-if="currentPushRecord" position="bottom">
+                      <template #content>
+                        <div style="max-width:300px;line-height:1.6;">
+                          <div>推送方式：{{ currentPushRecord.pushType === 'consultation' ? '会商推送' : '方案直推' }}</div>
+                          <div v-if="currentPushRecord.pushType === 'consultation'">关联会商：{{ currentPushRecord.consultationTitle || '—' }}</div>
+                          <div v-if="currentPushRecord.pushType === 'consultation'">参会专家：{{ (currentPushRecord.expertNames || []).join('、') || '—' }}</div>
+                          <div>推送人：{{ currentPushRecord.pushedBy || '王立群' }} · {{ currentPushRecord.pushedAt || '—' }}</div>
+                        </div>
+                      </template>
+                      <a-tag
+                        size="mini"
+                        :color="currentPushRecord.pushType === 'consultation' ? 'purple' : 'arcoblue'"
+                        class="f2-pushed-selected-tag"
+                      >{{ currentPushRecord.pushType === 'consultation' ? '会商推送' : '方案直推' }}</a-tag>
+                    </a-tooltip>
+                  </span>
+                </template>
+                <a-option
+                  v-for="p in pushedPlansList"
+                  :key="p.taskId + '::' + p.runId"
+                  :value="p.taskId + '::' + p.runId"
+                  :label="p.taskName + ' / ' + p.runName"
+                >
+                  <div class="f2-pushed-opt">
+                    <div class="f2-pushed-opt-top">
+                      <span class="f2-pushed-opt-name" :title="p.taskName + ' / ' + p.runName">
+                        {{ p.taskName }}<span class="f2-pushed-opt-sep"> / </span><strong>{{ p.runName }}</strong>
+                      </span>
+                      <a-tag size="mini" :color="p.pushType === 'consultation' ? 'purple' : 'arcoblue'" class="f2-pushed-opt-tag">
+                        {{ p.pushType === 'consultation' ? '会商推送' : '方案直推' }}
+                      </a-tag>
+                    </div>
+                    <div class="f2-pushed-opt-sub">
+                      <template v-if="p.pushType === 'consultation'">
+                        {{ p.consultationTitle ? ('会商：' + p.consultationTitle + ' · ') : '' }}{{ p.pushedBy || '王立群' }} · {{ p.pushedAt || '—' }}
+                      </template>
+                      <template v-else>
+                        推送人：{{ p.pushedBy || '王立群' }} · 推送时间：{{ p.pushedAt || '—' }}
+                      </template>
+                    </div>
+                  </div>
+                </a-option>
+              </a-select>
               <a-cascader
+                v-else
                 :key="cascadeRenderKey"
                 class="f2-diag-cascader"
                 :model-value="cascadeValue"
@@ -7839,6 +8064,7 @@
                     <span class="f2-casc-label-text" :title="data && data.label">{{ data && data.label }}</span>
                     <a-tag v-if="isReverseRun" size="small" color="purple" class="f2-casc-rev-tag">反算</a-tag>
                     <a-tag v-if="runStatusMeta" size="small" :color="runStatusMeta.color" class="f2-casc-status-tag">{{ runStatusMeta.label }}</a-tag>
+                    <a-tag v-if="currentPushRecord" size="small" :color="currentPushRecord.pushType === 'consultation' ? 'purple' : 'arcoblue'" class="f2-casc-status-tag">{{ currentPushRecord.pushType === 'consultation' ? '会商推送' : '方案直推' }}</a-tag>
                   </span>
                 </template>
                 <template #option="{ data }">
@@ -7846,10 +8072,11 @@
                     <span class="f2-casc-opt-text">{{ data && data.label }}</span>
                     <a-tag v-if="data && (data.isReverse || (data.raw && data.raw.isReverse))" size="small" color="purple" class="f2-casc-rev-tag">反算</a-tag>
                     <a-tag v-if="data && (data.statusMeta || (data.raw && data.raw.statusMeta))" size="small" :color="(data.statusMeta || data.raw.statusMeta).color" class="f2-casc-status-tag">{{ (data.statusMeta || data.raw.statusMeta).label }}</a-tag>
+                    <a-tag v-if="data && (data.pushType || (data.raw && data.raw.pushType))" size="small" :color="(data.pushType || data.raw.pushType) === 'consultation' ? 'purple' : 'arcoblue'" class="f2-casc-status-tag">{{ (data.pushType || data.raw.pushType) === 'consultation' ? '会商推送' : '方案直推' }}</a-tag>
                   </span>
                 </template>
               </a-cascader>
-              <a-tooltip v-if="isReverseRun" :content="'检出 ' + reverseIssueCounts.hard + ' 项硬不合规、' + reverseIssueCounts.deviation + ' 项工程偏离，点击执行正算圆整'" position="bottom">
+              <a-tooltip v-if="!isIntegratedMode && isReverseRun" :content="'检出 ' + reverseIssueCounts.hard + ' 项硬不合规、' + reverseIssueCounts.deviation + ' 项工程偏离，点击执行正算圆整'" position="bottom">
                 <a-button type="primary" size="small" @click="openRoundingDrawer">
                   <template #icon><icon-safe /></template>
                   正算圆整
@@ -7858,7 +8085,7 @@
               <template v-if="!isIntegratedMode && run.status === 'success'">
                 <a-button v-if="!isReverseRun" size="small" @click="onToolbarMoreSelect('optimize')">
                   <template #icon><icon-settings /></template>
-                  调度优化
+                  优化试算
                 </a-button>
                 <a-button v-if="!isReverseRun" size="small" @click="onToolbarMoreSelect('reverse')">
                   <template #icon><icon-sliders /></template>
@@ -7879,6 +8106,10 @@
               </template>
             </div>
             <div v-if="isReplayTask || isIntegratedMode" class="pro-toolbar-right f2-diag-head-right">
+              <a-button v-if="isIntegratedMode && isConsultationPushed" size="small" @click="openConsultDetail">
+                <template #icon><icon-file /></template>
+                查看会商详情
+              </a-button>
               <a-button v-if="isIntegratedMode" size="small" @click="goPage('./field-warning-release.html')">
                 <template #icon><icon-list /></template>
                 预警发布记录
@@ -7916,7 +8147,7 @@
                   {{ isDualCompareActive ? '退出双视口' : '双视口对比' }}
                 </a-button>
                 <a-button
-                  v-if="run.status === 'success'"
+                  v-if="!isIntegratedMode && run.status === 'success'"
                   size="small"
                   @click="goDecision"
                 >
@@ -7935,7 +8166,7 @@
                       <div ref="leafletMap" class="f2-leaflet-canvas"></div>
                       <div v-if="isDualCompareActive" class="f2-dual-corner-tag is-cur">{{ isObservedRef ? '预报方案' : '原方案' }}：{{ run ? run.name : '' }}</div>
 
-                      <!-- 左侧/主视口右侧整合面板：Tab 切换（四预研判默认「四预统计」，正反正调优含「方案简报 / 概览统计」） -->
+                      <!-- 左侧/主视口右侧整合面板：Tab 切换（四预研判默认「四预统计」，调度优化含「方案简报 / 概览统计」） -->
                       <div v-if="diagConclusionReport || diagOverviewData || isIntegratedMode" class="f2-diag-right-stack">
                         <section
                           class="f2-diag-unified-panel"
@@ -8097,6 +8328,19 @@
                                 </div>
                               </div>
                               <div class="f2-fourpre-plan-cur">
+                                <div v-if="fourPreStats.plan.recommendedPlan" class="f2-fourpre-plan-cur-row" style="margin-bottom:6px;padding-bottom:6px;border-bottom:1px dashed var(--color-border-2);">
+                                  <span class="f2-fourpre-kpi-label">智能推荐预案</span>
+                                  <button
+                                    type="button"
+                                    class="f2-fourpre-link"
+                                    style="font-weight:600;display:inline-flex;align-items:center;gap:4px;"
+                                    :title="'触发命中：' + fourPreStats.plan.recommendedPlan.reasonText + '（点击查看预案详情）'"
+                                    @click="goPage('./dispatch-parameter-schemes.html?scenario=' + encodeURIComponent(fourPreStats.plan.recommendedPlan.id))"
+                                  >
+                                    <span>{{ fourPreStats.plan.recommendedPlan.name }}</span>
+                                    <a-tag size="small" color="arcoblue" style="height:18px;line-height:16px;padding:0 5px;">{{ fourPreStats.plan.recommendedPlan.version }}</a-tag>
+                                  </button>
+                                </div>
                                 <div class="f2-fourpre-plan-cur-row">
                                   <span class="f2-fourpre-kpi-label">当前引用预案</span>
                                   <strong class="f2-fourpre-plan-name" :title="fourPreStats.plan.currentPresetName">{{ fourPreStats.plan.currentPresetName }}</strong>
@@ -8284,11 +8528,11 @@
 
                           <div v-else-if="refDiagRightOpen && refDiagRightTab === 'overview' && refDiagOverviewData" class="f2-diag-unified-body f2-overview-body">
                             <div class="f2-ov-time-bar">
-                              <span>{{ isObservedRef ? ('实测 0~' + (observedBundle && observedBundle.obsHorizon != null ? observedBundle.obsHorizon : 0) + 'h') : ((task.t0 || '—').slice(0, 16) + ' 起报') }}</span>
+                              <span>{{ isObservedRef ? ('实测 0~' + (observedBundle && observedBundle.obsHorizon != null ? observedBundle.obsHorizon : 0) + 'h') : (((refTask && refTask.t0) || '—').slice(0, 16) + ' 起报') }}</span>
                             </div>
                             <div class="f2-ov-rain">
                               <span title="起报前24小时全市面雨量，原型采用模拟历史过程"><i class="pro-fa-icon fa-sharp fa-light fa-cloud-rain" aria-hidden="true"></i>前24h（模拟） <strong>{{ refDiagOverviewData.historyRain }}</strong> mm</span>
-                              <span><i class="pro-fa-icon fa-sharp fa-light fa-cloud-showers" aria-hidden="true"></i>{{ isObservedRef ? ('实测' + (observedBundle && observedBundle.obsHorizon != null ? observedBundle.obsHorizon : 0) + 'h面雨量') : ('预报' + task.leadHours + 'h面雨量') }} <strong>{{ refDiagOverviewData.areaRain }}</strong> mm</span>
+                              <span><i class="pro-fa-icon fa-sharp fa-light fa-cloud-showers" aria-hidden="true"></i>{{ isObservedRef ? ('实测' + (observedBundle && observedBundle.obsHorizon != null ? observedBundle.obsHorizon : 0) + 'h面雨量') : ('预报' + ((refTask && refTask.leadHours) || task.leadHours) + 'h面雨量') }} <strong>{{ refDiagOverviewData.areaRain }}</strong> mm</span>
                             </div>
                             <forecast2-g2-chart v-if="refOverviewRainSpec" :spec="refOverviewRainSpec" :height="88" aria-label="对比方案逐小时面雨量柱状图（mm）" />
                             <section v-if="showReservoirTabs" class="f2-ov-sec">
@@ -8532,7 +8776,7 @@
                     </div>
                   </div>
 
-                  <!-- 嵌入式底部工具条 + 自动滚动预报控制（同行展示；开启双视口对比自动隐藏自动滚动） -->
+                  <!-- 嵌入式底部工具条 -->
                   <div class="f2-map-bottom-bar">
                     <div class="f2-map-toolbar" role="toolbar" aria-label="态势地图工具条">
                       <button type="button" :class="{ 'is-on': diagLayersOpen }" @click="toggleDiagMapPanel('layers')"><i class="pro-fa-icon fa-sharp fa-light fa-layer-group"></i><span>图层</span></button>
@@ -8541,19 +8785,6 @@
                       <button v-if="showPlainTabs" type="button" :class="{ 'is-on': crossModal.visible }" @click="openCrossModal"><i class="pro-fa-icon fa-sharp fa-light fa-chart-area"></i><span>纵剖面</span></button>
                       <button type="button" @click="resetMapView"><i class="pro-fa-icon fa-sharp fa-light fa-rotate-left"></i><span>复位</span></button>
                       <button type="button" :class="{ 'is-on': diagLegendOpen }" @click="toggleDiagMapPanel('legend')"><i class="pro-fa-icon fa-sharp fa-light fa-list"></i><span>图例</span></button>
-                    </div>
-                    <div v-if="isIntegratedMode && !isReplayTask && !isDualCompareActive" class="f2-diag-roll-inline f2-diag-roll-map" role="region" aria-label="自动滚动预报控制" :title="'关联场次：' + activeRollingEvent.name">
-                      <span class="f2-diag-roll-label">自动滚动</span>
-                      <a-switch :model-value="rollPolicy.enabled" size="small" @change="onRollMasterSwitch" />
-                      <span class="f2-sub-meta f2-diag-roll-next" :title="nextRollLabel">{{ nextRollLabel }}</span>
-                      <a-button size="mini" @click="openRollPolicyDrawer">
-                        <template #icon><icon-settings /></template>
-                        策略配置
-                      </a-button>
-                      <a-button size="mini" type="primary" :loading="isRollingNow" @click="triggerRollNow">
-                        <template #icon><icon-sync /></template>
-                        立即计算
-                      </a-button>
                     </div>
                   </div>
                 </div>
@@ -9271,7 +9502,7 @@
             </a-tab-pane>
 
             <!-- ==================== TAB 5：入参快照（多图表可视化 + 范围适配 + 参照差异高亮） ==================== -->
-            <a-tab-pane key="snapshot" title="入参快照">
+            <a-tab-pane v-if="!isIntegratedMode" key="snapshot" title="入参快照">
               <div class="pro-toolbar" style="margin-bottom:12px;">
                 <a-space wrap size="small">
                   <a-tag :color="activeScopeMeta.color">{{ activeScopeLabel }}</a-tag>
@@ -10691,7 +10922,7 @@
         <!-- 抽屉C：调度优化（与「方案制作 · 简易模式」水库、重点闸泵设置方式 1:1 一致，支持点击水库详细配置五模式） -->
         <a-drawer
           :visible="optimizeDrawer.visible"
-          title="调度优化 · 二次调度入参设置"
+          title="优化试算 · 二次调度入参设置"
           width="min(560px, 94vw)"
           @cancel="optimizeDrawer.visible = false"
         >
@@ -11137,6 +11368,40 @@
             </a-form-item>
           </a-form>
         </a-drawer>
+
+        <!-- 会商详情弹窗（四预研判会商结论摘要条触发） -->
+        <a-modal
+          v-model:visible="consultDetailModal.visible"
+          title="会商结论详情"
+          width="640px"
+          :footer="false"
+        >
+          <div v-if="consultDetailModal.record" class="f2-consult-modal-body">
+            <a-descriptions :column="2" size="small" bordered>
+              <a-descriptions-item label="会商标题" :span="2">{{ consultDetailModal.record.title || '—' }}</a-descriptions-item>
+              <a-descriptions-item label="会商时间">{{ consultDetailModal.record.time || '—' }}</a-descriptions-item>
+              <a-descriptions-item label="会商地点">{{ consultDetailModal.record.place || '—' }}</a-descriptions-item>
+              <a-descriptions-item label="推送人">{{ consultDetailModal.record.pushedBy || '王立群' }}</a-descriptions-item>
+              <a-descriptions-item label="推送时间">{{ consultDetailModal.record.pushedAt || '—' }}</a-descriptions-item>
+              <a-descriptions-item v-if="consultDetailModal.record.topic" label="内容主题" :span="2">{{ consultDetailModal.record.topic }}</a-descriptions-item>
+              <a-descriptions-item label="一致建议" :span="2">{{ consultDetailModal.record.consensus || '暂无会商一致建议' }}</a-descriptions-item>
+            </a-descriptions>
+            <div v-if="consultDetailModal.record.people && consultDetailModal.record.people.length" class="f2-consult-opinions">
+              <div class="f2-consult-opinions-title">参会专家意见</div>
+              <div v-for="(p, idx) in consultDetailModal.record.people" :key="idx" class="f2-consult-opinion-item">
+                <div class="f2-consult-opinion-head">
+                  <strong>{{ p.name }}</strong>
+                  <span v-if="p.role || p.type">{{ p.role || p.type }}</span>
+                </div>
+                <p class="f2-consult-opinion-text">{{ p.opinion || '未填写个人意见' }}</p>
+              </div>
+            </div>
+            <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px;">
+              <a-button size="small" @click="consultDetailModal.visible = false">关闭</a-button>
+              <a-button size="small" type="primary" @click="goPage('./expert-consultation.html')">前往专家会商</a-button>
+            </div>
+          </div>
+        </a-modal>
       </div>
     `,
   }

@@ -214,6 +214,7 @@
           eventId: initEventId,
           scope: '',
           track: '',
+          pushStatus: '',
           keyword: '',
           onlyFocus: false,
         },
@@ -221,6 +222,7 @@
           eventId: initEventId,
           scope: '',
           track: '',
+          pushStatus: '',
           keyword: '',
           onlyFocus: false,
         },
@@ -231,7 +233,8 @@
         sliceIdx,
         retryModal: { visible: false, task: null, run: null, reason: '' },
         deleteModal: { visible: false, task: null, run: null, blockers: [] },
-        pushModal: { visible: false, task: null, run: null, alreadyPushed: false },
+        pushModal: { visible: false, task: null, run: null, alreadyPushed: false, prevPushType: '' },
+        revokeModal: { visible: false, task: null, run: null, pushRecord: null },
         matrixModal: {
           visible: false,
           name: '烟花台风多雨强预演',
@@ -276,9 +279,14 @@
             const matchTrack = (r) => (f.track === 'auto' ? r.track === 'auto' : r.track !== 'auto')
             if (!(t.runs || []).some(matchTrack)) return false
           }
+          if (f.pushStatus && !this.visibleRunsOf(t).length) return false
           if (kw) {
             const hitTask = (t.id + ' ' + t.name + ' ' + t.eventName + ' ' + (t.rainBoundary || '余姚市') + ' ' + t.rainSource).toLowerCase().includes(kw)
-            const hitRun = (t.runs || []).some((r) => (r.id + ' ' + r.name + ' ' + S.runScopeLabel(t, r)).toLowerCase().includes(kw))
+            const hitRun = (t.runs || []).some((r) => {
+              const pRec = this.runPushRecord(t, r)
+              const pTxt = pRec ? ((pRec.consultationTitle || '') + ' ' + (pRec.pushedBy || '')) : ''
+              return (r.id + ' ' + r.name + ' ' + S.runScopeLabel(t, r) + ' ' + pTxt).toLowerCase().includes(kw)
+            })
             if (!hitTask && !hitRun) return false
           }
           return true
@@ -327,6 +335,7 @@
         return runs.filter((r) => {
           if (f.scope && S.runScope(task, r) !== f.scope) return false
           if (f.track && (f.track === 'auto' ? r.track !== 'auto' : r.track === 'auto')) return false
+          if (f.pushStatus && this.runPushStatus(task, r) !== f.pushStatus) return false
           return true
         })
       },
@@ -335,18 +344,29 @@
       },
       rainSourceTitle(task) {
         if (!task) return '气象预报 · 宁波气象'
+        const cleanBase = (s) => String(s || '')
+          .replace(/[（(]累计[^）)]*[）)]/g, '')
+          .replace(/\s*[×x]\s*\d+(?:\.\d+)?/gi, '')
+          .trim()
         if (task.rainDataSource === '人工填报') {
-          const raw = String(task.rainSource || '').replace(/[（(]累计[^）)]*[）)]/g, '').trim()
+          const raw = cleanBase(task.rainSource)
           if (raw.indexOf('人工填报') >= 0) return raw
           return raw ? `人工填报 · ${raw}` : '人工填报'
         }
-        const cleaned = String(task.rainSource || '宁波气象')
-          .replace(/[（(]累计[^）)]*[）)]/g, '')
+        const cleaned = cleanBase(task.rainSource || '宁波气象')
           .replace(/网格预报/g, '')
           .replace(/气象预报数据接入/g, '气象预报')
           .trim()
         if (!cleaned) return '气象预报 · 宁波气象'
         return cleaned.indexOf('气象预报') >= 0 ? cleaned : `气象预报 · ${cleaned}`
+      },
+      taskBoundarySummary(task) {
+        if (!task) return ''
+        if (typeof S.taskBoundarySummary === 'function') return S.taskBoundarySummary(task)
+        const scale = Number(task.rainScale ?? 1)
+        const shift = Number(task.rainShift ?? 0)
+        const surge = Number(task.surgeAdd ?? task.surgeDelta ?? 0)
+        return `降雨缩放 ×${scale} · 雨峰偏移 ${shift}h · 增水修正 ${surge}m`
       },
       rainBoundaryTitle(task) {
         return this.rainSourceTitle(task)
@@ -357,9 +377,12 @@
       applySearch() {
         this.appliedFilter = S.clone(this.filter)
         this.page = 1
+        if (this.appliedFilter.pushStatus) {
+          this.expandedRowKeys = this.filteredTasks.map((t) => t.id)
+        }
       },
       resetSearch() {
-        this.filter = { eventId: '', scope: '', track: '', keyword: '', onlyFocus: false }
+        this.filter = { eventId: '', scope: '', track: '', pushStatus: '', keyword: '', onlyFocus: false }
         this.appliedFilter = S.clone(this.filter)
         this.page = 1
       },
@@ -436,17 +459,41 @@
         } catch (_) { /* ignore */ }
         return '王立群'
       },
+      runPushRecord(task, run) {
+        if (!task || !run) return null
+        return typeof S.getPushRecord === 'function' ? S.getPushRecord(this.state, task.id, run.id) : null
+      },
+      runPushStatus(task, run) {
+        const rec = this.runPushRecord(task, run)
+        if (!rec) return 'none'
+        return rec.pushType === 'consultation' ? 'consultation' : 'direct'
+      },
+      taskPushSummary(task) {
+        const runs = (task && task.runs) || []
+        const list = []
+        runs.forEach((r) => {
+          const rec = this.runPushRecord(task, r)
+          if (rec) list.push(rec)
+        })
+        list.sort((a, b) => String((b && b.pushedAt) || '').localeCompare(String((a && a.pushedAt) || '')))
+        return {
+          total: list.length,
+          list,
+          hasConsult: list.some((p) => p.pushType === 'consultation'),
+        }
+      },
       isPushedRun(task, run) {
-        const p = this.state && this.state.pushedPlan
-        return Boolean(p && task && run && p.taskId === task.id && p.runId === run.id)
+        return Boolean(this.runPushRecord(task, run))
       },
       openPushConfirm(task, run) {
         if (!task || !run || run.status !== 'success') return
+        const rec = this.runPushRecord(task, run)
         this.pushModal = {
           visible: true,
           task,
           run,
-          alreadyPushed: this.isPushedRun(task, run),
+          alreadyPushed: Boolean(rec),
+          prevPushType: rec ? rec.pushType : '',
         }
       },
       confirmPushRunToWatch() {
@@ -457,23 +504,35 @@
         }
         const pushedBy = this.currentUserName()
         const pushedAt = formatStamp(new Date())
-        this.state.pushedPlan = {
+        S.pushPlan(this.state, {
           taskId: task.id,
           runId: run.id,
-          taskName: task.name,
-          runName: run.name,
-          eventId: task.eventId,
-          eventName: task.eventName,
-          scope: S.runScope(task, run),
-          t0: task.t0,
-          leadHours: task.leadHours,
-          rainTotalMm: task.rainTotalMm,
+          pushType: 'direct',
           pushedBy,
           pushedAt,
-        }
-        S.saveState(this.state)
+        })
         this.pushModal.visible = false
-        ArcoVue.Message.success(`已推送调度方案「${run.name}」至工作台防洪值守与大屏态势总览`)
+        ArcoVue.Message.success(`已以「方案直推」推送调度方案「${run.name}」至四预研判、防洪值守与大屏`)
+      },
+      openRevokeConfirm(task, run) {
+        const rec = this.runPushRecord(task, run)
+        if (!task || !run || !rec) return
+        this.revokeModal = {
+          visible: true,
+          task,
+          run,
+          pushRecord: rec,
+        }
+      },
+      confirmRevokePush() {
+        const { task, run } = this.revokeModal || {}
+        if (!task || !run) {
+          this.revokeModal.visible = false
+          return
+        }
+        S.revokePushedPlan(this.state, task.id, run.id)
+        this.revokeModal.visible = false
+        ArcoVue.Message.success(`已撤回调度方案「${run.name}」的推送`)
       },
       launchPlainFromReservoir(task, run) {
         location.href = S.navUrl('forecast2-quick.html', task.id, run ? run.id : '', { scope: 'plain', action: 'plain-from-reservoir' })
@@ -483,14 +542,21 @@
       },
       goTaskResult(task) {
         const runs = (task && task.runs) || []
-        const targetRun = runs.find((r) => this.isPushedRun(task, r))
-          || runs.find((r) => r.recommended && r.status === 'success')
+        const pushedRun = runs.find((r) => this.isPushedRun(task, r))
+        if (pushedRun) {
+          location.href = S.navUrl('forecast2-integrated.html', task.id, pushedRun.id)
+          return
+        }
+        const targetRun = runs.find((r) => r.recommended && r.status === 'success')
           || runs.find((r) => r.status === 'success')
           || runs[0]
-        location.href = S.navUrl('forecast2-integrated.html', task.id, targetRun ? targetRun.id : '')
+        location.href = S.navUrl('forecast2-diagnosis.html', task.id, targetRun ? targetRun.id : '')
       },
       goExpert(task, run) { location.href = S.navUrl('forecast2-diagnosis.html', task.id, run ? run.id : '') },
-      goDiagnosis(task, run) { location.href = S.navUrl('forecast2-integrated.html', task.id, run ? run.id : '') },
+      goDiagnosis(task, run) {
+        if (this.isPushedRun(task, run)) location.href = S.navUrl('forecast2-integrated.html', task.id, run ? run.id : '')
+        else location.href = S.navUrl('forecast2-diagnosis.html', task.id, run ? run.id : '')
+      },
       goDecision(task) { location.href = S.navUrl('forecast2-decision.html', task.id) },
       goQuickMode() {
         location.href = S.navUrl('forecast2-quick.html')
@@ -529,7 +595,7 @@
       },
       openDelete(task, run) {
         const blockers = []
-        if (this.isPushedRun(task, run)) blockers.push('当前已推送至工作台防洪值守与大屏态势总览，不可删除')
+        if (this.isPushedRun(task, run)) blockers.push('当前已推送至四预研判、防洪值守与大屏，请先撤回推送后再删除')
         if (run.recommended) blockers.push('已被选为最终推荐调度方案')
         if (run.linkedOrderId) blockers.push('已关联生成正式调度令')
         if (run.status === 'success') blockers.push('已完成正式计算，仅允许删除未提交的草稿或失败方案')
@@ -835,50 +901,48 @@
 
           <div class="f2-search-row">
             <a-form :model="filter" layout="horizontal" class="pro-search-form" auto-label-width>
-              <a-row :gutter="[16, 12]">
-                <a-col :xs="24" :sm="12" :lg="6">
-                  <a-form-item label="洪水场次" style="margin-bottom:0;">
-                    <a-select v-model="filter.eventId" :options="eventOptions" allow-clear placeholder="全部场次" />
-                  </a-form-item>
-                </a-col>
-                <a-col :xs="24" :sm="12" :lg="6">
-                  <a-form-item label="预报调度范围" style="margin-bottom:0;">
-                    <a-select v-model="filter.scope" allow-clear placeholder="全部范围">
-                      <a-option value="">全部范围</a-option>
-                      <a-option value="coupled">联合预报调度</a-option>
-                      <a-option value="reservoir">水库群调度</a-option>
-                      <a-option value="plain">平原河网调度</a-option>
-                    </a-select>
-                  </a-form-item>
-                </a-col>
-                <a-col :xs="24" :sm="12" :lg="6">
-                  <a-form-item label="驱动方式" style="margin-bottom:0;">
-                    <a-select v-model="filter.track" allow-clear placeholder="全部方式">
-                      <a-option value="">全部方式</a-option>
-                      <a-option value="auto">滚动触发</a-option>
-                      <a-option value="manual">人工发起</a-option>
-                    </a-select>
-                  </a-form-item>
-                </a-col>
-                <a-col :xs="24" :sm="12" :lg="6">
-                  <a-form-item label="关键词" style="margin-bottom:0;">
-                    <a-input v-model="filter.keyword" allow-clear placeholder="搜索任务名称 / 方案名称" @press-enter="applySearch" />
-                  </a-form-item>
-                </a-col>
-              </a-row>
-            </a-form>
-            <div class="f2-search-actions">
-              <div class="f2-search-actions-btns">
-                <a-button type="primary" @click="applySearch">
-                  <template #icon><icon-search /></template>
-                  查询
-                </a-button>
-                <a-button @click="resetSearch">
-                  <template #icon><icon-refresh /></template>
-                  重置
-                </a-button>
+              <div class="f2-search-grid-5">
+                <a-form-item label="洪水场次" style="margin-bottom:0;">
+                  <a-select v-model="filter.eventId" :options="eventOptions" allow-clear placeholder="全部场次" />
+                </a-form-item>
+                <a-form-item label="预报调度范围" style="margin-bottom:0;">
+                  <a-select v-model="filter.scope" allow-clear placeholder="全部范围">
+                    <a-option value="">全部范围</a-option>
+                    <a-option value="coupled">联合预报调度</a-option>
+                    <a-option value="reservoir">水库群调度</a-option>
+                    <a-option value="plain">平原河网调度</a-option>
+                  </a-select>
+                </a-form-item>
+                <a-form-item label="驱动方式" style="margin-bottom:0;">
+                  <a-select v-model="filter.track" allow-clear placeholder="全部方式">
+                    <a-option value="">全部方式</a-option>
+                    <a-option value="auto">滚动触发</a-option>
+                    <a-option value="manual">人工发起</a-option>
+                  </a-select>
+                </a-form-item>
+                <a-form-item label="推送状态" style="margin-bottom:0;">
+                  <a-select v-model="filter.pushStatus" allow-clear placeholder="全部方案">
+                    <a-option value="">全部方案</a-option>
+                    <a-option value="consultation">会商推送</a-option>
+                    <a-option value="direct">方案直推</a-option>
+                    <a-option value="none">未推送</a-option>
+                  </a-select>
+                </a-form-item>
+                <a-form-item label="关键词" style="margin-bottom:0;">
+                  <a-input v-model="filter.keyword" allow-clear placeholder="搜索任务 / 方案 / 会商" @press-enter="applySearch" />
+                </a-form-item>
+                <div class="f2-search-grid-actions">
+                  <a-button type="primary" @click="applySearch">
+                    <template #icon><icon-search /></template>
+                    查询
+                  </a-button>
+                  <a-button @click="resetSearch">
+                    <template #icon><icon-refresh /></template>
+                    重置
+                  </a-button>
+                </div>
               </div>
-            </div>
+            </a-form>
           </div>
         </a-card>
 
@@ -930,17 +994,32 @@
                     </template>
                   </a-table-column>
 
-                  <a-table-column title="降雨数据来源" :min-width="240">
+                  <a-table-column title="降雨来源与边界微调" :min-width="268">
                     <template #cell="{ record }">
-                      <span style="white-space:nowrap;">{{ rainSourceTitle(record) }}</span>
+                      <div style="line-height:1.45;">
+                        <div style="white-space:nowrap;">{{ rainSourceTitle(record) }}</div>
+                        <div class="f2-sub-meta" style="margin-top:2px;white-space:nowrap;">{{ taskBoundarySummary(record) }}</div>
+                      </div>
                     </template>
                   </a-table-column>
 
-                  <a-table-column title="调度方案完成情况" :min-width="156">
+                  <a-table-column title="调度方案完成情况" :min-width="210">
                     <template #cell="{ record }">
                       <a-space size="mini" wrap>
                         <a-tag size="small" color="green">完成 {{ taskProgress(record).ok }}/{{ taskProgress(record).total }}</a-tag>
                         <a-tag v-if="taskProgress(record).fail" size="small" color="red">异常 {{ taskProgress(record).fail }}</a-tag>
+                        <a-tooltip v-if="taskPushSummary(record).total" position="top">
+                          <template #content>
+                            <div style="max-width:320px;line-height:1.6;">
+                              <div v-for="(p, idx) in taskPushSummary(record).list" :key="'tp-' + idx" :style="idx ? 'margin-top:6px;padding-top:6px;border-top:1px dashed rgba(255,255,255,.25);' : ''">
+                                <div><strong>{{ p.pushType === 'consultation' ? '会商推送' : '方案直推' }}</strong> · {{ p.runName }}</div>
+                                <div v-if="p.pushType === 'consultation'">关联会商：{{ p.consultationTitle || '—' }}</div>
+                                <div>推送人：{{ p.pushedBy || '王立群' }} · {{ p.pushedAt || '—' }}</div>
+                              </div>
+                            </div>
+                          </template>
+                          <a-tag size="small" :color="taskPushSummary(record).hasConsult ? 'purple' : 'arcoblue'" style="cursor:pointer;">已推送 {{ taskPushSummary(record).total }}</a-tag>
+                        </a-tooltip>
                       </a-space>
                     </template>
                   </a-table-column>
@@ -950,7 +1029,7 @@
                       <div class="pro-table-ops">
                         <a-button size="mini" type="text" @click="goNewRunExpert(record)">新增调度</a-button>
                         <a-button v-if="(record.runs || []).length > 1" size="mini" type="text" @click="goDecision(record)">方案比选</a-button>
-                        <a-button size="mini" type="text" @click="goTaskResult(record)">预演</a-button>
+                        <a-button size="mini" type="text" @click="goTaskResult(record)">调优</a-button>
                       </div>
                     </template>
                   </a-table-column>
@@ -979,16 +1058,31 @@
                           </template>
                         </a-table-column>
 
-                        <a-table-column title="计算与推送状态" :width="156">
+                        <a-table-column title="计算与推送状态" :width="172">
                           <template #cell="{ record: run }">
                             <a-space size="mini" wrap>
                               <a-tag size="small" :color="statusMeta(run.status).color">{{ statusMeta(run.status).label }}</a-tag>
-                              <a-tooltip v-if="isPushedRun(record, run)" position="top">
+                              <a-tooltip v-if="runPushRecord(record, run) && runPushRecord(record, run).pushType === 'consultation'" position="top">
                                 <template #content>
-                                  <div>推送人：{{ (state.pushedPlan && state.pushedPlan.pushedBy) || '王立群' }}</div>
-                                  <div>推送时间：{{ (state.pushedPlan && state.pushedPlan.pushedAt) || '—' }}</div>
+                                  <div style="max-width:300px;line-height:1.6;">
+                                    <div>推送方式：会商推送</div>
+                                    <div>关联会商：{{ runPushRecord(record, run).consultationTitle || '—' }}</div>
+                                    <div>参会专家：{{ (runPushRecord(record, run).expertNames || []).join('、') || '—' }}</div>
+                                    <div>一致建议：{{ runPushRecord(record, run).consensus || '—' }}</div>
+                                    <div>推送人：{{ runPushRecord(record, run).pushedBy || '王立群' }} · {{ runPushRecord(record, run).pushedAt || '—' }}</div>
+                                  </div>
                                 </template>
-                                <a-tag size="small" color="arcoblue" style="cursor:pointer;">已推送</a-tag>
+                                <a-tag size="small" color="purple" style="cursor:pointer;">会商推送</a-tag>
+                              </a-tooltip>
+                              <a-tooltip v-else-if="runPushRecord(record, run)" position="top">
+                                <template #content>
+                                  <div style="max-width:260px;line-height:1.6;">
+                                    <div>推送方式：方案直推</div>
+                                    <div>推送人：{{ runPushRecord(record, run).pushedBy || '王立群' }}</div>
+                                    <div>推送时间：{{ runPushRecord(record, run).pushedAt || '—' }}</div>
+                                  </div>
+                                </template>
+                                <a-tag size="small" color="arcoblue" style="cursor:pointer;">方案直推</a-tag>
                               </a-tooltip>
                               <a-tag v-else size="small" color="gray">未推送</a-tag>
                               <a-tag v-if="run.isStale" size="small" color="gold">待重算</a-tag>
@@ -1003,13 +1097,16 @@
                           </template>
                         </a-table-column>
 
-                        <a-table-column title="操作" :width="250" align="right">
+                        <a-table-column title="操作" :width="288" align="right">
                           <template #cell="{ record: run }">
                             <div class="pro-table-ops">
-                              <a-button v-if="run.status === 'success'" size="mini" type="text" :status="isPushedRun(record, run) ? 'success' : 'normal'" @click="openPushConfirm(record, run)">
-                                {{ isPushedRun(record, run) ? '已推送' : '推送' }}
+                              <a-button v-if="run.status === 'success'" size="mini" type="text" @click="openPushConfirm(record, run)">
+                                {{ isPushedRun(record, run) ? '重推' : '推送' }}
                               </a-button>
-                              <a-button v-if="run.status === 'success'" size="mini" type="text" @click="goDiagnosis(record, run)">预演</a-button>
+                              <a-button v-if="run.status === 'success' && isPushedRun(record, run)" size="mini" type="text" status="warning" @click="openRevokeConfirm(record, run)">
+                                撤回推送
+                              </a-button>
+                              <a-button v-if="run.status === 'success' && isPushedRun(record, run)" size="mini" type="text" @click="goDiagnosis(record, run)">四预研判</a-button>
                               <a-button v-if="run.status === 'success' || run.status === 'draft'" size="mini" type="text" @click="goExpert(record, run)">
                                 调优
                               </a-button>
@@ -1089,21 +1186,44 @@
           @ok="confirmPushRunToWatch"
         >
           <a-alert :type="pushModal.alreadyPushed ? 'info' : 'warning'" :closable="false" style="margin-bottom:12px;">
-            <template v-if="pushModal.alreadyPushed">
-              方案「{{ pushModal.run && pushModal.run.name }}」当前已处于推送状态，确认后将重新推送并刷新推送时间。
+            <template v-if="pushModal.alreadyPushed && pushModal.prevPushType === 'consultation'">
+              方案「{{ pushModal.run && pushModal.run.name }}」当前为<strong>会商推送</strong>状态，确认后将改为<strong>方案直推</strong>并刷新推送时间。
+            </template>
+            <template v-else-if="pushModal.alreadyPushed">
+              方案「{{ pushModal.run && pushModal.run.name }}」当前已为<strong>方案直推</strong>状态，确认后将刷新推送时间并按最新时间优先展示。
             </template>
             <template v-else>
-              确认将该调度方案推送至<strong>工作台防洪值守</strong>与<strong>大屏态势总览</strong>？
-              <template v-if="state.pushedPlan && state.pushedPlan.runName">
-                当前已推送方案「{{ state.pushedPlan.runName }}」将被覆盖替换。
-              </template>
+              确认将该调度方案以<strong>方案直推</strong>方式推送至<strong>四预研判</strong>、<strong>工作台防洪值守</strong>与<strong>大屏态势总览</strong>？推送后按推送时间倒序展示。
             </template>
           </a-alert>
           <a-descriptions v-if="pushModal.task && pushModal.run" :column="1" size="small" bordered>
             <a-descriptions-item label="预报任务">{{ pushModal.task.name }}</a-descriptions-item>
             <a-descriptions-item label="调度方案">{{ pushModal.run.name }}</a-descriptions-item>
+            <a-descriptions-item label="推送方式">方案直推</a-descriptions-item>
             <a-descriptions-item label="预报调度范围">{{ runScopeMeta(pushModal.task, pushModal.run).label }}</a-descriptions-item>
             <a-descriptions-item label="推送人">{{ currentUserName() }}</a-descriptions-item>
+          </a-descriptions>
+        </a-modal>
+
+        <!-- 弹窗2C：撤回推送二次确认 -->
+        <a-modal
+          v-model:visible="revokeModal.visible"
+          title="撤回推送确认"
+          width="500px"
+          ok-text="确认撤回"
+          :ok-button-props="{ status: 'warning' }"
+          cancel-text="取消"
+          @ok="confirmRevokePush"
+        >
+          <a-alert type="warning" :closable="false" style="margin-bottom:12px;">
+            撤回后，方案「{{ revokeModal.run && revokeModal.run.name }}」将从<strong>四预研判</strong>下拉列表中移除，状态恢复为「未推送」。
+          </a-alert>
+          <a-descriptions v-if="revokeModal.task && revokeModal.run && revokeModal.pushRecord" :column="1" size="small" bordered>
+            <a-descriptions-item label="预报任务">{{ revokeModal.task.name }}</a-descriptions-item>
+            <a-descriptions-item label="调度方案">{{ revokeModal.run.name }}</a-descriptions-item>
+            <a-descriptions-item label="当前推送方式">{{ revokeModal.pushRecord.pushType === 'consultation' ? '会商推送' : '方案直推' }}</a-descriptions-item>
+            <a-descriptions-item v-if="revokeModal.pushRecord.consultationTitle" label="关联会商">{{ revokeModal.pushRecord.consultationTitle }}</a-descriptions-item>
+            <a-descriptions-item label="推送时间">{{ revokeModal.pushRecord.pushedAt || '—' }}</a-descriptions-item>
           </a-descriptions>
         </a-modal>
 

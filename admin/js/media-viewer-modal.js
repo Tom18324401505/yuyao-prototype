@@ -186,7 +186,8 @@
     },
     computed: {
       cameras() {
-        return (this.store && this.store.cameras) || []
+        const list = (this.store && this.store.cameras) || []
+        return list.filter((c) => c && c.status !== 'disabled' && c.isFrontendVisible !== false)
       },
       presets() {
         return (this.store && this.store.presets) || []
@@ -607,7 +608,7 @@
                   @click="switchTab('drone')"
                 >
                   <span>无人机</span>
-                  <span class="mvm-tab-count">{{ onlineDroneCount }}/{{ drones.length }}</span>
+                  <span class="mvm-tab-count">{{ drones.filter((d) => d.online && d.flying).length }}/{{ drones.length }}</span>
                 </button>
                 <button
                   type="button"

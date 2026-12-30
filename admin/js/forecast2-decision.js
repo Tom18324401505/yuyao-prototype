@@ -3,6 +3,7 @@
   const D = window.F2Decision
   const S = window.Forecast2Store
   const C = window.F2Comparison
+  const P = window.DispatchPreset
   const qs = new URLSearchParams(location.search)
   const adviceKey = 'yy.forecast2.decision.advice.v1'
   const legacyNotesKey = 'yy.forecast2.decision.notes.v1'
@@ -144,6 +145,23 @@
         adviceForm: null,
         editingAdviceId: '',
         ledgerList: [],
+        pushModal: { visible: false, run: null, alreadyPushed: false, prevPushType: '' },
+        presetDepositModal: {
+          visible: false,
+          col: null,
+          depositMode: 'create',
+          targetScenarioId: '',
+          bumpKind: 'minor',
+          nextVersion: 'v1.1',
+          name: '',
+          season: '主汛期（台汛）',
+          status: 'active',
+          applicableCond: '',
+          prohibitedCond: '',
+          desc: '',
+          changeLog: '',
+          scenarios: [],
+        },
         scopeNames,
       }
     },
@@ -163,6 +181,7 @@
       taskBoundarySummary() {
         const sample = this.ref?.run || this.pool[0] || this.runs[0]
         if (!this.task || !sample) return ''
+        if (typeof S.taskBoundarySummary === 'function') return S.taskBoundarySummary(this.task, sample)
         const scale = sample.rainScaleDelta ?? this.task.rainScale ?? 1
         const shift = sample.rainShiftDelta ?? this.task.rainShift ?? 0
         const surge = sample.surgeDelta ?? this.task.surgeDelta ?? 0
@@ -1360,6 +1379,159 @@
         this.syncUrl()
         ArcoVue.Message.success('已一键载入「正算①基线 + 反算理论参考 + 正算②工程规整」三联对照')
       },
+      currentUserName() {
+        try {
+          if (window.Auth && typeof window.Auth.getUserInfo === 'function') {
+            const info = window.Auth.getUserInfo()
+            if (info && info.name) return info.name
+          }
+        } catch (_) { /* ignore */ }
+        return '王立群'
+      },
+      runPushRecord(run) {
+        if (!this.task || !run || typeof S.getPushRecord !== 'function') return null
+        return S.getPushRecord(this.state, this.task.id, run.id)
+      },
+      openDirectPushConfirm(run) {
+        if (!this.task || !run || run.status !== 'success') return
+        const rec = this.runPushRecord(run)
+        this.pushModal = {
+          visible: true,
+          run,
+          alreadyPushed: Boolean(rec),
+          prevPushType: rec ? rec.pushType : '',
+        }
+      },
+      confirmDirectPush() {
+        const run = this.pushModal && this.pushModal.run
+        if (!this.task || !run || typeof S.pushPlan !== 'function') {
+          this.pushModal.visible = false
+          return
+        }
+        const now = new Date()
+        const pad = (v) => String(v).padStart(2, '0')
+        const pushedAt = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}`
+        const st = S.loadState()
+        S.pushPlan(st, {
+          taskId: this.task.id,
+          runId: run.id,
+          pushType: 'direct',
+          pushedBy: this.currentUserName(),
+          pushedAt,
+        })
+        this.state = st
+        this.pushModal.visible = false
+        ArcoVue.Message.success(`已以「方案直推」推送方案「${run.name}」至四预研判、防洪值守与大屏`)
+      },
+      gotoConsultation(run) {
+        if (!this.taskId || !run) return
+        location.href = `./expert-consultation.html?action=new&task=${encodeURIComponent(this.taskId)}&run=${encodeURIComponent(run.id)}`
+      },
+      rowExtraActions(col) {
+        if (!col || !col.run) return []
+        const list = [{ key: 'diagnosis', label: '调优' }]
+        if (!col.isReverse && !this.isReplayTask) {
+          list.push({ key: 'consultation', label: '转入会商' })
+          list.push({ key: 'push', label: this.runPushRecord(col.run) ? '重推' : '方案直推' })
+          list.push({ key: 'advice', label: '生成建议单', disabled: !this.compareReady })
+        }
+        if (!col.isReverse) {
+          list.push({ key: 'preset', label: '沉淀为预案' })
+        }
+        if (!col.isReverse && col !== this.ref) {
+          list.push({ key: 'ref', label: '设为参照' })
+        }
+        return list
+      },
+      onRowExtraAction(actionKey, col) {
+        if (!col || !col.run) return
+        if (actionKey === 'diagnosis') this.goto('diagnosis', col.run)
+        else if (actionKey === 'consultation') this.gotoConsultation(col.run)
+        else if (actionKey === 'push') this.openDirectPushConfirm(col.run)
+        else if (actionKey === 'advice') this.openAdviceGenerator(col)
+        else if (actionKey === 'preset') this.openPresetDepositModal(col)
+        else if (actionKey === 'ref') this.setAsRef(col.run)
+      },
+      openPresetDepositModal(col) {
+        if (!col || !col.run || !P) return
+        const store = P.load()
+        const scenarios = (store.scenarios || []).map((s) => ({
+          value: s.id,
+          label: `${s.name}（${s.version || 'v1.0'}）`,
+          version: s.version || 'v1.0',
+          season: s.season || '主汛期（台汛）',
+        }))
+        const firstSc = scenarios[0] || null
+        const evPrefix = (this.task && this.task.eventName) ? `${this.task.eventName}-` : ''
+        const yyPeak = col.b && col.b.summary ? D.fmt(col.b.summary.yuyaoPeak) : '—'
+        const rainMm = Number((this.task && this.task.rainTotalMm) || (col.b && col.b.summary && col.b.summary.areaRain) || 120)
+        this.presetDepositModal = {
+          visible: true,
+          col,
+          depositMode: 'create',
+          targetScenarioId: firstSc ? firstSc.value : '',
+          bumpKind: 'minor',
+          nextVersion: firstSc && P.bumpVersionText ? P.bumpVersionText(firstSc.version, 'minor') : 'v1.1',
+          name: `${evPrefix}${col.run.name}-联合预案`.slice(0, 38),
+          season: (this.task && this.task.seasonMode) || '主汛期（台汛）',
+          status: 'active',
+          applicableCond: `过程预报面雨量 ${Math.max(50, Math.round(rainMm * 0.8))}～${Math.round(rainMm * 1.2)} mm 同类洪水场景`,
+          prohibitedCond: '骨干排涝泵站检修或外江潮位超 3.50 m 顶托时，需转专家会商动态重算',
+          desc: `源于方案比选优选方案「${col.run.name}」，余姚站预计最高水位 ${yyPeak} m。`,
+          changeLog: `由方案比选优选方案「${col.run.name}」沉淀迭代工程调度参数`,
+          scenarios,
+        }
+      },
+      syncDepositNextVersion() {
+        const m = this.presetDepositModal
+        const hit = (m.scenarios || []).find((s) => s.value === m.targetScenarioId)
+        if (hit && P && P.bumpVersionText) {
+          m.nextVersion = P.bumpVersionText(hit.version, m.bumpKind || 'minor')
+        }
+      },
+      submitPresetDeposit() {
+        const m = this.presetDepositModal
+        if (!m.col || !m.col.run || !P || typeof P.depositScenarioFromRun !== 'function') return
+        if (m.depositMode === 'create' && !String(m.name || '').trim()) {
+          ArcoVue.Message.warning('请填写新建预案名称')
+          return
+        }
+        if (m.depositMode === 'iterate' && !m.targetScenarioId) {
+          ArcoVue.Message.warning('请选择要迭代升级的既有联合调度预案')
+          return
+        }
+        if (m.depositMode === 'iterate' && !String(m.changeLog || '').trim()) {
+          ArcoVue.Message.warning('请填写版本修订说明')
+          return
+        }
+        const rainMm = Number((this.task && this.task.rainTotalMm) || (m.col.b && m.col.b.summary && m.col.b.summary.areaRain) || 100)
+        const res = P.depositScenarioFromRun({
+          depositMode: m.depositMode,
+          targetScenarioId: m.targetScenarioId,
+          bumpKind: m.bumpKind,
+          version: m.depositMode === 'iterate' ? String(m.nextVersion || '').trim() : 'v1.0',
+          name: String(m.name || '').trim(),
+          season: m.season,
+          status: m.status,
+          sourceTag: '比选沉淀',
+          author: this.currentUserName(),
+          targetDesc: String(m.desc || '').trim(),
+          desc: String(m.desc || '').trim(),
+          applicableCond: String(m.applicableCond || '').trim(),
+          prohibitedCond: String(m.prohibitedCond || '').trim(),
+          changeLog: String(m.changeLog || '').trim(),
+          rainMm,
+          run: m.col.run,
+        })
+        m.visible = false
+        if (res) {
+          ArcoVue.Message.success(
+            m.depositMode === 'iterate'
+              ? `已将方案参数迭代升级至「${res.name}」（新版本 ${res.version}）`
+              : `已沉淀新建联合调度预案「${res.name}」（${res.version}）`
+          )
+        }
+      },
       goto(page, r) {
         const extra = (this.isReplayTask && this.replayBackId) ? { fromReplay: this.replayBackId } : {}
         location.href = S.navUrl('forecast2-' + page + '.html', this.taskId, r?.id, extra)
@@ -1589,9 +1761,33 @@
                         </td>
                         <td>
                           <a-space size="mini" class="dc-ops-row">
-                            <a-button size="mini" type="text" @click="goto('diagnosis', c.run)">成果</a-button>
-                            <a-button v-if="!c.isReverse && !isReplayTask" size="mini" type="text" :disabled="!compareReady" @click="openAdviceGenerator(c)">生成建议单</a-button>
-                            <a-button v-if="!c.isReverse && c !== ref" size="mini" type="text" @click="setAsRef(c.run)">设为参照</a-button>
+                            <template v-if="rowExtraActions(c).length === 1">
+                              <a-button
+                                size="mini"
+                                type="text"
+                                :disabled="rowExtraActions(c)[0].disabled"
+                                @click="onRowExtraAction(rowExtraActions(c)[0].key, c)"
+                              >{{ rowExtraActions(c)[0].label }}</a-button>
+                            </template>
+                            <a-dropdown
+                              v-else-if="rowExtraActions(c).length > 1"
+                              trigger="click"
+                              position="br"
+                              @select="onRowExtraAction($event, c)"
+                            >
+                              <a-button size="mini" type="text">
+                                更多
+                                <icon-down style="margin-left:2px;" />
+                              </a-button>
+                              <template #content>
+                                <a-doption
+                                  v-for="act in rowExtraActions(c)"
+                                  :key="act.key"
+                                  :value="act.key"
+                                  :disabled="act.disabled"
+                                >{{ act.label }}</a-doption>
+                              </template>
+                            </a-dropdown>
                             <a-button
                               size="mini"
                               type="text"
@@ -2002,6 +2198,102 @@
             </a-space>
           </div>
         </template>
+      </a-modal>
+
+      <!-- 方案直推二次确认弹窗 -->
+      <a-modal
+        v-model:visible="pushModal.visible"
+        :title="pushModal.alreadyPushed ? '重新推送方案确认' : '方案直推确认'"
+        width="500px"
+        ok-text="确认推送"
+        cancel-text="取消"
+        @ok="confirmDirectPush"
+      >
+        <a-alert :type="pushModal.alreadyPushed ? 'info' : 'warning'" :closable="false" style="margin-bottom:12px;">
+          <template v-if="pushModal.alreadyPushed && pushModal.prevPushType === 'consultation'">
+            方案「{{ pushModal.run && pushModal.run.name }}」当前为<strong>会商推送</strong>状态，确认后将改为<strong>方案直推</strong>并刷新推送时间。
+          </template>
+          <template v-else-if="pushModal.alreadyPushed">
+            方案「{{ pushModal.run && pushModal.run.name }}」当前已处于<strong>方案直推</strong>状态，确认后将刷新推送时间并按最新时间优先展示。
+          </template>
+          <template v-else>
+            确认将该调度方案以<strong>方案直推</strong>方式推送至<strong>四预研判</strong>、<strong>工作台防洪值守</strong>与<strong>大屏态势总览</strong>？
+          </template>
+        </a-alert>
+        <a-descriptions v-if="task && pushModal.run" :column="1" size="small" bordered>
+          <a-descriptions-item label="预报方案">{{ task.name }}</a-descriptions-item>
+          <a-descriptions-item label="调度方案">{{ pushModal.run.name }}</a-descriptions-item>
+          <a-descriptions-item label="推送方式">方案直推</a-descriptions-item>
+          <a-descriptions-item label="推送人">{{ currentUserName() }}</a-descriptions-item>
+        </a-descriptions>
+      </a-modal>
+
+      <!-- 沉淀为联合调度预案弹窗（支持新建预案 v1.0 或迭代升级既有预案版本） -->
+      <a-modal
+        v-model:visible="presetDepositModal.visible"
+        title="沉淀为联合调度预案"
+        width="560px"
+        ok-text="确认沉淀"
+        cancel-text="取消"
+        @ok="submitPresetDeposit"
+      >
+        <a-form :model="presetDepositModal" layout="vertical" size="small">
+          <a-form-item label="沉淀方式">
+            <a-radio-group v-model="presetDepositModal.depositMode" type="button">
+              <a-radio value="create">新建联合调度预案（v1.0）</a-radio>
+              <a-radio value="iterate" :disabled="!presetDepositModal.scenarios.length">迭代升级既有预案版本</a-radio>
+            </a-radio-group>
+          </a-form-item>
+
+          <template v-if="presetDepositModal.depositMode === 'create'">
+            <a-row :gutter="12">
+              <a-col :span="14">
+                <a-form-item label="新建预案名称" required>
+                  <a-input v-model="presetDepositModal.name" allow-clear />
+                </a-form-item>
+              </a-col>
+              <a-col :span="10">
+                <a-form-item label="适用汛期">
+                  <a-select v-model="presetDepositModal.season" :options="['主汛期（台汛）', '梅汛期', '非汛期', '全年通用']" />
+                </a-form-item>
+              </a-col>
+            </a-row>
+          </template>
+
+          <template v-else>
+            <a-form-item label="目标联合调度预案" required>
+              <a-select v-model="presetDepositModal.targetScenarioId" :options="presetDepositModal.scenarios" @change="syncDepositNextVersion" />
+            </a-form-item>
+            <a-row :gutter="12">
+              <a-col :span="14">
+                <a-form-item label="版本升级类型">
+                  <a-radio-group v-model="presetDepositModal.bumpKind" type="button" size="small" @change="syncDepositNextVersion">
+                    <a-radio value="minor">小版本迭代</a-radio>
+                    <a-radio value="major">大版本换版</a-radio>
+                  </a-radio-group>
+                </a-form-item>
+              </a-col>
+              <a-col :span="10">
+                <a-form-item label="升级后版本号" required>
+                  <a-input v-model="presetDepositModal.nextVersion" />
+                </a-form-item>
+              </a-col>
+            </a-row>
+            <a-form-item label="版本修订说明" required>
+              <a-input v-model="presetDepositModal.changeLog" placeholder="请说明本次从比选方案迭代更新的参数要点" allow-clear />
+            </a-form-item>
+          </template>
+
+          <a-form-item label="适用工况条件">
+            <a-input v-model="presetDepositModal.applicableCond" allow-clear />
+          </a-form-item>
+          <a-form-item label="禁用 / 转会商边界">
+            <a-input v-model="presetDepositModal.prohibitedCond" allow-clear />
+          </a-form-item>
+          <a-form-item label="调度目标与说明" style="margin-bottom:0;">
+            <a-textarea v-model="presetDepositModal.desc" :auto-size="{ minRows: 2, maxRows: 3 }" />
+          </a-form-item>
+        </a-form>
       </a-modal>
     </div>`,
   }

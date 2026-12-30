@@ -550,6 +550,26 @@
   min-width: 0;
 }
 
+.dc-replay-heading {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: nowrap;
+  min-width: 0;
+}
+
+.dc-replay-heading > .arco-tag {
+  flex-shrink: 0;
+}
+
+.dc-replay-overview-block {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
 .dc-replay-event-select {
   min-width: 240px;
   max-width: 340px;

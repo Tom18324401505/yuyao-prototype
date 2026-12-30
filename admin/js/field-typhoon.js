@@ -40,40 +40,47 @@
     return stats
   }
 
-  function loadReplayStatusMap() {
-    const map = {}
+  function loadReplayMetaMaps() {
+    const statusMap = {}
+    const typicalMap = {}
     try {
       const raw = JSON.parse(window.localStorage.getItem(REPLAY_STORAGE_KEY) || 'null')
       if (Array.isArray(raw) && raw.length) {
         raw.forEach((r) => {
-          if (r && r.eventId && r.status) map[r.eventId] = r.status
+          if (!r || !r.eventId) return
+          if (r.status) statusMap[r.eventId] = r.status
+          if (typeof r.isTypical === 'boolean') typicalMap[r.eventId] = r.isTypical
         })
-        return map
+        return { statusMap, typicalMap }
       }
     } catch (_) { /* ignore */ }
     // 与 forecast2-replay-store.js 初始种子保持一致
-    map['ty-5'] = 'confirmed'
-    map['ty-7'] = 'reviewing'
-    return map
+    statusMap['ty-5'] = 'confirmed'
+    statusMap['ty-7'] = 'reviewing'
+    return { statusMap, typicalMap }
   }
 
   const TyphoonPage = {
     name: 'TyphoonPage',
     mixins: [window.FieldWorkData.narrowMixin],
     data() {
+      const replayMeta = loadReplayMetaMaps()
       return {
         searchForm: {
+          scope: 'current_year',
           keyword: '',
           type: 'all',
           status: 'all',
         },
         appliedQuery: {
+          scope: 'current_year',
           keyword: '',
           type: 'all',
           status: 'all',
         },
         list: Store.read(),
-        replayStatusMap: loadReplayStatusMap(),
+        replayStatusMap: replayMeta.statusMap,
+        replayTypicalMap: replayMeta.typicalMap,
         briefingStatsMap: loadBriefingStatsMap(),
         page: 1,
         pageSize: 8,
@@ -90,10 +97,13 @@
     },
     computed: {
       filtered() {
+        const sc = this.appliedQuery.scope || 'current_year'
         const kw = String(this.appliedQuery.keyword || '').trim().toLowerCase()
         const tp = this.appliedQuery.type || 'all'
         const st = this.appliedQuery.status || 'all'
         return (this.list || []).filter((item) => {
+          if (sc === 'current_year' && !this.isCurrentYearEvent(item)) return false
+          if (sc === 'typical' && !this.isTypicalEvent(item)) return false
           if (kw) {
             const nm = String(item.name || '').toLowerCase()
             const cd = String(item.code || '').toLowerCase()
@@ -107,6 +117,14 @@
           }
           return true
         })
+      },
+      scopeCounts() {
+        const rows = this.list || []
+        return {
+          all: rows.length,
+          current_year: rows.filter((item) => this.isCurrentYearEvent(item)).length,
+          typical: rows.filter((item) => this.isTypicalEvent(item)).length,
+        }
       },
       pagedList() {
         const start = (this.page - 1) * this.pageSize
@@ -152,11 +170,26 @@
         }
         this.editor.endTime = track.endTime || ''
       },
+      isCurrentYearEvent(item) {
+        const year = String(new Date().getFullYear())
+        const startYear = String((item && item.startTime) || '').trim().slice(0, 4)
+        if (/^\d{4}$/.test(startYear)) return startYear === year
+        return String((item && item.code) || '').trim().slice(0, 4) === year
+      },
+      isTypicalEvent(item) {
+        if (!item) return false
+        if (typeof item.isTypical === 'boolean') return item.isTypical
+        if (this.replayTypicalMap && this.replayTypicalMap[item.id] !== undefined) {
+          return Boolean(this.replayTypicalMap[item.id])
+        }
+        return Boolean(this.replayStatusMap && this.replayStatusMap[item.id] === 'archived_typical')
+      },
       typeLabel(type) {
         return Store.eventTypeLabel ? Store.eventTypeLabel(type) : (type === 'typhoon' ? '台风' : '暴雨')
       },
       applySearch() {
         this.appliedQuery = {
+          scope: this.searchForm.scope || 'current_year',
           keyword: this.searchForm.keyword,
           type: this.searchForm.type,
           status: this.searchForm.status,
@@ -164,8 +197,8 @@
         this.page = 1
       },
       resetSearch() {
-        this.searchForm = { keyword: '', type: 'all', status: 'all' }
-        this.appliedQuery = { keyword: '', type: 'all', status: 'all' }
+        this.searchForm = { scope: 'current_year', keyword: '', type: 'all', status: 'all' }
+        this.appliedQuery = { scope: 'current_year', keyword: '', type: 'all', status: 'all' }
         this.page = 1
       },
       onPageChange(p) {
@@ -198,8 +231,10 @@
         return { key: 'pending_replay', label: '待复盘', cls: 'is-ended', canReplay: true }
       },
       refresh() {
+        const replayMeta = loadReplayMetaMaps()
         this.list = Store.read()
-        this.replayStatusMap = loadReplayStatusMap()
+        this.replayStatusMap = replayMeta.statusMap
+        this.replayTypicalMap = replayMeta.typicalMap
         this.briefingStatsMap = loadBriefingStatsMap()
         this.resetSearch()
         this.page = 1
@@ -259,6 +294,10 @@
           saved = { id: 'ty-' + Date.now(), completion: '--', ...values }
           this.list.unshift(saved)
           this.resetSearch()
+          if (!this.isCurrentYearEvent(saved)) {
+            this.searchForm.scope = 'all'
+            this.appliedQuery.scope = 'all'
+          }
         } else {
           saved = this.list.find((item) => item.id === this.editingId) || null
           if (saved) Object.assign(saved, values)
@@ -362,6 +401,11 @@
           <div class="pro-toolbar">
             <div class="pro-toolbar-main">
               <h2 class="pro-menu-title">洪水场次</h2>
+              <a-radio-group v-model="searchForm.scope" type="button" size="small" class="fw-scope-tabs" @change="applySearch">
+                <a-radio value="all">全部 <span class="fw-scope-count">{{ scopeCounts.all }}</span></a-radio>
+                <a-radio value="current_year">本年度场次 <span class="fw-scope-count">{{ scopeCounts.current_year }}</span></a-radio>
+                <a-radio value="typical">典型洪水场次 <span class="fw-scope-count">{{ scopeCounts.typical }}</span></a-radio>
+              </a-radio-group>
             </div>
             <div class="pro-toolbar-right">
               <a-button @click="refresh"><template #icon><icon-refresh /></template>刷新</a-button>
@@ -381,36 +425,49 @@
                 @keydown.enter="enterFieldWork(item)"
               >
                 <div class="fw-typhoon-head">
-                  <a-space size="mini" style="min-width:0;">
-                    <h4 class="fw-typhoon-name">{{ item.name }}</h4>
-                    <a-tag size="small" :color="item.type === 'typhoon' ? 'purple' : 'arcoblue'">{{ typeLabel(item.type) }}</a-tag>
-                  </a-space>
-                  <span class="fw-status-dot" :class="eventStatusInfo(item).cls">
+                  <div class="fw-typhoon-title-wrap">
+                    <div class="fw-typhoon-title-row">
+                      <h4 class="fw-typhoon-name">{{ item.name }}</h4>
+                      <a-tag size="small" :color="item.type === 'typhoon' ? 'purple' : 'arcoblue'">{{ typeLabel(item.type) }}</a-tag>
+                      <a-tag v-if="isTypicalEvent(item)" size="small" color="gold">典型洪水</a-tag>
+                    </div>
+                    <div class="fw-typhoon-code">编号 {{ item.code }}</div>
+                  </div>
+                  <span class="fw-status-pill" :class="eventStatusInfo(item).cls">
                     <i></i>{{ eventStatusInfo(item).label }}
                   </span>
                 </div>
-                <div class="fw-typhoon-lines">
-                  <div class="fw-typhoon-line">编号：{{ item.code }}</div>
-                  <div class="fw-typhoon-line fw-typhoon-line-split">
-                    <span>开始：{{ item.startTime }}</span>
-                    <span>结束：{{ item.endTime || '进行中' }}</span>
+
+                <div class="fw-typhoon-meta">
+                  <div class="fw-typhoon-time">
+                    <span>{{ item.startTime }}</span>
+                    <span class="fw-time-sep">～</span>
+                    <span :class="{ 'is-ongoing': !item.endTime }">{{ item.endTime || '进行中' }}</span>
                   </div>
-                  <div class="fw-typhoon-line">
-                    自动触发预报：
-                    <template v-if="item.autoForecast">已开启 · 每 {{ item.intervalHours || 6 }} 小时</template>
-                    <template v-else>未开启</template>
-                  </div>
-                </div>
-                <div class="fw-typhoon-progress">
-                  <div class="fw-typhoon-progress-row">
-                    <span>数据完成度 <b>{{ briefingInfo(item).match != null ? (briefingInfo(item).match + '/' + briefingInfo(item).total) : '—' }}</b></span>
-                    <a class="fw-brief-link" title="查看关联水雨情简报" @click.stop="openBriefing(item)">{{ briefingInfo(item).count > 0 ? ('简报 ' + briefingInfo(item).count + ' 份') : '生成简报' }}</a>
-                  </div>
-                  <div class="fw-typhoon-progress-row">
-                    <span>预报任务 <b>{{ taskCount(item).total }}</b> 个</span>
-                    <a class="fw-brief-link" title="查看该场次关联预报调度方案" @click.stop="openForecast(item)">更多</a>
+                  <div v-if="!item.endTime" class="fw-typhoon-auto" :class="{ 'is-on': item.autoForecast }">
+                    <i></i>
+                    <template v-if="item.autoForecast">自动预报 · 每 {{ item.intervalHours || 6 }}h</template>
+                    <template v-else>未开启自动预报</template>
                   </div>
                 </div>
+
+                <div class="fw-typhoon-metrics">
+                  <div class="fw-metric-box">
+                    <div class="fw-metric-top">
+                      <span class="fw-metric-label">数据完成度</span>
+                      <a class="fw-brief-link" title="查看关联水雨情简报" @click.stop="openBriefing(item)">{{ briefingInfo(item).count > 0 ? ('简报 ' + briefingInfo(item).count + ' 份') : '生成简报' }}</a>
+                    </div>
+                    <div class="fw-metric-val">{{ briefingInfo(item).match != null ? (briefingInfo(item).match + ' / ' + briefingInfo(item).total) : '—' }}</div>
+                  </div>
+                  <div class="fw-metric-box">
+                    <div class="fw-metric-top">
+                      <span class="fw-metric-label">预报任务</span>
+                      <a class="fw-brief-link" title="查看该场次关联预报调度方案" @click.stop="openForecast(item)">查看</a>
+                    </div>
+                    <div class="fw-metric-val">{{ taskCount(item).total }} <small>个</small></div>
+                  </div>
+                </div>
+
                 <div class="fw-typhoon-foot">
                   <a-button v-if="item.endTime" type="text" size="small" class="fw-btn-replay" @click.stop="openReplay(item)">
                     <template #icon><icon-history /></template>复盘
@@ -438,9 +495,10 @@
               />
             </div>
           </div>
-          <a-empty v-else description="暂无符合条件的洪水场次">
-            <a-button type="primary" @click="openCreate">新增场次</a-button>
-          </a-empty>
+          <div v-else style="display:flex;flex-direction:column;align-items:center;padding:24px 0 12px;gap:12px;">
+            <a-empty :description="appliedQuery.scope === 'typical' ? '暂无典型洪水场次（可在洪后复盘中标记）' : '暂无符合条件的洪水场次'" />
+            <a-button v-if="appliedQuery.scope !== 'typical'" type="primary" @click="openCreate">新增场次</a-button>
+          </div>
         </a-card>
 
         <a-modal

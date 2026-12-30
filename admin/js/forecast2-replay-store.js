@@ -1153,7 +1153,12 @@
     )
     const seq = (task.runs || []).filter((r) => !r.isCompareMirror).length + 1
     const runId = (isReverse ? 'RPLOPT-' : (isObserved ? 'RPLOBS-' : 'RPLRUN-')) + Date.now().toString().slice(-4)
-    const runName = String(o.name || '').trim() || (isReverse ? `复盘目标反算-${pad2(seq)}` : (isObserved ? `实况优化-${pad2(seq)}` : `复盘调度优化-${pad2(seq)}`))
+    const nowStamp = formatStamp(new Date())
+    const effScope = isObserved ? 'coupled' : (task.scope || 'coupled')
+    const defaultRunName = (S && typeof S.nextRunName === 'function')
+      ? S.nextRunName(task, effScope, nowStamp)
+      : ((S && typeof S.formatRunName === 'function') ? S.formatRunName(effScope, '', nowStamp, seq) : `联合预报调度-${nowStamp.slice(0, 10).replace(/-/g, '')}-${pad2(seq).padStart(3, '0')}`)
+    const runName = String(o.name || '').trim() || defaultRunName
     const srcRun = (!isObserved && baseFound && baseFound.run) ? baseFound.run : null
     const obsStartTime = isObserved ? (o.obsStartTime || replay.statStartTime || task.t0) : ''
     const obsEndTime = isObserved ? (o.obsEndTime || replay.statEndTime || addHoursStamp(obsStartTime, task.leadHours || 72)) : ''
@@ -1361,10 +1366,13 @@
     if (t1 && r1 && S) {
       const { task } = ensureReplayTrialTask(rpl1, t1.id, r1.id, state)
       if (!(task.runs || []).some((x) => x && x.id === 'RPLRUN-OPT01')) {
+        const seedTrialName = typeof S.formatRunName === 'function'
+          ? S.formatRunName(task.scope || 'coupled', '', '2026-08-14 15:10', 1)
+          : '联合预报调度-20260814-001'
         task.runs.push({
           id: 'RPLRUN-OPT01',
-          name: '复盘优化-提前预泄85m³/s+早开机0.25m',
-          replayName: '复盘优化-提前预泄85m³/s+早开机0.25m',
+          name: seedTrialName,
+          replayName: seedTrialName,
           scope: task.scope || 'coupled',
           track: 'expert',
           calcKind: 'forward-manual',
@@ -1442,10 +1450,38 @@
     return [rpl1, rpl2]
   }
 
+  function alignTrialRunNamesOnce() {
+    const nameMigKey = REPLAY_KEY + '.trialNameAlignedV1'
+    try {
+      if (global.localStorage.getItem(nameMigKey) === '1') return
+    } catch (_) { /* ignore */ }
+    const S = global.Forecast2Store
+    if (S && typeof S.loadState === 'function' && typeof S.saveState === 'function' && typeof S.formatRunName === 'function') {
+      const st = S.loadState()
+      let stDirty = false
+      ;(st.tasks || []).forEach((t) => {
+        if (!t || !t.replayOnly || !Array.isArray(t.runs)) return
+        t.runs.forEach((r, idx) => {
+          if (!r || r.isCompareMirror) return
+          const curName = String(r.replayName || r.name || '')
+          if (!/-\d{8}-\d{3}$/.test(curName)) {
+            const nextName = S.formatRunName(r.scope || t.scope || 'coupled', '', r.createdAt || t.t0 || '2026-08-14 15:10', idx + 1)
+            r.name = nextName
+            r.replayName = nextName
+            stDirty = true
+          }
+        })
+      })
+      if (stDirty) S.saveState(st)
+    }
+    try { global.localStorage.setItem(nameMigKey, '1') } catch (_) { /* ignore */ }
+  }
+
   function loadReplays() {
     try {
       const raw = JSON.parse(global.localStorage.getItem(REPLAY_KEY) || 'null')
       if (Array.isArray(raw) && raw.length) {
+        alignTrialRunNamesOnce()
         const migKey = REPLAY_KEY + '.yanhuaAugAligned'
         let migrated = false
         try { migrated = global.localStorage.getItem(migKey) === '1' } catch (_) { /* ignore */ }

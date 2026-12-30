@@ -509,6 +509,7 @@
     const active = !!options.active
     const offline = !!options.offline
     const showPanel = options.showPanel !== false
+    const footerNote = options.footerNote ? String(options.footerNote) : ''
     const accent = options.color || ''
     const bubblePos = options.bubblePos || ''
     const posCls = showPanel && bubblePos ? ` is-pos-${bubblePos}` : ''
@@ -524,11 +525,15 @@
       `<span class="f2-station-bubble-name">${name}</span>` +
       (badge ? `<span class="f2-station-bubble-badge">${badge}</span>` : '') +
       `</div>`
+    const footer = footerNote
+      ? `<div class="f2-station-bubble-footer">${footerNote}</div>`
+      : ''
     const bubble = (name || lines.length)
       ? (
         `<div class="f2-station-bubble"${boxStyle}>` +
         head +
         `<div class="f2-station-bubble-body">${lines.map((line) => `<div>${line}</div>`).join('')}</div>` +
+        footer +
         `<span class="f2-station-bubble-arrow"${arrowStyle} aria-hidden="true"></span>` +
         `</div>`
       )

@@ -54,6 +54,57 @@
     { value: 'linear', label: '线性插值（渐变过渡）' },
   ]
 
+  const SEASON_OPTIONS = ['主汛期（台汛）', '梅汛期', '非汛期', '全年通用']
+  const CONDITION_TAGS = ['日常控蓄', '台风预泄', '错峰拦洪', '高水保坝', '强排抢排']
+  const STATUS_META = {
+    active: { label: '在用', color: 'green' },
+    draft: { label: '待审定', color: 'orange' },
+    archived: { label: '历史归档', color: 'gray' },
+  }
+  const TRIGGER_METRICS = [
+    { value: 'forecast_rain_24h', label: '24h预报面雨量', unit: 'mm', defaultOp: '>=', defaultVal: 100 },
+    { value: 'river_yuyao', label: '余姚站预报洪峰水位', unit: 'm', defaultOp: '>=', defaultVal: 2.10 },
+    { value: 'river_zhangting', label: '丈亭站预报洪峰水位', unit: 'm', defaultOp: '>=', defaultVal: 2.00 },
+    { value: 'res_smh', label: '四明湖预报最高库水位', unit: 'm', defaultOp: '>=', defaultVal: 15.28 },
+    { value: 'tide_high', label: '外江最高潮位', unit: 'm', defaultOp: '>=', defaultVal: 2.80 },
+  ]
+  const TRIGGER_METRIC_MAP = Object.fromEntries(TRIGGER_METRICS.map(m => [m.value, m]))
+  const DEFAULT_REGULATION_DOCS = [
+    { id: 'REG-2026-001', name: '姚江平原排涝调度规程（2026 版）', version: 'v3.0' },
+    { id: 'REG-2026-002', name: '余姚东排工程汛期运行规程', version: 'v2.0' },
+    { id: 'REG-2026-003', name: '泵站联合调度控制细则', version: 'v1.0' },
+  ]
+
+  function loadRegulationDocs() {
+    try {
+      const saved = JSON.parse(localStorage.getItem('yy.regulation-docs.v1') || 'null')
+      if (Array.isArray(saved) && saved.length) return saved
+    } catch (_) { /* ignore */ }
+    return clone(DEFAULT_REGULATION_DOCS)
+  }
+
+  function formatStampNow() {
+    const d = new Date()
+    const pad = v => String(v).padStart(2, '0')
+    return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes())
+  }
+
+  function bumpVersionText(ver, kind) {
+    const m = /^v?(\d+)\.(\d+)$/i.exec(String(ver || 'v1.0').trim())
+    if (!m) return 'v1.1'
+    const major = Number(m[1])
+    const minor = Number(m[2])
+    return kind === 'major' ? `v${major + 1}.0` : `v${major}.${minor + 1}`
+  }
+
+  function formatTriggerRule(rule) {
+    if (!rule || !rule.metric) return ''
+    const meta = TRIGGER_METRIC_MAP[rule.metric] || { label: rule.metric, unit: rule.unit || '' }
+    const op = rule.op || '>='
+    const opLabel = op === '>=' ? '≥' : (op === '<=' ? '≤' : op)
+    return `${meta.label} ${opLabel} ${rule.value}${meta.unit ? ' ' + meta.unit : ''}`
+  }
+
   function modesFor(type) {
     return type === 'reservoir'
       ? RESERVOIR_MODES.map(mode => mode.value)
@@ -374,9 +425,14 @@
       projectName: project.name,
       name: '',
       mode: nextMode,
+      conditionTag: '日常控蓄',
+      version: 'v1.0',
+      regulationId: 'REG-2026-001',
+      regulationClause: '',
       params: emptyParams(project.type, nextMode, project.name),
       remark: '',
       updatedAt: '',
+      versions: [],
     }
   }
 
@@ -575,7 +631,34 @@
   }
 
   function seedScheme(projectId, projectType, projectName, id, name, mode, params, remark, updatedAt) {
-    return { id, projectId, projectType, projectName, name, mode, params, remark, updatedAt }
+    const conditionTag = /台风|预泄|强排/.test(name) ? (projectType === 'reservoir' ? '台风预泄' : '强排抢排') : (/错峰/.test(name) ? '错峰拦洪' : (/高水/.test(name) ? '高水保坝' : '日常控蓄'))
+    return {
+      id,
+      projectId,
+      projectType,
+      projectName,
+      name,
+      mode,
+      conditionTag,
+      version: 'v1.0',
+      regulationId: 'REG-2026-001',
+      regulationClause: projectType === 'reservoir' ? '依据年度控制运用计划与分级控泄规程' : '依据《姚江平原排涝调度规程（2026版）》',
+      params,
+      remark,
+      updatedAt,
+      versions: [
+        {
+          version: 'v1.0',
+          updatedAt: updatedAt || '2026-12-10 10:00',
+          author: '市防指调度组',
+          changeLog: '初始化 2026 汛期标准单工程调度预案',
+          mode,
+          conditionTag,
+          params: clone(params),
+          remark,
+        },
+      ],
+    }
   }
 
   // 与余姚 4 大骨干水库 + 9 座重点水闸 + 6 座重点泵站全链路 1:1 对齐的标准预案库
@@ -696,11 +779,47 @@
   }
   SEED.scenarios = [
     {
-      id: 'sc-main', name: '主汛期联合调度', remark: '主汛期常规调度，4 座骨干水库、9 座重点水闸及 6 座重点泵站均采用单工程默认方案。', updatedAt: '2026-12-10 09:20',
+      id: 'sc-main',
+      name: '主汛期联合调度',
+      season: '主汛期（台汛）',
+      status: 'active',
+      version: 'v1.2',
+      sourceTag: '标准编制',
+      author: '市防指调度组',
+      targetDesc: '维持骨干水库汛限水位控蓄，确保余姚站水位控制在警戒水位（2.10m）以下，感潮口门候潮常规自排。',
+      triggerLogic: 'or',
+      triggers: [
+        { metric: 'river_yuyao', op: '>=', value: 1.90 },
+        { metric: 'res_smh', op: '>=', value: 15.00 },
+      ],
+      applicableCond: '24h面雨量 30~80 mm、无台风正面影响的主汛期常规降雨过程',
+      prohibitedCond: '预报余姚站超保证水位 2.60 m 或四明湖超防洪高水位时，须切换至台风暴雨强排预案',
+      regulationId: 'REG-2026-001',
+      regulationClause: '《姚江平原排涝调度规程（2026 版）》第 2 章常规控运条款',
+      remark: '主汛期常规调度，4 座骨干水库、9 座重点水闸及 6 座重点泵站均采用单工程默认方案。',
+      updatedAt: '2026-12-10 09:20',
       members: SEED.schemes.filter(scheme => SEED.defaults[scheme.projectId] === scheme.id).map(memberFromScheme),
     },
     {
-      id: 'sc-typhoon', name: '台风暴雨联合调度', remark: '台风强降雨场景，四明湖提前预泄腾库、其余水库分级错峰、9 闸全孔抢排、6 泵降低开机水位提前强排。', updatedAt: '2026-12-10 09:40',
+      id: 'sc-typhoon',
+      name: '台风暴雨联合调度',
+      season: '主汛期（台汛）',
+      status: 'active',
+      version: 'v2.1',
+      sourceTag: '复盘迭代',
+      author: '王立群',
+      targetDesc: '台风登陆前四明湖按 80m³/s 预泄腾库、三中水库分级错峰；北排 6 泵提前降底水强排，力保余姚站洪峰不超保证水位 2.60m。',
+      triggerLogic: 'or',
+      triggers: [
+        { metric: 'forecast_rain_24h', op: '>=', value: 100 },
+        { metric: 'river_yuyao', op: '>=', value: 2.10 },
+      ],
+      applicableCond: '台风影响或 24h 预报面雨量 ≥ 100 mm、平原河网预报全面超警过程',
+      prohibitedCond: '骨干排涝泵站检修停运或外海天文大潮超 3.50 m 顶托时，需经专家会商动态重算',
+      regulationId: 'REG-2026-001',
+      regulationClause: '《姚江平原排涝调度规程（2026 版）》第 3 章台风暴雨联调条款',
+      remark: '台风强降雨场景，四明湖提前预泄腾库、其余水库分级错峰、9 闸全孔抢排、6 泵降低开机水位提前强排。',
+      updatedAt: '2026-12-18 16:40',
       members: [
         memberFromScheme(SEED.schemes.find(scheme => scheme.id === 'ps-smh-flow')),
         memberFromScheme(SEED.schemes.find(scheme => scheme.id === 'ps-lh-rule')),
@@ -713,8 +832,69 @@
         ...Object.values(GATE_TYPHOON_IDS).map(id => memberFromScheme(SEED.schemes.find(scheme => scheme.id === id))),
         ...Object.values(PUMP_TYPHOON_IDS).map(id => memberFromScheme(SEED.schemes.find(scheme => scheme.id === id))),
       ],
+      versions: [
+        {
+          version: 'v1.0',
+          updatedAt: '2026-05-15 10:00',
+          author: '市防指调度组',
+          sourceTag: '标准编制',
+          changeLog: '2026 汛前编制台风暴雨联合调度初版预案（四明湖控泄 65m³/s）',
+          season: '主汛期（台汛）',
+          targetDesc: '台风暴雨期四库分级控泄，平原闸泵常规强排。',
+          triggers: [{ metric: 'forecast_rain_24h', op: '>=', value: 120 }],
+          members: SEED.schemes.filter(scheme => SEED.defaults[scheme.projectId] === scheme.id).map(memberFromScheme),
+        },
+        {
+          version: 'v2.0',
+          updatedAt: '2026-08-16 14:30',
+          author: '周明远',
+          sourceTag: '复盘沉淀',
+          changeLog: '结合「烟花(202631)」洪后复盘结论，四明湖预泄流量提至 80m³/s，北排 6 泵开机水位提前 0.2~0.4m',
+          season: '主汛期（台汛）',
+          targetDesc: '台风登陆前四明湖按 80m³/s 预泄腾库，北排泵群提前预排降底水。',
+          triggers: [{ metric: 'forecast_rain_24h', op: '>=', value: 100 }, { metric: 'river_yuyao', op: '>=', value: 2.20 }],
+          members: SEED.schemes.filter(scheme => SEED.defaults[scheme.projectId] === scheme.id).map(memberFromScheme),
+        },
+      ],
+    },
+    {
+      id: 'sc-meiyu',
+      name: '梅汛期高底水错峰联调',
+      season: '梅汛期',
+      status: 'active',
+      version: 'v1.0',
+      sourceTag: '标准编制',
+      author: '市防指调度组',
+      targetDesc: '针对梅汛期河网高底水与连续降雨，上游四库严控下泄为平原排涝让路，姚西北感潮闸泵抢潮外排。',
+      triggerLogic: 'and',
+      triggers: [
+        { metric: 'forecast_rain_24h', op: '>=', value: 70 },
+        { metric: 'river_zhangting', op: '>=', value: 2.00 },
+      ],
+      applicableCond: '梅汛期（6—7月）连续阴雨、平原河网底水 ≥ 1.95 m 过程',
+      prohibitedCond: '水库水位逼近防洪高水位时须解除压泄限制，转入保坝优先调度',
+      regulationId: 'REG-2026-002',
+      regulationClause: '《余姚东排工程汛期运行规程》第 2 章高底水错峰条款',
+      remark: '梅汛期长历时降雨场景，水库群以拦蓄错峰为主，减轻丈亭—姚江大闸干流行洪压力。',
+      updatedAt: '2026-12-08 11:15',
+      members: SEED.schemes.filter(scheme => SEED.defaults[scheme.projectId] === scheme.id).map(memberFromScheme),
     },
   ]
+  SEED.scenarios.forEach(sc => {
+    const curSnap = {
+      version: sc.version || 'v1.0',
+      updatedAt: sc.updatedAt,
+      author: sc.author || '市防指调度组',
+      sourceTag: sc.sourceTag || '标准编制',
+      changeLog: sc.id === 'sc-typhoon' ? '微调陆埠水库控泄至 90m³/s 并细化余姚站 2.10m 触发阈值' : '现行批复启用版本',
+      season: sc.season,
+      targetDesc: sc.targetDesc,
+      triggerLogic: sc.triggerLogic || 'or',
+      triggers: clone(sc.triggers || []),
+      members: clone(sc.members || []),
+    }
+    sc.versions = (sc.versions || []).concat([curSnap])
+  })
 
   function normalizeStore(data) {
     if (!data || !Array.isArray(data.schemes) || !Array.isArray(data.scenarios) || !data.defaults) return clone(SEED)
@@ -745,6 +925,25 @@
       if (sc.projectType === 'reservoir') sc.params = normalizeReservoirParams(sc.mode, sc.params, sc.projectName)
       else if (sc.projectType === 'sluice') sc.params = normalizeGateParams(sc.params, sc.projectName)
       else if (sc.projectType === 'pump') sc.params = normalizePumpParams(sc.params, sc.projectName)
+      const seedSc = SEED.schemes.find(s => s.id === sc.id)
+      if (!sc.version) sc.version = (seedSc && seedSc.version) || 'v1.0'
+      if (!sc.conditionTag) sc.conditionTag = (seedSc && seedSc.conditionTag) || '日常控蓄'
+      if (!sc.regulationId) sc.regulationId = (seedSc && seedSc.regulationId) || 'REG-2026-001'
+      if (sc.regulationClause === undefined) sc.regulationClause = (seedSc && seedSc.regulationClause) || ''
+      if (!Array.isArray(sc.versions) || !sc.versions.length) {
+        sc.versions = [
+          {
+            version: sc.version,
+            updatedAt: sc.updatedAt || '2026-12-10 10:00',
+            author: '调度员',
+            changeLog: '初始版本归档',
+            mode: sc.mode,
+            conditionTag: sc.conditionTag,
+            params: clone(sc.params),
+            remark: sc.remark || '',
+          },
+        ]
+      }
     })
     Object.keys(nextDefaults).forEach(pid => {
       if (removedSchemeIds.has(nextDefaults[pid])) {
@@ -754,7 +953,27 @@
       }
     })
     data.defaults = nextDefaults
+    // 增量补齐新增内置联合预案（如梅汛期预案）
+    SEED.scenarios.forEach(seedScn => {
+      if (!data.scenarios.some(s => s && s.id === seedScn.id)) {
+        data.scenarios.push(clone(seedScn))
+      }
+    })
     data.scenarios.forEach(sc => {
+      const seedScn = SEED.scenarios.find(s => s.id === sc.id)
+      if (!sc.remark && sc.desc) sc.remark = sc.desc
+      if (!sc.season) sc.season = (seedScn && seedScn.season) || (/梅汛/.test(sc.name || '') ? '梅汛期' : '主汛期（台汛）')
+      if (!sc.status) sc.status = sc.reviewStatus === 'draft' ? 'draft' : ((seedScn && seedScn.status) || 'active')
+      if (!sc.version) sc.version = (seedScn && seedScn.version) || 'v1.0'
+      if (!sc.sourceTag) sc.sourceTag = sc.sceneTag ? String(sc.sceneTag).replace(/（.*）/, '') : ((seedScn && seedScn.sourceTag) || '标准编制')
+      if (!sc.author) sc.author = (seedScn && seedScn.author) || '市防指调度组'
+      if (!sc.targetDesc) sc.targetDesc = (seedScn && seedScn.targetDesc) || sc.remark || '库河闸泵协同削峰排涝，保障控制断面防洪安全。'
+      if (sc.triggerLogic !== 'and' && sc.triggerLogic !== 'or') sc.triggerLogic = (seedScn && seedScn.triggerLogic) || 'or'
+      if (!Array.isArray(sc.triggers)) sc.triggers = seedScn ? clone(seedScn.triggers) : []
+      if (sc.applicableCond === undefined) sc.applicableCond = (seedScn && seedScn.applicableCond) || ''
+      if (sc.prohibitedCond === undefined) sc.prohibitedCond = (seedScn && seedScn.prohibitedCond) || ''
+      if (!sc.regulationId) sc.regulationId = (seedScn && seedScn.regulationId) || 'REG-2026-001'
+      if (sc.regulationClause === undefined) sc.regulationClause = (seedScn && seedScn.regulationClause) || ''
       ;(sc.members || []).forEach(m => {
         if (!m) return
         const livePid = resolvePid(m.projectType, m.projectName, m.projectId)
@@ -770,6 +989,23 @@
         else if (m.projectType === 'sluice') m.params = normalizeGateParams(m.params, m.projectName)
         else if (m.projectType === 'pump') m.params = normalizePumpParams(m.params, m.projectName)
       })
+      if (!Array.isArray(sc.versions) || !sc.versions.length) {
+        sc.versions = seedScn && Array.isArray(seedScn.versions)
+          ? clone(seedScn.versions)
+          : [
+            {
+              version: sc.version,
+              updatedAt: sc.updatedAt || formatStampNow(),
+              author: sc.author,
+              sourceTag: sc.sourceTag,
+              changeLog: '初始化预案基线版本',
+              season: sc.season,
+              targetDesc: sc.targetDesc,
+              triggers: clone(sc.triggers),
+              members: clone(sc.members || []),
+            },
+          ]
+      }
     })
     return data
   }
@@ -829,6 +1065,262 @@
     })
   }
 
+  function iterateScenarioVersion(store, scenarioId, payload) {
+    const target = (store.scenarios || []).find(s => s && s.id === scenarioId)
+    if (!target) return null
+    const now = payload.updatedAt || formatStampNow()
+    const nextVer = String(payload.version || bumpVersionText(target.version, payload.bumpKind || 'minor')).trim()
+    if (!Array.isArray(target.versions)) target.versions = []
+    if (!target.versions.some(v => v.version === target.version)) {
+      target.versions.push({
+        version: target.version || 'v1.0',
+        updatedAt: target.updatedAt || now,
+        author: target.author || '市防指调度组',
+        sourceTag: target.sourceTag || '标准编制',
+        changeLog: '历史版本归档',
+        season: target.season,
+        targetDesc: target.targetDesc,
+        triggerLogic: target.triggerLogic || 'or',
+        triggers: clone(target.triggers || []),
+        members: clone(target.members || []),
+      })
+    }
+    if (payload.members) target.members = clone(payload.members)
+    if (payload.season) target.season = payload.season
+    if (payload.targetDesc !== undefined) target.targetDesc = payload.targetDesc
+    if (payload.triggerLogic === 'and' || payload.triggerLogic === 'or') target.triggerLogic = payload.triggerLogic
+    if (payload.triggers) target.triggers = clone(payload.triggers)
+    if (payload.applicableCond !== undefined) target.applicableCond = payload.applicableCond
+    if (payload.prohibitedCond !== undefined) target.prohibitedCond = payload.prohibitedCond
+    if (payload.remark !== undefined) target.remark = payload.remark
+    if (payload.status) target.status = payload.status
+    target.version = nextVer
+    target.updatedAt = now
+    target.author = payload.author || '调度员'
+    target.sourceTag = payload.sourceTag || '版本迭代'
+    const snap = {
+      version: nextVer,
+      updatedAt: now,
+      author: target.author,
+      sourceTag: target.sourceTag,
+      changeLog: payload.changeLog || `发布 ${nextVer} 修订版`,
+      season: target.season,
+      targetDesc: target.targetDesc,
+      triggerLogic: target.triggerLogic || 'or',
+      triggers: clone(target.triggers || []),
+      members: clone(target.members || []),
+    }
+    const existIdx = target.versions.findIndex(v => v.version === nextVer)
+    if (existIdx >= 0) target.versions.splice(existIdx, 1, snap)
+    else target.versions.push(snap)
+    return target
+  }
+
+  function rollbackScenarioVersion(store, scenarioId, verItem) {
+    const target = (store.scenarios || []).find(s => s && s.id === scenarioId)
+    if (!target || !verItem) return null
+    const nextVer = bumpVersionText(target.version, 'minor')
+    return iterateScenarioVersion(store, scenarioId, {
+      version: nextVer,
+      author: '调度员',
+      sourceTag: '版本回滚',
+      changeLog: `由 ${verItem.version} 快照回滚恢复`,
+      season: verItem.season || target.season,
+      targetDesc: verItem.targetDesc || target.targetDesc,
+      triggerLogic: verItem.triggerLogic || target.triggerLogic || 'or',
+      triggers: verItem.triggers || target.triggers,
+      members: verItem.members || target.members,
+    })
+  }
+
+  function iterateSchemeVersion(store, schemeId, payload) {
+    const target = (store.schemes || []).find(s => s && s.id === schemeId)
+    if (!target) return null
+    const now = payload.updatedAt || formatStampNow()
+    const nextVer = String(payload.version || bumpVersionText(target.version, payload.bumpKind || 'minor')).trim()
+    if (!Array.isArray(target.versions)) target.versions = []
+    if (!target.versions.some(v => v.version === target.version)) {
+      target.versions.push({
+        version: target.version || 'v1.0',
+        updatedAt: target.updatedAt || now,
+        author: '调度员',
+        changeLog: '历史基线归档',
+        mode: target.mode,
+        conditionTag: target.conditionTag,
+        params: clone(target.params),
+        remark: target.remark || '',
+      })
+    }
+    if (payload.mode) target.mode = payload.mode
+    if (payload.params) target.params = clone(payload.params)
+    if (payload.conditionTag) target.conditionTag = payload.conditionTag
+    if (payload.remark !== undefined) target.remark = payload.remark
+    target.version = nextVer
+    target.updatedAt = now
+    const snap = {
+      version: nextVer,
+      updatedAt: now,
+      author: payload.author || '调度员',
+      changeLog: payload.changeLog || `发布 ${nextVer} 修订版`,
+      mode: target.mode,
+      conditionTag: target.conditionTag,
+      params: clone(target.params),
+      remark: target.remark || '',
+    }
+    const existIdx = target.versions.findIndex(v => v.version === nextVer)
+    if (existIdx >= 0) target.versions.splice(existIdx, 1, snap)
+    else target.versions.push(snap)
+    return target
+  }
+
+  function rollbackSchemeVersion(store, schemeId, verItem) {
+    const target = (store.schemes || []).find(s => s && s.id === schemeId)
+    if (!target || !verItem) return null
+    return iterateSchemeVersion(store, schemeId, {
+      version: bumpVersionText(target.version, 'minor'),
+      changeLog: `回滚恢复至 ${verItem.version} 参数快照`,
+      mode: verItem.mode || target.mode,
+      conditionTag: verItem.conditionTag || target.conditionTag,
+      params: verItem.params || target.params,
+      remark: verItem.remark != null ? verItem.remark : target.remark,
+    })
+  }
+
+  function matchRecommendedScenario(metrics, customStore) {
+    const store = customStore || load()
+    const m = metrics || {}
+    const valMap = {
+      forecast_rain_24h: Number(m.rain24h),
+      river_yuyao: Number(m.yuyaoPeak),
+      river_zhangting: Number(m.zhangtingPeak),
+      res_smh: Number(m.smhPeak),
+      tide_high: Number(m.tidePeak),
+    }
+    const candidates = (store.scenarios || []).filter(s => s && s.status !== 'archived' && Array.isArray(s.triggers) && s.triggers.length)
+    let best = null
+    candidates.forEach(sc => {
+      const hitReasons = []
+      sc.triggers.forEach(tr => {
+        const actual = valMap[tr.metric]
+        if (!Number.isFinite(actual) || !Number.isFinite(Number(tr.value))) return
+        const th = Number(tr.value)
+        const op = tr.op || '>='
+        const pass = op === '<=' ? actual <= th : (op === '>' ? actual > th : actual >= th)
+        if (pass) {
+          const meta = TRIGGER_METRIC_MAP[tr.metric] || { label: tr.metric, unit: '' }
+          const opText = op === '<=' ? '≤' : '≥'
+          hitReasons.push(`${meta.label} ${Number(actual.toFixed(2))}${meta.unit} ${opText} ${th}${meta.unit}`)
+        }
+      })
+      const logic = sc.triggerLogic === 'and' ? 'and' : 'or'
+      const matched = logic === 'and'
+        ? (hitReasons.length === sc.triggers.length)
+        : (hitReasons.length > 0)
+      if (!matched) return
+      const ratio = hitReasons.length / sc.triggers.length
+      const score = hitReasons.length * 10 + ratio * 5 + (logic === 'and' ? 2 : 0) + (sc.id === 'sc-typhoon' ? 1 : 0)
+      if (!best || score > best.score) {
+        best = { scenario: sc, triggerLogic: logic, hitReasons, matchedCount: hitReasons.length, totalTriggers: sc.triggers.length, score }
+      }
+    })
+    return best
+  }
+
+  function buildMembersFromRun(run, store) {
+    const base = buildMembers(store)
+    if (!run) return base
+    const resPlans = Array.isArray(run.reservoirPlans) ? run.reservoirPlans : []
+    const gatePlans = Array.isArray(run.gatePlans) ? run.gatePlans : []
+    const pumpPlans = Array.isArray(run.pumpPlans) ? run.pumpPlans : []
+    base.forEach(mb => {
+      if (mb.projectType === 'reservoir') {
+        const hit = resPlans.find(p => p && (p.projectName === mb.projectName || (p.name && mb.projectName.indexOf(p.name) === 0)))
+        if (hit && hit.mode && RESERVOIR_MODES.some(x => x.value === hit.mode)) {
+          mb.mode = hit.mode
+          mb.params = normalizeReservoirParams(hit.mode, hit.params || {}, mb.projectName)
+          if (hit.sourceSchemeName) mb.sourceSchemeName = hit.sourceSchemeName
+        } else if (mb.projectName === '四明湖水库' && isNum(run.preReleaseFlow)) {
+          mb.mode = 'flow'
+          mb.params = normalizeReservoirParams('flow', { controlFlow: Number(run.preReleaseFlow), afterFloodLevel: 15.28, maxProtectLevel: 17.28 }, mb.projectName)
+        }
+      } else if (mb.projectType === 'sluice') {
+        const hit = gatePlans.find(p => p && p.projectName === mb.projectName)
+        if (hit && hit.params) mb.params = normalizeGateParams(hit.params, mb.projectName)
+      } else if (mb.projectType === 'pump') {
+        const hit = pumpPlans.find(p => p && p.projectName === mb.projectName)
+        if (hit && hit.params) mb.params = normalizePumpParams(hit.params, mb.projectName)
+        else if (isNum(run.pumpEarlyOffset) && mb.params && isNum(mb.params.startLevel)) {
+          mb.params.startLevel = Number(Math.max(0.8, Number(mb.params.startLevel) - Number(run.pumpEarlyOffset)).toFixed(2))
+        }
+      }
+    })
+    return base
+  }
+
+  function depositScenarioFromRun(options) {
+    const opts = options || {}
+    const store = load()
+    const members = buildMembersFromRun(opts.run, store)
+    const now = formatStampNow()
+    const triggers = Array.isArray(opts.triggers) && opts.triggers.length
+      ? clone(opts.triggers)
+      : (isNum(opts.rainMm) ? [{ metric: 'forecast_rain_24h', op: '>=', value: Math.max(50, Math.round(Number(opts.rainMm) * 0.85)) }] : [])
+    if (opts.depositMode === 'iterate' && opts.targetScenarioId) {
+      const updated = iterateScenarioVersion(store, opts.targetScenarioId, {
+        bumpKind: opts.bumpKind || 'major',
+        version: opts.version,
+        author: opts.author || '调度决策组',
+        sourceTag: opts.sourceTag || '方案沉淀',
+        changeLog: opts.changeLog || `由方案「${(opts.run && opts.run.name) || ''}」沉淀迭代更新参数`,
+        season: opts.season,
+        targetDesc: opts.targetDesc,
+        applicableCond: opts.applicableCond,
+        prohibitedCond: opts.prohibitedCond,
+        triggers: triggers.length ? triggers : undefined,
+        members,
+        updatedAt: now,
+      })
+      save(store)
+      return updated
+    }
+    const id = nextId('scn')
+    const created = {
+      id,
+      name: String(opts.name || '新建沉淀联合预案').trim(),
+      season: opts.season || '主汛期（台汛）',
+      status: opts.status || 'active',
+      version: 'v1.0',
+      sourceTag: opts.sourceTag || '方案沉淀',
+      author: opts.author || '调度决策组',
+      targetDesc: opts.targetDesc || opts.desc || '',
+      triggerLogic: opts.triggerLogic === 'and' ? 'and' : 'or',
+      triggers,
+      applicableCond: opts.applicableCond || '',
+      prohibitedCond: opts.prohibitedCond || '',
+      regulationId: opts.regulationId || 'REG-2026-001',
+      regulationClause: opts.regulationClause || '依据《姚江平原排涝调度规程（2026 版）》及实战优选成果',
+      remark: opts.desc || opts.remark || '',
+      updatedAt: now,
+      members,
+      versions: [
+        {
+          version: 'v1.0',
+          updatedAt: now,
+          author: opts.author || '调度决策组',
+          sourceTag: opts.sourceTag || '方案沉淀',
+          changeLog: opts.changeLog || '由优选调度方案首次沉淀建档',
+          season: opts.season || '主汛期（台汛）',
+          targetDesc: opts.targetDesc || opts.desc || '',
+          triggers: clone(triggers),
+          members: clone(members),
+        },
+      ],
+    }
+    store.scenarios.unshift(created)
+    save(store)
+    return created
+  }
+
   window.DispatchPreset = {
     STORAGE_KEY,
     LEGACY_STORAGE_KEY,
@@ -842,7 +1334,23 @@
     BELOW_RULE_OPTIONS,
     ABOVE_RULE_OPTIONS,
     INTERP_MODE_OPTIONS,
+    SEASON_OPTIONS,
+    CONDITION_TAGS,
+    STATUS_META,
+    TRIGGER_METRICS,
+    TRIGGER_METRIC_MAP,
     PARAM_UNITS,
+    loadRegulationDocs,
+    formatStampNow,
+    bumpVersionText,
+    formatTriggerRule,
+    iterateScenarioVersion,
+    rollbackScenarioVersion,
+    iterateSchemeVersion,
+    rollbackSchemeVersion,
+    matchRecommendedScenario,
+    buildMembersFromRun,
+    depositScenarioFromRun,
     modesFor,
     projects,
     reservoirMeta,

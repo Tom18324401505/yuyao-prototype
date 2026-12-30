@@ -11,24 +11,25 @@
   const RAINFALL_LEGEND_ITEMS = M.RAINFALL_LEGEND_ITEMS || []
 
   const MAP_HOME = M.MAP_HOME || { center: [30.032, 121.185], zoom: 11 }
-  // 与「四预研判 · 方案简报 / 概览统计」严格对齐的核心防汛骨架站点名单
-  const BRIEF_RES_NAMES = ['四明湖', '双溪口', '梁辉', '陆埠']
+  // 与「四预研判 · 方案简报 / 概览统计」严格对齐的核心防汛骨架站点名单（精确名称 + 编码匹配）
+  const BRIEF_RES_NAMES = ['四明湖水库', '双溪口水库', '梁辉水库', '陆埠水库', '车厩水库']
+  const BRIEF_RIVER_CODES = new Set(['70304400', '70311600', '7030BG08', '7031BG76', '70304100', '70304700', '70305000', '70300800', '7010BG01', '7031BG68'])
   const BRIEF_RIVER_NAMES = ['余姚', '丈亭', '渚北', '低塘上', '临山上']
-  const BRIEF_TIDE_NAMES = ['陶家路', '临海浦', '三江口', '镇海', '奉化江']
+  const BRIEF_TIDE_NAMES = ['陶家路', '临海浦', '三江口(南潮位)', '镇海', '奉化江']
   const BRIEF_GATE_NAMES = ['斗门闸', '后海舍节制闸', '侯青江节制闸', '慈江大闸', '上虞枢纽闸', '通明闸', '陶家路闸', '临海浦闸', '姚江大闸']
   const BRIEF_PUMP_NAMES = ['乐安湖泵站', '泗门泵站', '侯青江泵站', '慈江泵站', '上虞枢纽泵', '陶家路泵站']
-  function nameHits(name, list) {
-    const s = String(name || '')
-    return list.some((k) => s === k || s.indexOf(k) >= 0)
+  function exactHits(name, list) {
+    const s = String(name || '').trim()
+    return list.indexOf(s) !== -1
   }
   function isBriefKeyObj(kind, obj) {
     if (!obj) return false
     const nm = obj.name || ''
-    if (kind === 'reservoir') return nameHits(nm, BRIEF_RES_NAMES)
-    if (kind === 'river') return nameHits(nm, BRIEF_RIVER_NAMES)
-    if (kind === 'tide') return nameHits(nm, BRIEF_TIDE_NAMES)
-    if (kind === 'gate') return nameHits(nm, BRIEF_GATE_NAMES)
-    if (kind === 'pump') return nameHits(nm, BRIEF_PUMP_NAMES)
+    if (kind === 'reservoir') return exactHits(nm, BRIEF_RES_NAMES)
+    if (kind === 'river') return (obj.code && BRIEF_RIVER_CODES.has(String(obj.code))) || exactHits(nm, BRIEF_RIVER_NAMES)
+    if (kind === 'tide') return exactHits(nm, BRIEF_TIDE_NAMES)
+    if (kind === 'gate') return exactHits(nm, BRIEF_GATE_NAMES)
+    if (kind === 'pump') return exactHits(nm, BRIEF_PUMP_NAMES)
     return false
   }
   function alertLevelOf(kind, obj) {
@@ -72,6 +73,7 @@
         { key: 'riverZone', label: '姚江分区', icon: 'riverZone' },
         { key: 'township', label: '乡镇', icon: 'township' },
         { key: 'riverZoneArea', label: '河区', icon: 'riverZoneArea' },
+        { key: 'reservoir', label: '全域水库', icon: 'reservoir' },
         { key: 'levee', label: '堤防', icon: 'levee' },
         { key: 'gate', label: '水闸', icon: 'gate' },
         { key: 'allPumps', label: '泵站', icon: 'allPumps' },
@@ -81,7 +83,6 @@
       key: 'monitor',
       label: '多源监测',
       items: [
-        { key: 'reservoir', label: '全域水库', icon: 'reservoir' },
         { key: 'river', label: '水位站', icon: 'river' },
         { key: 'section', label: '断面', icon: 'section' },
         { key: 'flow', label: '流量站', icon: 'flow' },
@@ -216,6 +217,9 @@
         homeZoom: MAP_HOME.zoom,
         hasActiveClusters: false,
         contourWindow: '24h',
+        weatherReplayIdx: 4,
+        weatherReplayPlaying: false,
+        selectedTyphoonKey: '',
         layerGroups: LAYER_GROUPS,
         collapsedGroups: { plan: false, monitor: false, weather: false, emergency: false },
         layers: {
@@ -250,6 +254,7 @@
         popupStep: 1,
         popupView: 'chart',
         resCamIdx: 0,
+        leveeSecCode: '',
         mediaPopupKind: 'video',
         mediaPopupId: '',
         mediaSearch: '',
@@ -285,6 +290,28 @@
       },
       allLayersSelected() {
         return this.allLayerKeys.every((k) => Boolean(this.layers[k]))
+      },
+      hasWeatherReplay() {
+        const l = this.layers || {}
+        return Boolean(l.typhoonPath || l.cloud || l.radar || l.contour)
+      },
+      activeTyphoonTrack() {
+        const list = (this.dataset && this.dataset.typhoonTracks) || []
+        if (!list.length) return null
+        return list.find((t) => t.key === this.selectedTyphoonKey || t.id === this.selectedTyphoonKey) || list[0]
+      },
+      weatherReplayFrame() {
+        const tp = this.activeTyphoonTrack
+        const pts = (tp && tp.points) || []
+        const idx = Math.max(0, Math.min(Math.max(0, pts.length - 1), Number(this.weatherReplayIdx || 0)))
+        const pt = pts[idx] || null
+        const labels = ['-24h', '-18h', '-12h', '-6h', '0h 峰期', '+6h', '+12h', '+24h', '+48h']
+        return {
+          idx,
+          maxIdx: Math.max(0, pts.length - 1),
+          point: pt,
+          label: pt ? `${pt.phase} (${pt.time})` : (labels[idx] || '历史回放'),
+        }
       },
       legendCounts() {
         const d = this.dataset
@@ -484,15 +511,87 @@
           velocity: { label: '流速', color: 'green', unit: 'm/s' },
         }
         const categoryMeta = (SD && SD.CATEGORY_META) || {}
-        const dedupeLinks = (list) => {
+        const resolveStationCode = (lk) => {
+          if (!lk || !lk.key) return ''
+          if (lk.kind === 'stationCode' || lk.kind === 'station') return String(lk.key)
+          if (lk.kind === 'river') {
+            const hit = ((d.allRivers || d.rivers) || []).find((x) => x.key === lk.key)
+            return hit && hit.code ? String(hit.code) : ''
+          }
+          if (lk.kind === 'flow') {
+            const hit = ((d.allFlows || d.flows) || []).find((x) => x.key === lk.key)
+            return hit && hit.code ? String(hit.code) : ''
+          }
+          if (lk.kind === 'tide') {
+            const hit = ((d.allTides || d.tides) || []).find((x) => x.key === lk.key)
+            return hit && hit.code ? String(hit.code) : ''
+          }
+          if (lk.kind === 'rain') {
+            const hit = (d.allRains || []).find((x) => x.key === lk.key)
+            return hit && hit.code ? String(hit.code) : ''
+          }
+          return ''
+        }
+        const dedupeLinks = (list, selfCode) => {
           const seen = new Set()
+          const selfCodeStr = selfCode ? String(selfCode) : ''
           return list.filter((lk) => {
             if (!lk || !lk.key) return false
-            const sig = `${lk.kind}:${lk.key}`
+            const stCode = resolveStationCode(lk)
+            if (selfCodeStr && stCode && stCode === selfCodeStr) return false
+            const sig = stCode ? `st:${stCode}` : `${lk.kind}:${lk.key}`
             if (seen.has(sig)) return false
             seen.add(sig)
             return true
           })
+        }
+        const buildEngineeringCams = (optsOrName, legacyBoundCodes) => {
+          const opts = (optsOrName && typeof optsOrName === 'object')
+            ? optsOrName
+            : { objectType: '', archiveId: '', objectName: String(optsOrName || ''), stationCodes: legacyBoundCodes || [], sectionKeys: [] }
+          const arcApi = window.EngineeringArchive
+          const archiveId = opts.archiveId != null ? String(opts.archiveId) : ''
+          const objectType = String(opts.objectType || '')
+          const objName = String(opts.objectName || '')
+          const explicitIds = (archiveId && arcApi && typeof arcApi.videoIdsOf === 'function')
+            ? arcApi.videoIdsOf(archiveId)
+            : []
+          const hasCustom = Boolean(archiveId && arcApi && typeof arcApi.hasCustomVideoBindings === 'function' && arcApi.hasCustomVideoBindings(archiveId))
+
+          let raw = []
+          if (window.VideoStore && typeof window.VideoStore.camerasForObject === 'function') {
+            raw = window.VideoStore.camerasForObject({
+              objectType,
+              objectId: archiveId,
+              objectName: objName,
+              stationCodes: opts.stationCodes || [],
+              sectionKeys: opts.sectionKeys || [],
+              explicitIds,
+              strictExplicit: hasCustom,
+            })
+          } else {
+            const codeSet = new Set((opts.stationCodes || []).map((c) => String(c)))
+            raw = (d.videos || []).filter((v) => {
+              if (!v) return false
+              if (archiveId && objectType && v.objectType === objectType && String(v.objectId) === archiveId) return true
+              if (objName && v.objectName && (v.objectName === objName || v.objectName.indexOf(objName) !== -1 || objName.indexOf(v.objectName) !== -1)) {
+                return true
+              }
+              if (codeSet.size && Array.isArray(v.stationCodes) && v.stationCodes.some((c) => codeSet.has(String(c)))) {
+                return true
+              }
+              return false
+            })
+          }
+          const cams = raw.map((v) => ({
+            id: v.id,
+            name: v.name,
+            shortName: v.name,
+            state: v.online ? 'on' : 'off',
+            stateLabel: v.online ? '在线' : '离线',
+            ptz: v.position || v.category || v.scene || '在线监控画面',
+          }))
+          return { cams, curCam: cams[this.resCamIdx] || cams[0] || null }
         }
         const enrichMnLinks = (baseLinks, item) => {
           const links = (baseLinks || []).slice()
@@ -519,20 +618,23 @@
             } else if (eng.type === 'pump') {
               const hit = d.allPumps.find((x) => String(x.archiveId) === String(eng.id) || x.name === eng.name)
               if (hit) links.push({ kind: 'pump', key: hit.key, label: hit.name, role: '泵站' })
+            } else if (eng.type === 'levee') {
+              const segKeys = Array.isArray(eng.segmentKeys) ? eng.segmentKeys : []
+              const matchedLevees = segKeys.length
+                ? d.levees.filter((x) => segKeys.includes(x.key))
+                : d.levees.filter((x) => String(x.archiveId) === String(eng.id))
+              matchedLevees.forEach((hit) => {
+                const roleLabel = (Array.isArray(eng.roles) && eng.roles.includes('代表水位站')) ? '堤防·代表站' : '堤防'
+                links.push({ kind: 'levee', key: hit.key, label: hit.name, role: roleLabel })
+              })
             }
           })
-          return dedupeLinks(links)
+          return dedupeLinks(links, item && item.code)
         }
-        const buildStationDetailPack = (item, pointTypes) => {
-          const categoriesText = (item.categories || []).map((t) => (categoryMeta[t] ? categoryMeta[t].label : t)).join('、') || '其他'
+        const buildStationDetailPack = (item, pointTypes, opts) => {
           const pointsText = (pointTypes || []).map((t) => (pointMeta[t] ? pointMeta[t].label : t)).join('、') || '未关联'
           const coordArr = Array.isArray(item.coord) ? item.coord : []
           const coordText = coordArr.length >= 2 ? `${Number(coordArr[1]).toFixed(4)}°E, ${Number(coordArr[0]).toFixed(4)}°N` : '—'
-          const engText = (item.engineerings || []).map((e) => `${e.name}（${(e.roles || []).join(' / ')}）`).join('、') || '未关联'
-          const relText = (item.relatedStations || []).map((c) => {
-            const rec = d.stationByCode && d.stationByCode[String(c)]
-            return rec ? `${rec.name}（${rec.code}）` : String(c)
-          }).join('、') || '未关联'
           const rawCams = (item.videos || []).slice()
           if (item.code && Array.isArray(d.videos)) {
             d.videos.forEach((v) => {
@@ -552,18 +654,21 @@
             ptz: v.position ? `点位：${v.position}` : '在线监控画面',
           }))
           const infoItems = [
-            { label: '站点类别', value: categoriesText },
+            { label: '测站编码', value: item.code || '—' },
+            { label: '经纬度坐标', value: coordText },
             { label: '启用监测指标', value: pointsText },
-            { label: '所在河区', value: item.basin || '—' },
-            { label: '所在乡镇', value: item.town || '—' },
-            { label: '关联水利工程', value: engText },
-            { label: '关联水雨情站点', value: relText },
-            { label: '警戒 / 保证水位', value: (item.warn != null || item.ensure != null) ? `${item.warn != null ? item.warn + ' m' : '—'} / ${item.ensure != null ? item.ensure + ' m' : '—'}` : '—' },
-            { label: '设备数量', value: `${(item.devices || []).length} 台` },
-            { label: '设备状态', value: item.online === false ? '离线' : '正常' },
-            { label: '展示设置', value: `${item.visible === 'hide' ? '隐藏' : '显示'} / ${item.appVisible === false ? 'APP 不展示' : 'APP 展示'}` },
-            { label: '关联视频', value: cams.length ? `${cams.length} 路` : '未关联' },
+            { label: '设备通道数', value: `${(item.devices || []).length} 台` },
           ]
+          if (!(opts && opts.hideThreshold) && (item.warn != null || item.ensure != null)) {
+            infoItems.push({
+              label: '警戒 / 保证水位',
+              value: `${item.warn != null ? item.warn + ' m' : '—'} / ${item.ensure != null ? item.ensure + ' m' : '—'}`,
+            })
+          }
+          const unitText = item.manageUnit || (item.stationRecord && item.stationRecord.manageUnit)
+          if (unitText) {
+            infoItems.push({ label: '管理单位', value: unitText })
+          }
           const deviceRows = (item.devices || []).map((dev, di) => {
             const enabled = dev.adopted !== 'no'
             const pm = pointMeta[dev.type] || { label: dev.type || '测项', color: 'gray' }
@@ -639,12 +744,38 @@
               stateColor: !enabled ? 'gray' : (r.online === false ? 'red' : 'green'),
             }
           })
-          const outFlowHit = d.flows.find((f) => f.resKey === r.key)
+          const outFlowHit = (d.allFlows || d.flows || []).find((f) => f.resKey === r.key || (r.outflowStationCode && String(f.code) === String(r.outflowStationCode)))
+          const outFlowVisible = outFlowHit && outFlowHit.visible !== 'hide'
+          const inflowStRec = r.inflowStationCode && d.stationByCode ? d.stationByCode[String(r.inflowStationCode)] : null
+          const isMajorRes = ['四明湖水库', '梁辉水库', '车厩水库', '陆埠水库', '双溪口水库'].includes(r.name)
           const resMnLinks = dedupeLinks([
             ...(r.primaryStationCode ? [{ kind: 'stationCode', key: r.primaryStationCode, label: r.primaryStationName, role: '水库主站' }] : []),
-            ...(outFlowHit ? [{ kind: 'flow', key: outFlowHit.key, label: outFlowHit.name, role: '出库流量' }] : []),
-            { kind: 'river', key: 'st-yy', label: '余姚站', role: '下游对照' },
+            ...(r.inflowStationCode ? [{ kind: 'stationCode', key: r.inflowStationCode, label: inflowStRec ? inflowStRec.name : r.inflowStationCode, role: '入库流量' }] : []),
+            ...(outFlowHit
+              ? [{ kind: outFlowVisible ? 'flow' : 'stationCode', key: outFlowVisible ? outFlowHit.key : String(outFlowHit.code), label: outFlowHit.name, role: '出库流量' }]
+              : (r.outflowStationCode ? [{ kind: 'stationCode', key: r.outflowStationCode, label: (d.stationByCode && d.stationByCode[r.outflowStationCode] && d.stationByCode[r.outflowStationCode].name) || r.outflowStationCode, role: '出库流量' }] : [])),
+            ...(isMajorRes ? [{ kind: 'stationCode', key: '70304400', label: '余姚站', role: '下游对照' }] : []),
           ])
+          const resBoundCodes = [r.primaryStationCode, r.inflowStationCode, r.outflowStationCode || (outFlowHit && outFlowHit.code)].filter(Boolean)
+          const resCamPack = buildEngineeringCams({
+            objectType: 'reservoir',
+            archiveId: r.archiveId,
+            objectName: r.name,
+            stationCodes: resBoundCodes,
+          })
+          const rainLimText = String(r.rainToFloodLimit || '—')
+          const rainDesText = String(r.rainToDesign || '—')
+          const rainCapValue = (rainLimText.endsWith(' mm') && rainDesText.endsWith(' mm'))
+            ? `${rainLimText.replace(/\s*mm$/, '')} / ${rainDesText}`
+            : `${rainLimText} / ${rainDesText}`
+          const resCols = [
+            { title: '时刻', dataIndex: 'time', width: 120 },
+            { title: '雨量(mm)', dataIndex: 'rain', width: 80 },
+            { title: '水位(m)', dataIndex: 'level', width: 80 },
+          ]
+          if (r.hasOutflow && r.outflow != null) {
+            resCols.push({ title: '出库(m³/s)', dataIndex: 'outflow', width: 88 })
+          }
           return {
             kind: 'reservoir',
             obj: r,
@@ -660,14 +791,14 @@
             mnLinks: resMnLinks,
             kpis: [
               { label: '实时库水位', value: `${r.level.toFixed(2)} m`, sub: r.diffFlood >= 0 ? `较汛限 +${r.diffFlood.toFixed(2)} m` : `距汛限 ${r.diffFlood.toFixed(2)} m` },
-              { label: '当前出库流量', value: `${r.outflow} m³/s`, sub: '实时泄流' },
+              { label: '当前出库流量', value: r.outflow != null ? `${r.outflow} m³/s` : '—', sub: r.outflow != null ? '实时泄流' : '未设出库测流' },
               { label: '当前蓄水量 / 蓄水率', value: `${r.storage} 万m³`, sub: `占总库容 ${r.storagePct}% · 较昨日 ${r.storageDelta >= 0 ? '+' : ''}${r.storageDelta}` },
-              { label: '库区24h雨量 / 可纳雨', value: `${r.areaRain.toFixed(1)} mm`, sub: `超设计可纳 ${r.rainToDesign}` },
+              { label: '距汛限 / 设计可纳雨量', value: rainCapValue, sub: `库区24h雨量 ${r.areaRain.toFixed(1)} mm` },
             ],
             tabs: [
-              { key: 'process', label: '降雨-水位-出库' },
+              { key: 'process', label: r.hasOutflow ? '降雨-水位-出库' : '降雨-水位过程' },
               { key: 'archive', label: '坝体剖面与档案' },
-              { key: 'rule', label: '水位库容与控运' },
+              { key: 'rule', label: '水位库容曲线' },
               { key: 'video', label: '视频监控' },
             ],
             triadSpecs,
@@ -676,8 +807,7 @@
             zvSpec: SD.buildZvCurveSpec(r),
             svgHtml: SD.buildDamSvg(r),
             archiveItems: [
-              { label: '工程编号 / 等别规模', value: `${r.code} · ${r.gradeLabel}` },
-              { label: '水库主测站', value: r.primaryStationCode ? `${r.primaryStationName}（${r.primaryStationCode}）` : '未指定' },
+              { label: '工程编号', value: r.code },
               { label: '工程坝型 / 坝顶高程', value: `${r.damType} · 坝顶 ${r.crest} m（坝高 ${r.damHeight} m）` },
               { label: '死水位 / 汛限水位', value: `${r.deadLevel} m / ${r.floodLimit} m` },
               { label: '正常蓄水位 / 防洪高', value: `${r.normalPool} m / ${r.floodHigh} m` },
@@ -689,14 +819,9 @@
               { label: '可用保供天数', value: `约 ${r.supplyDays} 天（日供水 ${r.dailySupply} 万m³）` },
             ],
             resChecks: r.checks || [],
-            cams: r.cams || [],
-            curCam: (r.cams && r.cams[this.resCamIdx]) || (r.cams && r.cams[0]) || null,
-            tableCols: [
-              { title: '时刻', dataIndex: 'time', width: 120 },
-              { title: '雨量(mm)', dataIndex: 'rain', width: 80 },
-              { title: '水位(m)', dataIndex: 'level', width: 80 },
-              { title: '出库(m³/s)', dataIndex: 'outflow', width: 88 },
-            ],
+            cams: resCamPack.cams,
+            curCam: resCamPack.curCam,
+            tableCols: resCols,
             tableRows: series,
           }
         }
@@ -707,7 +832,7 @@
             : (d.sections.find((x) => x.key === key) || d.sections[0])
           if (!item) return null
           const linkedRiverForSec = kind === 'section'
-            ? (d.rivers.find((r) => r.key === item.stationKey || r.code === item.stationCode) || null)
+            ? (((d.allRivers || d.rivers) || []).find((r) => r.key === item.stationKey || r.code === item.stationCode) || null)
             : item
           const stationSource = linkedRiverForSec || item
           const pointTypes = (stationSource.pointTypes && stationSource.pointTypes.length)
@@ -718,12 +843,14 @@
             ? item
             : (d.sections.find((s) => s.code === item.sectionCode || s.key === item.sectionKey) || item)
           const baseLinks = []
-          if (kind === 'river' && linkedSec && linkedSec.key && linkedSec.key !== item.key) {
-            baseLinks.push({ kind: 'section', key: linkedSec.key, label: linkedSec.name, role: '断面' })
-          }
-          if (kind === 'section' && item.stationKey) {
-            const rv = d.rivers.find((r) => r.key === item.stationKey)
-            if (rv) baseLinks.push({ kind: 'river', key: rv.key, label: `${rv.name}站`, role: '水位站' })
+          if (kind === 'section') {
+            if (item.stationKey) {
+              const visRv = (d.rivers || []).find((r) => r.key === item.stationKey)
+              if (visRv) baseLinks.push({ kind: 'river', key: visRv.key, label: `${visRv.name}站`, role: '水位站' })
+              else if (item.stationCode) baseLinks.push({ kind: 'stationCode', key: String(item.stationCode), label: `${item.stationName || item.shortName}站`, role: '水位站' })
+            } else if (item.stationCode) {
+              baseLinks.push({ kind: 'stationCode', key: String(item.stationCode), label: `${item.stationName || item.shortName}站`, role: '水位站' })
+            }
           }
           const rvKey = kind === 'river' ? item.key : item.stationKey
           d.gates.filter((g) => g.innerKey === rvKey).slice(0, 2).forEach((g) => {
@@ -732,10 +859,18 @@
           d.pumps.filter((p) => p.innerKey === rvKey).slice(0, 2).forEach((p) => {
             baseLinks.push({ kind: 'pump', key: p.key, label: p.name, role: '泵站' })
           })
-          const lvHit = d.levees.find((l) => l.stationKey === rvKey || (l.secChecks || []).some((sc) => sc.code === (item.sectionCode || item.code)))
-          if (lvHit) baseLinks.push({ kind: 'levee', key: lvHit.key, label: lvHit.name, role: '堤防' })
           const mnLinks = enrichMnLinks(baseLinks, stationSource)
-          const pack = buildStationDetailPack(stationSource, pointTypes)
+          if (kind === 'section') {
+            d.levees
+              .filter((l) => (l.secChecks || []).some((sc) => sc.code === item.code))
+              .forEach((lvHit) => {
+                if (!mnLinks.some((lk) => lk.kind === 'levee' && lk.key === lvHit.key)) {
+                  const isRep = lvHit.repSectionCode === item.code
+                  mnLinks.push({ kind: 'levee', key: lvHit.key, label: lvHit.name, role: isRep ? '堤防·代表断面' : '堤防' })
+                }
+              })
+          }
+          const pack = buildStationDetailPack(stationSource, pointTypes, { hideThreshold: true })
           const stCode = kind === 'river' ? item.code : (item.stationCode || '')
 
           return {
@@ -758,12 +893,12 @@
             kpis: [
               { label: '当前实测水位', value: `${item.level.toFixed(2)} m`, sub: `警戒 ${item.warn}m / 保证 ${item.ensure}m` },
               { label: '24h 最高 / 变幅', value: `${(item.max24h || item.level).toFixed(2)} m`, sub: `24h 变幅 ${item.delta24h >= 0 ? '+' : ''}${item.delta24h || 0.22} m` },
-              { label: '有效堤顶 / 超高', value: `${item.minCrest.toFixed(2)} m`, sub: `实时超高 ${item.freeboard.toFixed(2)} m` },
+              { label: '有效堤顶 / 距堤顶', value: `${item.minCrest.toFixed(2)} m`, sub: `实时距堤顶 ${item.freeboard.toFixed(2)} m` },
               { label: '距警戒 / 保证余量', value: `${(item.warn - item.level) >= 0 ? '+' : ''}${(item.warn - item.level).toFixed(2)} m`, sub: `距保证 ${(item.ensure - item.level) >= 0 ? '+' : ''}${(item.ensure - item.level).toFixed(2)} m` },
             ],
             tabs: [
               { key: 'process', label: '过程数据' },
-              { key: 'section', label: '关联断面' },
+              { key: 'section', label: '剖面与档案' },
               { key: 'video', label: '关联视频' },
               { key: 'info', label: '详细信息' },
             ],
@@ -801,6 +936,12 @@
           const mnLinks = enrichMnLinks(baseLinks, f)
           const pack = buildStationDetailPack(f, pointTypes)
           const linkedSec = f.sectionCode ? d.sections.find((s) => s.code === f.sectionCode || s.key === f.sectionKey) : null
+          const flowTabs = [
+            { key: 'process', label: '过程数据' },
+            ...(linkedSec ? [{ key: 'section', label: '剖面与档案' }] : []),
+            { key: 'video', label: '关联视频' },
+            { key: 'info', label: '详细信息' },
+          ]
           return {
             kind: 'flow',
             obj: f,
@@ -821,12 +962,7 @@
               { label: '同址实测水位', value: `${f.level.toFixed(2)} m`, sub: `警戒水位 ${f.warnLevel} m` },
               { label: '预警流量上限', value: `${f.warnFlow} m³/s`, sub: `余量 ${Math.max(0, f.warnFlow - f.flow).toFixed(1)} m³/s` },
             ],
-            tabs: [
-              { key: 'process', label: '过程数据' },
-              { key: 'section', label: '关联断面' },
-              { key: 'video', label: '关联视频' },
-              { key: 'info', label: '详细信息' },
-            ],
+            tabs: flowTabs,
             svgHtml: linkedSec ? SD.buildCrossSectionSvg(linkedSec, f.level) : '',
             sectionMeta: linkedSec,
             cams: pack.cams,
@@ -852,6 +988,12 @@
           const mnLinks = enrichMnLinks([], rn)
           const pack = buildStationDetailPack(rn, pointTypes)
           const linkedSec = rn.sectionCode ? d.sections.find((s) => s.code === rn.sectionCode || s.key === rn.sectionKey) : null
+          const rainTabs = [
+            { key: 'process', label: '过程数据' },
+            ...(linkedSec ? [{ key: 'section', label: '剖面与档案' }] : []),
+            { key: 'video', label: '关联视频' },
+            { key: 'info', label: '详细信息' },
+          ]
           return {
             kind: 'rain',
             obj: rn,
@@ -868,17 +1010,12 @@
             pointFilterOptions: buildPointFilterOptions(pointTypes),
             processCharts: SD.buildMultiIndicatorSpecs(series, rn, pointTypes, this.popupPointFilter, step),
             kpis: [
-              { label: '近 1h 实测雨量', value: `${rn.rain1h} mm`, sub: rn.rain1h >= 30 ? '达短时强降雨阈值' : '常规雨强' },
-              { label: '近 3h 累计雨量', value: `${rn.rain3h} mm`, sub: rn.rain3h >= 50 ? '达 3h>50mm 关注' : '正常范围' },
-              { label: '近 24h 累计雨量', value: `${rn.rain24h} mm`, sub: rn.rain24h >= 100 ? '达大暴雨等级' : '持续监测' },
+              { label: '近 1h 实测雨量', value: `${rn.rain1h} mm` },
+              { label: '近 3h 累计雨量', value: `${rn.rain3h} mm` },
+              { label: '近 24h 累计雨量', value: `${rn.rain24h} mm` },
               { label: '最大 1h 雨强', value: `${rn.max1h} mm`, sub: `出现于 ${rn.max1hTime}` },
             ],
-            tabs: [
-              { key: 'process', label: '过程数据' },
-              { key: 'section', label: '关联断面' },
-              { key: 'video', label: '关联视频' },
-              { key: 'info', label: '详细信息' },
-            ],
+            tabs: rainTabs,
             svgHtml: linkedSec ? SD.buildCrossSectionSvg(linkedSec, rn.level != null ? rn.level : linkedSec.level) : '',
             sectionMeta: linkedSec,
             cams: pack.cams,
@@ -958,17 +1095,21 @@
           const mnLinks = enrichMnLinks([], st)
           const pack = buildStationDetailPack(st, pointTypes)
           const linkedSec = st.sectionCode ? d.sections.find((s) => s.code === st.sectionCode || s.key === st.sectionKey) : null
-          const stKpis = [
-            st.level != null
-              ? { label: '实时水位', value: `${st.level.toFixed(2)} m`, sub: st.warn != null ? `警戒 ${st.warn}m` : '测站实时水位' }
-              : { label: '所属河区', value: st.basin || '—', sub: st.town || '余姚市' },
-            st.flow != null
-              ? { label: '实时流量', value: `${st.flow.toFixed(1)} m³/s`, sub: st.warnFlow != null ? `预警 ${st.warnFlow} m³/s` : '实时过流' }
-              : { label: '启用监测指标', value: pointTypes.map((t) => (pointMeta[t] ? pointMeta[t].label : t)).join('、') || '无', sub: '同步自水雨情测站' },
-            st.rain24h != null
-              ? { label: '近 24h 雨量', value: `${st.rain24h.toFixed(1)} mm`, sub: `1h ${st.rain1h.toFixed(1)} mm` }
-              : { label: '设备通道数', value: `${(st.devices || []).length} 台`, sub: `关联视频 ${pack.cams.length} 路` },
-            { label: '关联水利工程', value: `${(st.engineerings || []).length} 处`, sub: (st.engineerings || [])[0] ? st.engineerings[0].name : '未关联' },
+          const stKpis = []
+          if (st.level != null) {
+            stKpis.push({ label: '实时水位', value: `${st.level.toFixed(2)} m`, sub: st.warn != null ? `警戒 ${st.warn}m` : '' })
+          }
+          if (st.flow != null) {
+            stKpis.push({ label: '实时流量', value: `${st.flow.toFixed(1)} m³/s`, sub: st.warnFlow != null ? `预警 ${st.warnFlow} m³/s` : '' })
+          }
+          if (st.rain24h != null) {
+            stKpis.push({ label: '近 24h 雨量', value: `${st.rain24h.toFixed(1)} mm`, sub: `1h ${st.rain1h.toFixed(1)} mm` })
+          }
+          const stationTabs = [
+            { key: 'process', label: '过程数据' },
+            ...(linkedSec ? [{ key: 'section', label: '剖面与档案' }] : []),
+            { key: 'video', label: '关联视频' },
+            { key: 'info', label: '详细信息' },
           ]
           return {
             kind: 'station',
@@ -986,12 +1127,7 @@
             pointFilterOptions: buildPointFilterOptions(pointTypes),
             processCharts: SD.buildMultiIndicatorSpecs(series, st, pointTypes, this.popupPointFilter, step),
             kpis: stKpis,
-            tabs: [
-              { key: 'process', label: '过程数据' },
-              { key: 'section', label: '关联断面' },
-              { key: 'video', label: '关联视频' },
-              { key: 'info', label: '详细信息' },
-            ],
+            tabs: stationTabs,
             svgHtml: linkedSec ? SD.buildCrossSectionSvg(linkedSec, st.level != null ? st.level : linkedSec.level) : '',
             sectionMeta: linkedSec,
             cams: pack.cams,
@@ -1012,10 +1148,12 @@
           if (!g) return null
           const series = SD.buildWorksSeries(g, 'gate', winH, d.nowTs)
           const rawLinks = []
+          const boundCodes = []
           const arcApi = window.EngineeringArchive
           if (g.archiveId && arcApi && typeof arcApi.monitorBindingsOf === 'function') {
             ;(arcApi.monitorBindingsOf(g.archiveId) || []).forEach((b) => {
               if (!b || !b.code) return
+              boundCodes.push(String(b.code))
               const rec = d.stationByCode && d.stationByCode[String(b.code)]
               const roleLabel = typeof arcApi.monitorRoleLabel === 'function' ? arcApi.monitorRoleLabel(b.role) : (b.role || '测站')
               rawLinks.push({ kind: 'stationCode', key: String(b.code), label: rec ? rec.name : String(b.code), role: roleLabel })
@@ -1028,6 +1166,12 @@
             if (tdObj) rawLinks.push({ kind: 'tide', key: tdObj.key, label: tdObj.name, role: '潮位站' })
           }
           const mnLinks = dedupeLinks(rawLinks)
+          const camPack = buildEngineeringCams({
+            objectType: 'sluice',
+            archiveId: g.archiveId,
+            objectName: g.name,
+            stationCodes: boundCodes,
+          })
           const gateTypeTags = [{ text: `${g.scale} · ${g.sluiceType}`, color: 'arcoblue' }]
           if (g.isBoundary) gateTypeTags.push({ text: '边界站', color: 'purple' })
           return {
@@ -1039,13 +1183,17 @@
             statusTag: g.online === false
               ? { text: '设备离线', color: 'gray' }
               : { text: g.isOpen ? '开闸' : (g.hasTide ? '关闸挡潮' : '关闸'), color: g.isOpen ? 'green' : 'arcoblue' },
-            subtitle: `${g.river} ｜ 设计流量 ${g.designFlow} m³/s`,
+            subtitle: `${g.code} ｜ ${g.river}`,
             archiveUrl: g.archiveId ? `./engineering-detail.html?type=sluice&id=${encodeURIComponent(g.archiveId)}` : '',
             mnLinks,
             kpis: [
               { label: '闸上 / 闸下水位', value: `${g.upLevel.toFixed(2)} / ${g.downLevel.toFixed(2)} m`, sub: `水头差 ${g.headDiff >= 0 ? '+' : ''}${g.headDiff.toFixed(2)} m` },
               { label: '实时过闸流量', value: `${g.flow} m³/s`, sub: `设计 ${g.designFlow} m³/s` },
-              { label: '闸门类型 / 启闭', value: g.gateType, sub: g.hoistType },
+              {
+                label: '闸孔开启工况',
+                value: g.online === false ? '设备离线' : (g.isOpen ? `开启 ${g.openHoles} / ${g.totalHoles} 孔` : `全关（0 / ${g.totalHoles} 孔）`),
+                sub: g.online === false ? (g.offlineReason || '通信中断') : (g.isOpen ? `开启率 ${g.openPct}%` : (g.hasTide ? '关闸挡潮' : '关闸待命')),
+              },
             ],
             tabs: [
               { key: 'process', label: '过程数据' },
@@ -1055,9 +1203,10 @@
             spec: SD.buildWorksProcessSpec(series, 'gate', step),
             auxSpec: SD.buildWorksFlowSpec(series, 'gate', step),
             svgHtml: SD.buildSluiceGateSvg(g),
+            cams: camPack.cams,
+            curCam: camPack.curCam,
             archiveItems: [
-              { label: '工程编号 / 规模', value: `${g.code} · ${g.scale}` },
-              { label: '水闸类型 / 所属水系', value: `${g.sluiceType} · ${g.river}` },
+              { label: '闸孔规模 / 净宽', value: `${g.totalHoles} 孔 · ${g.holeSize}` },
               { label: '闸底板高程', value: `${g.sillElevation} m` },
               { label: '设计 / 校核流量', value: `${g.designFlow} m³/s / ${g.checkFlow} m³/s` },
               { label: '闸门与启闭机', value: `${g.gateType} · ${g.hoistType}` },
@@ -1079,10 +1228,12 @@
           if (!p) return null
           const series = SD.buildWorksSeries(p, 'pump', winH, d.nowTs)
           const rawLinks = []
+          const boundCodes = []
           const arcApi = window.EngineeringArchive
           if (p.archiveId && arcApi && typeof arcApi.monitorBindingsOf === 'function') {
             ;(arcApi.monitorBindingsOf(p.archiveId) || []).forEach((b) => {
               if (!b || !b.code) return
+              boundCodes.push(String(b.code))
               const rec = d.stationByCode && d.stationByCode[String(b.code)]
               const roleLabel = typeof arcApi.monitorRoleLabel === 'function' ? arcApi.monitorRoleLabel(b.role) : (b.role || '测站')
               rawLinks.push({ kind: 'stationCode', key: String(b.code), label: rec ? rec.name : String(b.code), role: roleLabel })
@@ -1091,6 +1242,12 @@
           const rvObj = d.rivers.find((r) => r.key === p.innerKey)
           if (!rawLinks.length && rvObj) rawLinks.push({ kind: 'river', key: rvObj.key, label: `${rvObj.name}站`, role: '水位站' })
           const mnLinks = dedupeLinks(rawLinks)
+          const camPack = buildEngineeringCams({
+            objectType: 'pump',
+            archiveId: p.archiveId,
+            objectName: p.name,
+            stationCodes: boundCodes,
+          })
           const pumpTypeTags = [{ text: `${p.scale} · ${p.purpose}泵站`, color: 'arcoblue' }]
           if (p.isBoundary) pumpTypeTags.push({ text: '边界站', color: 'purple' })
           return {
@@ -1102,13 +1259,17 @@
             statusTag: p.online === false
               ? { text: '设备离线', color: 'gray' }
               : { text: p.running ? '运行' : '停运', color: p.running ? 'green' : 'arcoblue' },
-            subtitle: `${p.river} ｜ 设计流量 ${p.designFlow} m³/s`,
+            subtitle: `${p.code} ｜ ${p.river}`,
             archiveUrl: p.archiveId ? `./engineering-detail.html?type=pump&id=${encodeURIComponent(p.archiveId)}` : '',
             mnLinks,
             kpis: [
-              { label: '站前 / 出水池水位', value: `${p.curLevel.toFixed(2)} / ${p.outLevel.toFixed(2)} m`, sub: `开 ${p.startLevel}m / 停 ${p.stopLevel}m` },
+              { label: '站前 / 出水池水位', value: `${p.curLevel.toFixed(2)} / ${p.outLevel.toFixed(2)} m`, sub: `实时扬程 ${Math.max(0, p.outLevel - p.curLevel).toFixed(2)} m` },
               { label: '当前抽排流量', value: `${p.flow} m³/s`, sub: `负荷率 ${p.designFlow > 0 ? Math.round((p.flow / p.designFlow) * 100) : 0}%` },
-              { label: '装机规模 / 设计能力', value: `${p.totalUnits} 台 · ${p.designFlow} m³/s`, sub: `运行 ${p.units} 台 · 单机 ${p.unitFlow} m³/s` },
+              {
+                label: '实时开机工况',
+                value: p.online === false ? '设备离线' : `运行 ${p.units} / ${p.totalUnits} 台`,
+                sub: p.online === false ? (p.offlineReason || '通信中断') : `单机 ${p.unitFlow} m³/s`,
+              },
             ],
             tabs: [
               { key: 'process', label: '过程数据' },
@@ -1118,12 +1279,12 @@
             spec: SD.buildWorksProcessSpec(series, 'pump', step),
             auxSpec: SD.buildWorksFlowSpec(series, 'pump', step),
             svgHtml: SD.buildPumpUnitSvg(p),
+            cams: camPack.cams,
+            curCam: camPack.curCam,
             archiveItems: [
-              { label: '工程编号 / 规模', value: `${p.code} · ${p.scale}` },
               { label: '装机与设计能力', value: `${p.totalUnits} 台 · ${p.designFlow} m³/s` },
               { label: '启停控制阈值', value: `开机 ${p.startLevel} m / 停机 ${p.stopLevel} m` },
-              { label: '工程用途 / 出水去向', value: `${p.purpose} → ${p.outerName}` },
-              { label: '所在片区', value: p.river },
+              { label: '出水去向', value: p.outerName },
               { label: '管理单位', value: p.manageUnit },
             ],
             tableCols: [
@@ -1140,45 +1301,116 @@
         if (kind === 'levee') {
           const lv = d.levees.find((x) => x.key === key) || d.levees[0]
           if (!lv) return null
-          const st = d.rivers.find((r) => r.key === lv.stationKey) || d.rivers[0]
-          const series = SD.buildStationSeries(st, winH, d.nowTs)
-          const mnLinks = []
-          if (st) mnLinks.push({ kind: 'river', key: st.key, label: `${st.name}站`, role: '水位站' })
+          const allRvPool = d.allRivers || d.rivers || []
+          const st = allRvPool.find((r) => (lv.stationKey && r.key === lv.stationKey) || (lv.stationCode && String(r.code) === String(lv.stationCode)))
+            || (lv.stationCode && d.stationByCode && d.stationByCode[String(lv.stationCode)] && SD.buildGenericStationObj
+              ? SD.buildGenericStationObj(d.stationByCode[String(lv.stationCode)], d)
+              : allRvPool[0])
+          const series = SD.buildStationSeries(st || { level: lv.level, delta24h: 0.25 }, winH, d.nowTs)
+          const secList = Array.isArray(lv.secChecks) ? lv.secChecks : []
+          const rawLinks = []
+          const boundCodes = []
+          if (lv.stationCode) {
+            boundCodes.push(String(lv.stationCode))
+            const visRv = (d.rivers || []).find((r) => String(r.code) === String(lv.stationCode))
+            rawLinks.push(visRv
+              ? { kind: 'river', key: visRv.key, label: `${visRv.name}站`, role: '代表水位站' }
+              : { kind: 'stationCode', key: String(lv.stationCode), label: `${lv.stationName}站`, role: '代表水位站' })
+          } else if (st) {
+            if (st.code) boundCodes.push(String(st.code))
+            rawLinks.push({ kind: 'river', key: st.key, label: `${st.name}站`, role: '代表水位站' })
+          }
+          // 补充本堤段关联断面的水位站
+          secList.forEach((sc) => {
+            if (!sc || !sc.stationCode || String(sc.stationCode) === String(lv.stationCode || '')) return
+            boundCodes.push(String(sc.stationCode))
+            const visRv = (d.rivers || []).find((r) => String(r.code) === String(sc.stationCode))
+            rawLinks.push(visRv
+              ? { kind: 'river', key: visRv.key, label: `${visRv.name}站`, role: `断面测站·${sc.name}` }
+              : { kind: 'stationCode', key: String(sc.stationCode), label: `${sc.stationName || sc.name}站`, role: `断面测站·${sc.name}` })
+          })
+          // 补充上级堤防工程在「工程档案 -> 实时监测」绑定的参考测站（若本分段未配置断面，则回退展示整堤沿线断面站）
+          const arcApi = window.EngineeringArchive
+          const parentBoundCodes = []
+          const hasCustomParentMon = Boolean(lv.archiveId && arcApi && typeof arcApi.hasCustomMonitorBindings === 'function' && arcApi.hasCustomMonitorBindings(lv.archiveId))
+          if (lv.archiveId && arcApi && typeof arcApi.monitorBindingsOf === 'function') {
+            ;(arcApi.monitorBindingsOf(lv.archiveId) || []).forEach((b) => {
+              if (!b || !b.code) return
+              if (secList.length && b.role === 'section-level' && !hasCustomParentMon) return
+              const codeStr = String(b.code)
+              parentBoundCodes.push(codeStr)
+              const rec = d.stationByCode && d.stationByCode[codeStr]
+              const roleLabel = typeof arcApi.monitorRoleLabel === 'function' ? arcApi.monitorRoleLabel(b.role) : (b.role || '参考测站')
+              rawLinks.push({
+                kind: 'stationCode',
+                key: codeStr,
+                label: rec ? `${rec.name}站` : codeStr,
+                role: roleLabel,
+              })
+            })
+          }
+          const mnLinks = dedupeLinks(rawLinks)
+          const secKeyList = Array.from(new Set(
+            (lv.sectionKeys || []).concat(secList.map((s) => s.key || s.code).filter(Boolean))
+          ))
+          const camStationCodes = Array.from(new Set(boundCodes.concat(parentBoundCodes)))
+          const leveeCamPack = buildEngineeringCams({
+            objectType: 'levee',
+            archiveId: lv.archiveId,
+            objectName: lv.parentName || lv.name,
+            stationCodes: camStationCodes,
+            sectionKeys: secKeyList,
+          })
+
+          const defaultSec = secList.find((s) => s.isRep) || secList[0] || null
+          const activeSec = (this.leveeSecCode && secList.find((s) => s.code === this.leveeSecCode)) || defaultSec
+          const worstSec = secList.slice().sort((a, b) => Number(a.freeboard) - Number(b.freeboard))[0] || null
+          const segCrestText = (lv.segDesignCrest != null || lv.segActualCrest != null)
+            ? `设计 ${lv.segDesignCrest != null ? lv.segDesignCrest.toFixed(2) + ' m' : '—'} / 实测 ${lv.segActualCrest != null ? lv.segActualCrest.toFixed(2) + ' m' : '—'}`
+            : `${lv.crestLeft} m / ${lv.crestRight} m`
           return {
             kind: 'levee',
             obj: lv,
             title: lv.name,
             typeLabel: `${lv.levelGrade}堤防 · ${lv.lengthKm}km`,
             statusTag: { text: lv.risk, color: lv.riskTagColor },
-            subtitle: `断面 ${(lv.secChecks || []).map((s) => s.name).join(' / ')} ｜ 防洪标准 ${lv.standard}`,
+            subtitle: `${lv.parentName ? '所属工程：' + lv.parentName + '（' + lv.parentCode + '） ｜ ' : ''}本段桩号 ${lv.stakeRange || '—'}`,
+            archiveUrl: lv.archiveId ? `./engineering-detail.html?type=levee&id=${encodeURIComponent(lv.archiveId)}` : '',
             mnLinks,
             kpis: [
-              { label: '代表站实时水位', value: `${lv.level.toFixed(2)} m`, sub: `代表测站 ${lv.stationName}站` },
-              { label: '左/右岸实时超高', value: `${(lv.crestLeft - lv.level).toFixed(2)} / ${(lv.crestRight - lv.level).toFixed(2)} m`, sub: `有效堤顶 ${lv.minCrest.toFixed(2)} m` },
-              { label: '防洪标准 / 级别', value: lv.standard, sub: `${lv.levelGrade} · 长 ${lv.lengthKm} km` },
-              { label: '保护面积 / 人口', value: `${lv.protectedArea} km²`, sub: `保护人口约 ${lv.protectedPop} 万人` },
+              { label: '代表水位站 · 实测水位', value: `${lv.level.toFixed(2)} m`, sub: `${lv.stationName}站${lv.repSectionName ? ' · ' + lv.repSectionName : ''}` },
+              { label: '距警戒 / 保证余量', value: `${(lv.warn - lv.level) >= 0 ? '+' : ''}${(lv.warn - lv.level).toFixed(2)} m`, sub: `警戒 ${lv.warn.toFixed(2)}m / 保证 ${lv.ensure.toFixed(2)}m` },
+              { label: '代表断面左 / 右岸距堤顶', value: `${(lv.crestLeft - lv.level).toFixed(2)} / ${(lv.crestRight - lv.level).toFixed(2)} m`, sub: `有效堤顶 ${lv.minCrest.toFixed(2)} m` },
+              worstSec
+                ? { label: '沿线距堤顶最近断面', value: worstSec.name, sub: `距堤顶 ${worstSec.freeboard} m · ${(worstSec.riskMeta && worstSec.riskMeta.risk) || ''}` }
+                : { label: '沿线监测断面', value: `${secList.length} 处`, sub: '实时断面校核' },
             ],
             tabs: [
-              { key: 'process', label: '过程数据与断面校核' },
-              { key: 'archive', label: '左右岸堤防剖面与档案' },
+              { key: 'process', label: '过程数据' },
+              { key: 'archive', label: '剖面与档案' },
+              { key: 'video', label: '视频监控' },
             ],
-            spec: SD.buildStationProcessSpec(series, st, 'level', step),
-            leveeSecChecks: lv.secChecks || [],
-            svgHtml: SD.buildLeveeSectionSvg(lv),
+            spec: SD.buildStationProcessSpec(series, st || lv, 'level', step),
+            leveeSecChecks: secList,
+            activeLeveeSec: activeSec,
+            svgHtml: SD.buildLeveeSectionSvg(lv, activeSec),
+            cams: leveeCamPack.cams,
+            curCam: leveeCamPack.curCam,
             archiveItems: [
-              { label: '工程编号 / 级别', value: `${lv.code} · ${lv.levelGrade}` },
-              { label: '所在水系 / 防洪标准', value: `${lv.river} · ${lv.standard}` },
-              { label: '防护堤段长度', value: `${lv.lengthKm} km` },
-              { label: '左/右岸最低堤顶', value: `${lv.crestLeft} m / ${lv.crestRight} m（有效 ${lv.minCrest} m）` },
-              { label: '警戒 / 保证水位', value: `${lv.warn} m / ${lv.ensure} m` },
-              { label: '当前风险判定', value: `${lv.risk}（${lv.ruleText || '实时监测'}）` },
+              { label: '所属堤防工程', value: lv.parentName ? `${lv.parentName}（${lv.parentCode}）` : `${lv.code}` },
+              { label: '上级工程规模 / 桩号', value: `${lv.parentLeveeType || '河堤'} · ${lv.levelGrade} · 总长 ${lv.parentTotalLength || lv.lengthKm} km（${lv.parentStakeRange || lv.stakeRange}）` },
+              { label: '本段桩号 / 长度', value: `${lv.stakeRange || '—'}（${lv.lengthKm} km）` },
+              { label: '所在水系 / 防洪标准', value: `${lv.river} · ${lv.standard}${lv.segFloodLevel != null ? '（设计洪水 ' + lv.segFloodLevel.toFixed(2) + 'm）' : ''}` },
+              { label: '风险判定依据', value: `${lv.stationName}站 → ${lv.repSectionName || '代表断面'}（警戒 ${lv.warn.toFixed(2)}m / 保证 ${lv.ensure.toFixed(2)}m）` },
+              { label: '代表断面左/右岸堤顶', value: `${lv.crestLeft} m / ${lv.crestRight} m` },
+              { label: '本段沿程堤顶高程', value: segCrestText },
               { label: '保护面积 / 人口', value: `${lv.protectedArea} km² / ${lv.protectedPop} 万人` },
               { label: '管理单位', value: lv.manageUnit },
             ],
             tableCols: [
               { title: '时刻', dataIndex: 'time', width: 125 },
               { title: '代表水位(m)', dataIndex: 'level', width: 100 },
-              { title: '最小超高(m)', dataIndex: 'free', width: 95 },
+              { title: '距堤顶(m)', dataIndex: 'free', width: 95 },
             ],
             tableRows: series.map((pt) => ({ ...pt, free: Number((lv.minCrest - pt.level).toFixed(2)) })),
           }
@@ -1199,19 +1431,14 @@
               title: item.name,
               typeLabel: '物资仓库',
               statusTag: item.basin ? { text: item.basin, color: 'arcoblue' } : null,
-              subtitle: `所在城市 ${item.city || '余姚市'} ｜ 行政区划 ${item.town || '—'} ｜ 所在河区 ${item.basin || '—'}`,
+              subtitle: '',
               mnLinks: [],
-              kpis: [
-                { label: '所在城市', value: item.city || '余姚市', sub: '应急对象台账' },
-                { label: '行政区划', value: item.town || '—', sub: '乡镇 / 街道' },
-                { label: '所在河区', value: item.basin || '—', sub: '流域防汛片区' },
-                { label: '仓库类型', value: item.warehouseType || '未分类', sub: '基础属性' },
-              ],
+              kpis: [],
               archiveItems: [
-                { label: '物资仓库名称', value: item.name },
-                { label: '行政区划 / 河区', value: `${item.city || '余姚市'} · ${item.town || '—'}（${item.basin || '—'}）` },
+                { label: '行政区划', value: `${item.city || '余姚市'} · ${item.town || '—'}` },
+                { label: '所在河区', value: item.basin || '—' },
+                { label: '仓库类型', value: item.warehouseType || '未分类' },
                 { label: '经纬度坐标', value: coordText },
-                { label: '数据来源', value: '应急对象台账 · 物资仓库' },
               ],
             }
           }
@@ -1223,20 +1450,14 @@
               title: item.name,
               typeLabel: '避灾点',
               statusTag: item.basin ? { text: item.basin, color: 'green' } : null,
-              subtitle: `行政区划 ${item.town || '—'} ｜ 所在河区 ${item.basin || '—'}`,
+              subtitle: '',
               mnLinks: [],
-              kpis: [
-                { label: '行政区划', value: item.town || '—', sub: '乡镇 / 街道' },
-                { label: '所在河区', value: item.basin || '—', sub: '流域片区' },
-                { label: '管理人员', value: item.manager || '未登记', sub: '台账联系人' },
-                { label: '联系电话', value: item.phone || '未登记', sub: '应急联络' },
-              ],
+              kpis: [],
               archiveItems: [
-                { label: '避灾点名称', value: item.name },
-                { label: '行政区划 / 河区', value: `${item.town || '—'} · ${item.basin || '—'}` },
-                { label: '管理人员 / 电话', value: item.manager ? `${item.manager}${item.phone ? '（' + item.phone + '）' : ''}` : '台账暂未登记' },
+                { label: '行政区划', value: item.town || '—' },
+                { label: '所在河区', value: item.basin || '—' },
+                { label: '管理人员 / 电话', value: item.manager ? `${item.manager}${item.phone ? '（' + item.phone + '）' : ''}` : '暂未登记' },
                 { label: '经纬度坐标', value: coordText },
-                { label: '数据来源', value: '应急对象台账 · 避灾点' },
               ],
             }
           }
@@ -1249,21 +1470,14 @@
               title: `${item.name}${item.code ? '（' + item.code + '）' : ''}`,
               typeLabel: `易涝点 · ${item.floodKind || '积水点'}`,
               statusTag: { text: `${item.riskLevel}风险`, color: lvColor },
-              subtitle: `行政区划 ${item.town || '—'} ｜ 所在河区 ${item.basin || '—'}`,
+              subtitle: '',
               mnLinks: [],
-              kpis: [
-                { label: '易涝类型', value: item.floodKind || '—', sub: item.code || '易涝点' },
-                { label: '风险等级', value: `${item.riskLevel}风险`, sub: '台账评定等级' },
-                { label: '行政区划 / 河区', value: item.town || '—', sub: item.basin || '—' },
-                { label: '责任人 / 电话', value: item.manager || '未登记', sub: item.phone || '—' },
-              ],
+              kpis: [],
               archiveItems: [
-                { label: '编码 / 名称', value: `${item.code || '—'} · ${item.name}` },
-                { label: '易涝类型 / 风险等级', value: `${item.floodKind || '—'} · ${item.riskLevel}风险` },
-                { label: '行政区划 / 河区', value: `${item.town || '—'} · ${item.basin || '—'}` },
-                { label: '责任人 / 联系电话', value: item.manager ? `${item.manager}${item.phone ? '（' + item.phone + '）' : ''}` : '未登记' },
+                { label: '行政区划', value: item.town || '—' },
+                { label: '所在河区', value: item.basin || '—' },
+                { label: '责任人 / 电话', value: item.manager ? `${item.manager}${item.phone ? '（' + item.phone + '）' : ''}` : '暂未登记' },
                 { label: '经纬度坐标', value: coordText },
-                { label: '数据来源', value: '应急对象台账 · 易涝点' },
               ],
             }
           }
@@ -1276,20 +1490,14 @@
             title: item.name,
             typeLabel: item.subType || '重点防汛对象',
             statusTag: hasElev ? { text: `地面高程 ${item.elevation.toFixed(2)}m`, color: item.elevation <= 2.2 ? 'orange' : 'arcoblue' } : null,
-            subtitle: `编码 ${item.code || '—'} ｜ 行政区划 ${item.town || '—'}`,
+            subtitle: '',
             mnLinks: [],
-            kpis: [
-              { label: '对象类别', value: item.subType || '重点防汛对象', sub: '重点防汛保护对象' },
-              { label: '对象编码', value: item.code || '—', sub: '台账编码' },
-              { label: '行政区划', value: item.town || '—', sub: item.regionCode ? `区划码 ${item.regionCode}` : '余姚市' },
-              { label: '地面高程', value: hasElev ? `${item.elevation.toFixed(2)} m` : '—', sub: hasElev && item.elevation <= 2.2 ? '地势偏低，需重点关注' : '台账实测高程' },
-            ],
+            kpis: [],
             archiveItems: [
-              { label: '对象名称', value: item.name },
+              { label: '对象编码', value: item.code || '—' },
               { label: '行政区划', value: `${item.town || '—'}${item.regionCode ? '（' + item.regionCode + '）' : ''}` },
-              { label: '地面高程', value: hasElev ? `${item.elevation.toFixed(2)} m` : '—' },
+              { label: '地面高程', value: hasElev ? `${item.elevation.toFixed(2)} m${item.elevation <= 2.2 ? '（地势偏低）' : ''}` : '—' },
               { label: '经纬度坐标', value: coordText },
-              { label: '数据来源', value: `应急对象台账 · ${item.subType || '重点防汛对象'}` },
             ],
           }
         }
@@ -1297,17 +1505,20 @@
           const tracks = d.typhoonTracks || []
           const tp = tracks.find((t) => t.key === key || t.id === key) || tracks[0]
           if (!tp) return null
+          const pts = tp.points || []
+          const frameIdx = Math.max(0, Math.min(Math.max(0, pts.length - 1), Number(this.weatherReplayIdx || 0)))
+          const curPt = pts[frameIdx] || pts[4] || { coord: tp.currentCoord, level: tp.level, pressure: tp.pressure, windSpeed: tp.windSpeed, time: tp.startTime, phase: '峰期' }
           return {
             kind,
-            obj: tp,
+            obj: { ...tp, coord: curPt.coord },
             title: `${tp.name}（台风编号 ${tp.code}）`,
-            typeLabel: '台风路径',
-            statusTag: { text: tp.level, color: 'red' },
-            subtitle: `当前中心 ${tp.currentCoord[0].toFixed(2)}°N, ${tp.currentCoord[1].toFixed(2)}°E ｜ ${tp.moveDir} ${tp.moveSpeed} km/h`,
+            typeLabel: '历史台风回放',
+            statusTag: { text: curPt.level || tp.level, color: 'red' },
+            subtitle: `回放时刻 ${curPt.time || ''}（${curPt.phase}）｜ 中心 ${curPt.coord[0].toFixed(2)}°N, ${curPt.coord[1].toFixed(2)}°E ｜ ${tp.moveDir} ${tp.moveSpeed} km/h`,
             mnLinks: [],
             kpis: [
-              { label: '当前强度', value: tp.level, sub: `中心风速 ${tp.windSpeed} m/s` },
-              { label: '中心气压', value: `${tp.pressure} hPa`, sub: '中央气象台实况' },
+              { label: '回放时刻强度', value: curPt.level || tp.level, sub: `中心风速 ${curPt.windSpeed || tp.windSpeed} m/s` },
+              { label: '中心气压', value: `${curPt.pressure || tp.pressure} hPa`, sub: '历史路径实况回放' },
               { label: '移动方向 / 速度', value: `${tp.moveDir}`, sub: `${tp.moveSpeed} km/h` },
               { label: '风圈半径（7/10/12级）', value: `${tp.r7Km} / ${tp.r10Km} km`, sub: `12级风圈 ${tp.r12Km} km` },
             ],
@@ -1316,11 +1527,11 @@
             ],
             archiveItems: [
               { label: '台风名称 / 编号', value: `${tp.name}（${tp.code}）` },
-              { label: '强度等级', value: tp.level },
-              { label: '中心经纬度', value: `${tp.currentCoord[0].toFixed(2)}°N, ${tp.currentCoord[1].toFixed(2)}°E` },
+              { label: '影响评估', value: tp.summary || tp.statusText || '历史影响台风' },
+              { label: '起编时间', value: tp.startTime || '—' },
               { label: '风圈半径', value: `7级 ${tp.r7Km}km · 10级 ${tp.r10Km}km · 12级 ${tp.r12Km}km` },
             ],
-            trackRows: (tp.points || []).map((pt) => ({
+            trackRows: pts.map((pt) => ({
               phase: pt.phase,
               time: pt.time,
               level: pt.level,
@@ -1340,36 +1551,65 @@
       this._liveTimer = window.setInterval(() => {
         this.refreshDataset(false)
       }, 60000)
+      this._onCrossTabSync = () => {
+        this.refreshDataset(false)
+      }
+      window.addEventListener('storage', this._onCrossTabSync)
+      window.addEventListener('focus', this._onCrossTabSync)
     },
     beforeUnmount() {
       if (this._liveTimer) clearInterval(this._liveTimer)
+      if (this._replayTimer) clearInterval(this._replayTimer)
+      if (this._onCrossTabSync) {
+        window.removeEventListener('storage', this._onCrossTabSync)
+        window.removeEventListener('focus', this._onCrossTabSync)
+      }
       this.destroyMap()
     },
     watch: {
       layers: {
         deep: true,
         handler() {
+          if (!this.hasWeatherReplay && this.weatherReplayPlaying) this.stopWeatherReplay()
           this.renderOverlays()
         },
+      },
+      weatherReplayIdx() {
+        this.renderOverlays()
+      },
+      selectedTyphoonKey() {
+        this.renderOverlays()
+      },
+      drawerTab() {
+        this.drawerSearch = ''
+        this.drawerOnlyAlert = false
+      },
+      'drawerSubTab.river'(val) {
+        this.drawerSearch = ''
+        this.drawerOnlyAlert = false
+        if (val === 'section' && !this.layers.section) this.layers.section = true
+        if (val === 'flow' && !this.layers.flow) this.layers.flow = true
+        if (val === 'levee' && !this.layers.levee) this.layers.levee = true
+      },
+      'drawerSubTab.works'(val) {
+        this.drawerSearch = ''
+        this.drawerOnlyAlert = false
+        if (val === 'gate' && !this.layers.gate) this.layers.gate = true
+        if (val === 'pump' && !this.layers.allPumps) this.layers.allPumps = true
+      },
+      'drawerSubTab.rain'() {
+        this.drawerSearch = ''
+        this.drawerOnlyAlert = false
+      },
+      'drawerSubTab.media'() {
+        this.drawerSearch = ''
+        this.drawerOnlyAlert = false
       },
       infoPanelMode() {
         this.renderOverlays()
       },
       contourWindow() {
         this.renderOverlays()
-      },
-      'drawerSubTab.works'(val) {
-        if (val === 'gate' && !this.layers.gate) {
-          this.layers.gate = true
-        }
-        if (val === 'pump' && !this.layers.allPumps) {
-          this.layers.allPumps = true
-        }
-      },
-      'drawerSubTab.river'(val) {
-        if (val === 'section' && !this.layers.section) this.layers.section = true
-        if (val === 'flow' && !this.layers.flow) this.layers.flow = true
-        if (val === 'levee' && !this.layers.levee) this.layers.levee = true
       },
     },
     methods: {
@@ -1383,7 +1623,14 @@
       },
       refreshDataset(notify) {
         if (!SD) return
+        if (window.SpatialArchive && typeof window.SpatialArchive.reload === 'function') {
+          window.SpatialArchive.reload()
+        }
         this.dataset = SD.buildDataset(Date.now())
+        if (this.popup) {
+          // 若当前打开的工程或测站已被停用/隐藏，保持或安全回落，不抛空指针
+          if (!this.popupMeta) this.closePopup()
+        }
         this.renderOverlays()
         if (notify) ArcoVue.Message.success(`已同步最新实测水雨工情（${this.dataset.updatedAt}）`)
       },
@@ -1515,14 +1762,45 @@
       onLayerCheck(key) {
         if (this.layers[key] && !this.legendOpen) {
           this.legendOpen = true
+          this.crossOpen = false
           this.mapPanel = ''
         }
+      },
+      toggleCrossOpen() {
+        this.crossOpen = !this.crossOpen
+        if (this.crossOpen) {
+          this.legendOpen = false
+          this.mapPanel = ''
+        }
+      },
+      toggleWeatherReplayPlay() {
+        if (this.weatherReplayPlaying) {
+          this.stopWeatherReplay()
+          return
+        }
+        this.weatherReplayPlaying = true
+        const maxIdx = this.weatherReplayFrame.maxIdx || 8
+        this._replayTimer = window.setInterval(() => {
+          this.weatherReplayIdx = this.weatherReplayIdx >= maxIdx ? 0 : (this.weatherReplayIdx + 1)
+        }, 1200)
+      },
+      stopWeatherReplay() {
+        this.weatherReplayPlaying = false
+        if (this._replayTimer) {
+          clearInterval(this._replayTimer)
+          this._replayTimer = null
+        }
+      },
+      resetWeatherReplay() {
+        this.stopWeatherReplay()
+        this.weatherReplayIdx = 4
       },
       toggleMapPanel(kind) {
         this.mapPanel = this.mapPanel === kind ? '' : kind
         if (this.mapPanel) {
           this.layersOpen = false
           this.legendOpen = false
+          this.crossOpen = false
         }
       },
       toggleLayersDock() {
@@ -1531,7 +1809,10 @@
       },
       toggleLegendDock() {
         this.legendOpen = !this.legendOpen
-        if (this.legendOpen) this.mapPanel = ''
+        if (this.legendOpen) {
+          this.mapPanel = ''
+          this.crossOpen = false
+        }
       },
       setBasemap(mode) {
         this.basemap = mode
@@ -1657,6 +1938,7 @@
         this.popupPointFilter = 'all'
         this.popupView = 'chart'
         this.resCamIdx = 0
+        this.leveeSecCode = ''
         this.popup = { kind, key }
         this.renderOverlays()
         if (coordOrFly && this.map) {
@@ -1674,7 +1956,14 @@
       },
       closePopup() {
         this.popup = null
+        this.leveeSecCode = ''
         this.renderOverlays()
+      },
+      selectLeveeSection(rec) {
+        if (rec && rec.code) this.leveeSecCode = rec.code
+      },
+      onLeveeSecChange(code) {
+        if (code) this.leveeSecCode = String(code)
       },
       initMap() {
         if (!window.L || !this.$refs.mapCanvas || this.map) return
@@ -1762,10 +2051,13 @@
         this.riverGroup.clearLayers()
         this.markerGroup.clearLayers()
 
-        // 1. 气象实况图层（裁剪在余姚边界内）
+        // 1. 气象实况图层（裁剪在余姚边界内，支持历史时段回放）
+        const replayIdx = Number(this.weatherReplayIdx != null ? this.weatherReplayIdx : 4)
+        const replayDelta = replayIdx - 4
+        const replayIntensity = Math.max(0.35, 1.15 - Math.abs(replayDelta) * 0.14)
         if (l.contour && M.buildContourBands) {
-          const ratio = this.contourWindow === '1h' ? 0.35 : (this.contourWindow === '3h' ? 0.65 : 1.05)
-          const bands = M.buildContourBands(ratio)
+          const baseRatio = this.contourWindow === '1h' ? 0.35 : (this.contourWindow === '3h' ? 0.65 : 1.05)
+          const bands = M.buildContourBands(baseRatio * replayIntensity)
           bands.forEach((b) => {
             L.polygon(b.ring, {
               renderer: this.weatherRenderer,
@@ -1777,22 +2069,26 @@
           })
         }
         if (l.radar) {
+          const latShift = replayDelta * 0.022
+          const lngShift = -replayDelta * 0.036
           const blobs = [
-            { center: [29.93, 121.11], rad: [0.09, 0.12], color: '#00D166' },
-            { center: [29.90, 121.13], rad: [0.055, 0.08], color: '#F7BA1E' },
-            { center: [29.89, 121.12], rad: [0.032, 0.048], color: '#F53F3F' },
-            { center: [30.06, 121.22], rad: [0.06, 0.085], color: '#00D166' },
+            { center: [29.93 + latShift, 121.11 + lngShift], rad: [0.09, 0.12], color: '#00D166' },
+            { center: [29.90 + latShift, 121.13 + lngShift], rad: [0.055, 0.08], color: '#F7BA1E' },
+            { center: [29.89 + latShift, 121.12 + lngShift], rad: [0.032, 0.048], color: '#F53F3F' },
+            { center: [30.06 + latShift, 121.22 + lngShift], rad: [0.06, 0.085], color: '#00D166' },
           ]
           blobs.forEach((b) => {
             const pts = Array.from({ length: 24 }, (_, idx) => {
               const a = (idx / 24) * Math.PI * 2
               return [b.center[0] + Math.sin(a) * b.rad[0], b.center[1] + Math.cos(a) * b.rad[1]]
             })
-            L.polygon(pts, { renderer: this.weatherRenderer, stroke: false, fillColor: b.color, fillOpacity: 0.34, interactive: false }).addTo(this.weatherGroup)
+            L.polygon(pts, { renderer: this.weatherRenderer, stroke: false, fillColor: b.color, fillOpacity: Math.min(0.45, 0.34 * replayIntensity), interactive: false }).addTo(this.weatherGroup)
           })
         }
         if (l.cloud) {
-          const clouds = [{ c: [30.12, 121.05], r: [0.11, 0.16] }, { c: [29.92, 121.24], r: [0.13, 0.18] }]
+          const latShift = replayDelta * 0.025
+          const lngShift = -replayDelta * 0.042
+          const clouds = [{ c: [30.12 + latShift, 121.05 + lngShift], r: [0.11, 0.16] }, { c: [29.92 + latShift, 121.24 + lngShift], r: [0.13, 0.18] }]
           clouds.forEach((cl) => {
             const pts = Array.from({ length: 24 }, (_, idx) => {
               const a = (idx / 24) * Math.PI * 2
@@ -1805,81 +2101,82 @@
           M.syncYuyaoRainClip(this.weatherRenderer, this.yuyaoClipPoly, 'f2-sit-rain-clip')
         }
 
-        // 1b. 台风路径图层（不裁剪，完整显示海上至陆上路径、风圈及预报路径）
-        if (l.typhoonPath && this.typhoonGroup && Array.isArray(d.typhoonTracks)) {
-          d.typhoonTracks.forEach((tp) => {
-            const pts = tp.points || []
-            const obsPts = pts.filter((p) => p.observed)
-            const curPt = pts.find((p) => p.isCurrent) || obsPts[obsPts.length - 1]
-            const fcPts = (curPt ? [curPt] : []).concat(pts.filter((p) => !p.observed))
+        // 1b. 台风路径图层（支持多场次选择与逐时段历史回放）
+        if (l.typhoonPath && this.typhoonGroup && Array.isArray(d.typhoonTracks) && d.typhoonTracks.length) {
+          const tp = this.activeTyphoonTrack || d.typhoonTracks[0]
+          const pts = tp.points || []
+          const curIdx = Math.max(0, Math.min(Math.max(0, pts.length - 1), replayIdx))
+          const obsPts = pts.slice(0, curIdx + 1)
+          const curPt = pts[curIdx] || pts[0]
+          const fcPts = (curPt ? [curPt] : []).concat(pts.slice(curIdx + 1))
 
-            // 7级 / 10级 / 12级风圈（围绕当前台风中心）
-            if (curPt && curPt.coord) {
-              const rings = [
-                { r: (tp.r7Km || 220) * 1000, color: '#165DFF', dash: '6,5', fill: 0.04, label: '7级风圈' },
-                { r: (tp.r10Km || 65) * 1000, color: '#FF7D00', dash: '5,4', fill: 0.07, label: '10级风圈' },
-                { r: (tp.r12Km || 24) * 1000, color: '#F53F3F', dash: '4,3', fill: 0.11, label: '12级核心圈' },
-              ]
-              rings.forEach((rg) => {
-                L.circle(curPt.coord, {
-                  radius: rg.r,
-                  color: rg.color,
-                  weight: 1.3,
-                  dashArray: rg.dash,
-                  fillColor: rg.color,
-                  fillOpacity: rg.fill,
-                  interactive: false,
-                }).addTo(this.typhoonGroup)
-              })
-            }
-
-            if (obsPts.length >= 2) {
-              L.polyline(obsPts.map((p) => p.coord), {
-                color: '#165DFF',
-                weight: 3.2,
-                opacity: 0.9,
+          if (curPt && curPt.coord) {
+            const rings = [
+              { r: (tp.r7Km || 220) * 1000, color: '#165DFF', dash: '6,5', fill: 0.04, label: '7级风圈' },
+              { r: (tp.r10Km || 65) * 1000, color: '#FF7D00', dash: '5,4', fill: 0.07, label: '10级风圈' },
+              { r: (tp.r12Km || 24) * 1000, color: '#F53F3F', dash: '4,3', fill: 0.11, label: '12级核心圈' },
+            ]
+            rings.forEach((rg) => {
+              L.circle(curPt.coord, {
+                radius: rg.r,
+                color: rg.color,
+                weight: 1.3,
+                dashArray: rg.dash,
+                fillColor: rg.color,
+                fillOpacity: rg.fill,
                 interactive: false,
               }).addTo(this.typhoonGroup)
-            }
-            if (fcPts.length >= 2) {
-              L.polyline(fcPts.map((p) => p.coord), {
-                color: '#FF7D00',
-                weight: 2.8,
-                dashArray: '7,6',
-                opacity: 0.92,
-                interactive: false,
-              }).addTo(this.typhoonGroup)
-            }
-
-            pts.forEach((pt) => {
-              if (pt.isCurrent) {
-                const eyeHtml =
-                  `<div style="position:relative;display:flex;align-items:center;gap:5px;transform:translate(-14px,-14px);">` +
-                  `<svg width="28" height="28" viewBox="0 0 28 28" style="filter:drop-shadow(0 2px 6px rgba(245,63,63,0.45));flex:none;">` +
-                  `<circle cx="14" cy="14" r="11" fill="rgba(245,63,63,0.18)" stroke="#F53F3F" stroke-width="2"/>` +
-                  `<path d="M14 3.5a10.5 10.5 0 0 1 9.5 6.2M14 24.5a10.5 10.5 0 0 1-9.5-6.2" fill="none" stroke="#F53F3F" stroke-width="2.2" stroke-linecap="round"/>` +
-                  `<circle cx="14" cy="14" r="3.4" fill="#F53F3F" stroke="#fff" stroke-width="1.4"/>` +
-                  `</svg>` +
-                  `<span style="background:rgba(245,63,63,0.92);color:#fff;font-size:11px;font-weight:600;padding:2px 7px;border-radius:4px;white-space:nowrap;box-shadow:0 2px 6px rgba(0,0,0,0.18);">${tp.name}(${tp.code}) · ${tp.level}</span>` +
-                  `</div>`
-                const eyeMarker = L.marker(pt.coord, {
-                  icon: L.divIcon({ className: 'f2-typhoon-eye', html: eyeHtml, iconSize: [28, 28] }),
-                  zIndexOffset: 900,
-                }).addTo(this.typhoonGroup)
-                eyeMarker.bindTooltip(`${tp.name}（${tp.code}）当前中心 · ${pt.pressure}hPa / ${pt.windSpeed}m/s · 点击查看路径详情`)
-                eyeMarker.on('click', () => this.openPopup('typhoon', tp.key))
-              } else {
-                const cm = L.circleMarker(pt.coord, {
-                  radius: pt.observed ? 4.5 : 4,
-                  color: pt.color || '#165DFF',
-                  weight: 2,
-                  fillColor: pt.observed ? (pt.color || '#165DFF') : '#ffffff',
-                  fillOpacity: 1,
-                }).addTo(this.typhoonGroup)
-                cm.bindTooltip(`${tp.name} · ${pt.phase}（${pt.time}）<br/>${pt.level} · ${pt.pressure} hPa · ${pt.windSpeed} m/s`)
-                cm.on('click', () => this.openPopup('typhoon', tp.key))
-              }
             })
+          }
+
+          if (obsPts.length >= 2) {
+            L.polyline(obsPts.map((p) => p.coord), {
+              color: '#165DFF',
+              weight: 3.2,
+              opacity: 0.9,
+              interactive: false,
+            }).addTo(this.typhoonGroup)
+          }
+          if (fcPts.length >= 2) {
+            L.polyline(fcPts.map((p) => p.coord), {
+              color: '#FF7D00',
+              weight: 2.8,
+              dashArray: '7,6',
+              opacity: 0.92,
+              interactive: false,
+            }).addTo(this.typhoonGroup)
+          }
+
+          pts.forEach((pt, pIdx) => {
+            const isEye = pIdx === curIdx
+            if (isEye) {
+              const eyeHtml =
+                `<div style="position:relative;display:flex;align-items:center;gap:5px;transform:translate(-14px,-14px);">` +
+                `<svg width="28" height="28" viewBox="0 0 28 28" style="filter:drop-shadow(0 2px 6px rgba(245,63,63,0.45));flex:none;">` +
+                `<circle cx="14" cy="14" r="11" fill="rgba(245,63,63,0.18)" stroke="#F53F3F" stroke-width="2"/>` +
+                `<path d="M14 3.5a10.5 10.5 0 0 1 9.5 6.2M14 24.5a10.5 10.5 0 0 1-9.5-6.2" fill="none" stroke="#F53F3F" stroke-width="2.2" stroke-linecap="round"/>` +
+                `<circle cx="14" cy="14" r="3.4" fill="#F53F3F" stroke="#fff" stroke-width="1.4"/>` +
+                `</svg>` +
+                `<span style="background:rgba(245,63,63,0.92);color:#fff;font-size:11px;font-weight:600;padding:2px 7px;border-radius:4px;white-space:nowrap;box-shadow:0 2px 6px rgba(0,0,0,0.18);">${tp.name}(${tp.code}) · ${pt.level} · ${pt.phase}</span>` +
+                `</div>`
+              const eyeMarker = L.marker(pt.coord, {
+                icon: L.divIcon({ className: 'f2-typhoon-eye', html: eyeHtml, iconSize: [28, 28] }),
+                zIndexOffset: 900,
+              }).addTo(this.typhoonGroup)
+              eyeMarker.bindTooltip(`${tp.name}（${tp.code}）· ${pt.phase}（${pt.time}）· ${pt.pressure}hPa / ${pt.windSpeed}m/s · 点击查看路径详情`)
+              eyeMarker.on('click', () => this.openPopup('typhoon', tp.key))
+            } else {
+              const past = pIdx < curIdx
+              const cm = L.circleMarker(pt.coord, {
+                radius: past ? 4.5 : 4,
+                color: pt.color || '#165DFF',
+                weight: 2,
+                fillColor: past ? (pt.color || '#165DFF') : '#ffffff',
+                fillOpacity: 1,
+              }).addTo(this.typhoonGroup)
+              cm.bindTooltip(`${tp.name} · ${pt.phase}（${pt.time}）<br/>${pt.level} · ${pt.pressure} hPa · ${pt.windSpeed} m/s`)
+              cm.on('click', () => this.openPopup('typhoon', tp.key))
+            }
           })
         }
 
@@ -1920,14 +2217,40 @@
           d.levees.forEach((seg) => {
             if (seg.coords && seg.coords.length) {
               const isAct = activeKey === `levee:${seg.key}`
+              const baseWeight = isAct ? 7 : 5
               const pl = L.polyline(seg.coords, {
                 color: seg.color,
-                weight: isAct ? 7 : 5,
+                weight: baseWeight,
                 dashArray: isAct ? '' : '7,4',
                 opacity: 0.92,
                 interactive: true,
               }).addTo(this.riverGroup)
-              pl.bindTooltip(`${seg.name} · ${seg.risk}（水位 ${seg.level.toFixed(2)}m / 超高 ${seg.freeboard}m）`, { sticky: true })
+              const tipHtml =
+                `<div class="f2-levee-tip-card" style="--levee-accent:${seg.color};">` +
+                `<div class="f2-levee-tip-head">` +
+                `<span class="f2-levee-tip-name">${seg.name}</span>` +
+                `<span class="f2-levee-tip-badge">${seg.risk}</span>` +
+                `</div>` +
+                `<div class="f2-levee-tip-meta">${seg.parentName ? '所属：' + seg.parentName + ' · ' : ''}${seg.levelGrade} · 长 ${seg.lengthKm} km · ${seg.standard}</div>` +
+                `<div class="f2-levee-tip-rep">` +
+                `<div class="f2-levee-tip-rep-head">` +
+                `<span class="f2-levee-tip-rep-lbl">代表水位站</span>` +
+                `<span class="f2-levee-tip-rep-st">${seg.stationName}站</span>` +
+                `</div>` +
+                `<div class="f2-levee-tip-primary">` +
+                `<div class="f2-levee-tip-metric"><span>实测水位</span><strong class="is-accent">${seg.level.toFixed(2)} m</strong></div>` +
+                `<div class="f2-levee-tip-metric"><span>实时距堤顶</span><strong>${seg.freeboard.toFixed(2)} m</strong></div>` +
+                `</div>` +
+                `<div class="f2-levee-tip-sec">` +
+                (seg.repSectionName ? `<div class="f2-levee-tip-row"><span>关联断面</span><strong>${seg.repSectionName}</strong></div>` : '') +
+                `<div class="f2-levee-tip-row"><span>警戒 / 保证水位</span><strong>${seg.warn.toFixed(2)} / ${seg.ensure.toFixed(2)} m</strong></div>` +
+                `<div class="f2-levee-tip-row"><span>左 / 右岸堤顶</span><strong>${seg.crestLeft.toFixed(2)} / ${seg.crestRight.toFixed(2)} m</strong></div>` +
+                `</div>` +
+                `</div>` +
+                `</div>`
+              pl.bindTooltip(tipHtml, { sticky: true, direction: 'top', offset: [0, -10], opacity: 1, className: 'f2-levee-tooltip' })
+              pl.on('mouseover', () => pl.setStyle({ weight: isAct ? 8 : 6.5, opacity: 1 }))
+              pl.on('mouseout', () => pl.setStyle({ weight: baseWeight, opacity: 0.92 }))
               pl.on('click', () => this.openPopup('levee', seg.key))
             }
           })
@@ -2036,20 +2359,26 @@
 
         // 4. 点位图层（核心防汛骨架 + 方案简报重点对齐 + 分级显隐 + 高密度聚合 + 气泡防压盖）
         if (l.reservoir) {
-          d.reservoirs.forEach((r) => queuePin('reservoir', r.key, r.coord, {
-            name: r.name,
-            badge: r.online === false ? '离线' : r.status,
-            color: r.color,
-            offline: r.online === false,
-            isBrief: isBriefKeyObj('reservoir', r),
-            alertLv: alertLevelOf('reservoir', r),
-            lines: r.online === false
+          renderClusteredOrDots('reservoir', d.reservoirs || [], {
+            color: '#009A29',
+            label: '常规水库',
+            singleMinZoom: 12,
+            unpackMinZoom: 12.5,
+          }, (r) => {
+            const lines = r.online === false
               ? ['设备离线']
               : [
                 `实测水位：<strong>${r.level.toFixed(2)}m</strong>`,
-                `出库流量：<strong>${r.outflow}m³/s</strong>`,
-              ],
-          }))
+                ...(r.hasOutflow && r.outflow != null ? [`出库流量：<strong>${r.outflow}m³/s</strong>`] : []),
+              ]
+            return {
+              name: r.name,
+              badge: r.online === false ? '离线' : r.status,
+              color: r.color,
+              offline: r.online === false,
+              lines,
+            }
+          })
         }
         if (l.river) {
           renderClusteredOrDots('river', d.rivers || [], {
@@ -2080,7 +2409,7 @@
             alertLv: alertLevelOf('section', s),
             lines: s.online === false
               ? ['设备离线']
-              : [`断面水位：<strong>${s.level.toFixed(2)}m</strong>`, `最小超高 ${s.freeboard}m`],
+              : [`断面水位：<strong>${s.level.toFixed(2)}m</strong>`, `距堤顶 ${s.freeboard}m`],
           }))
         }
         if (l.flow) {
@@ -2113,7 +2442,7 @@
           }))
         }
         if (l.rain) {
-          renderClusteredOrDots('rain', d.rains || [], {
+          renderClusteredOrDots('rain', d.allRains || d.rains || [], {
             color: '#165DFF',
             label: '常规雨量站',
             singleMinZoom: 12,
@@ -2310,7 +2639,7 @@
           <div class="f2-sit-map-pane">
             <div ref="mapCanvas" class="f2-sit-map-canvas"></div>
 
-            <!-- 顶部左侧实况监测状态条 -->
+            <!-- 顶部左侧实况监测状态条 + 气象/台风历史回放条 -->
             <div class="f2-sit-top-bar">
               <div class="f2-sit-top-chip">
                 <span class="f2-sit-live-dot"></span>
@@ -2319,6 +2648,24 @@
                   <template #icon><icon-refresh /></template>
                   刷新
                 </a-button>
+              </div>
+              <div v-if="hasWeatherReplay" class="f2-sit-top-chip">
+                <span style="font-weight:600;color:#165DFF;">气象回放</span>
+                <a-select
+                  v-if="layers.typhoonPath && dataset.typhoonTracks && dataset.typhoonTracks.length"
+                  :model-value="activeTyphoonTrack ? activeTyphoonTrack.key : ''"
+                  size="mini"
+                  style="width:140px;"
+                  @change="(val) => { selectedTyphoonKey = val }"
+                >
+                  <a-option v-for="tp in dataset.typhoonTracks" :key="tp.key" :value="tp.key">{{ tp.name }}({{ tp.code }})</a-option>
+                </a-select>
+                <a-button size="mini" :type="weatherReplayPlaying ? 'primary' : 'outline'" @click="toggleWeatherReplayPlay">
+                  {{ weatherReplayPlaying ? '暂停' : '回放' }}
+                </a-button>
+                <input v-model.number="weatherReplayIdx" type="range" :min="0" :max="weatherReplayFrame.maxIdx" step="1" aria-label="气象与台风历史回放进度" style="width:96px;accent-color:#165DFF;" />
+                <span class="f2-sub-meta" style="min-width:98px;">{{ weatherReplayFrame.label }}</span>
+                <a-button size="mini" type="text" @click="resetWeatherReplay">重置</a-button>
               </div>
             </div>
 
@@ -2353,7 +2700,7 @@
               <button type="button" :class="{ 'is-on': layersOpen }" @click="toggleLayersDock"><i class="pro-fa-icon fa-sharp fa-light fa-layer-group"></i><span>图层</span></button>
               <button type="button" :class="{ 'is-on': mapPanel === 'base' }" @click="toggleMapPanel('base')"><i class="pro-fa-icon fa-sharp fa-light fa-map"></i><span>底图</span></button>
               <button type="button" :class="{ 'is-on': mapPanel === 'tools' }" @click="toggleMapPanel('tools')"><i class="pro-fa-icon fa-sharp fa-light fa-ruler-combined"></i><span>工具</span></button>
-              <button type="button" :class="{ 'is-on': crossOpen }" @click="crossOpen = !crossOpen"><i class="pro-fa-icon fa-sharp fa-light fa-chart-area"></i><span>纵剖面</span></button>
+              <button type="button" :class="{ 'is-on': crossOpen }" @click="toggleCrossOpen"><i class="pro-fa-icon fa-sharp fa-light fa-chart-area"></i><span>纵剖面</span></button>
               <button type="button" @click="resetMapView"><i class="pro-fa-icon fa-sharp fa-light fa-arrows-rotate"></i><span>复位</span></button>
               <button type="button" :class="{ 'is-on': legendOpen }" @click="toggleLegendDock"><i class="pro-fa-icon fa-sharp fa-light fa-list"></i><span>图例</span></button>
             </div>
@@ -2390,17 +2737,17 @@
                     </a-radio-group>
                   </div>
                 </div>
-                <div v-if="!hasActiveClusters" class="f2-sit-panel-mode">
-                  <div class="f2-sit-panel-mode-head">
-                    <span>站点信息面板</span>
-                    <span class="f2-sub-meta">缩放 L{{ currentZoom }}</span>
-                  </div>
-                  <a-radio-group v-model="infoPanelMode" type="button" size="mini" style="width:100%;">
-                    <a-radio value="focus" style="flex:1;text-align:center;">重点/异常</a-radio>
-                    <a-radio value="all" style="flex:1;text-align:center;">全部</a-radio>
-                    <a-radio value="none" style="flex:1;text-align:center;">隐藏</a-radio>
-                  </a-radio-group>
+              </div>
+              <div v-if="!hasActiveClusters" class="f2-sit-panel-mode">
+                <div class="f2-sit-panel-mode-head">
+                  <span>站点信息面板</span>
+                  <span class="f2-sub-meta">缩放 L{{ currentZoom }}</span>
                 </div>
+                <a-radio-group v-model="infoPanelMode" type="button" size="mini" style="width:100%;">
+                  <a-radio value="focus" style="flex:1;text-align:center;">重点/异常</a-radio>
+                  <a-radio value="all" style="flex:1;text-align:center;">全部</a-radio>
+                  <a-radio value="none" style="flex:1;text-align:center;">隐藏</a-radio>
+                </a-radio-group>
               </div>
             </aside>
 
@@ -2527,7 +2874,7 @@
                     </div>
                   </div>
                   <div v-if="layers.typhoonPath" class="f2-legend-group f2-legend-group--wide">
-                    <div class="f2-legend-row"><span class="f2-layer-name">台风路径（{{ dataset.typhoonTracks && dataset.typhoonTracks[0] ? dataset.typhoonTracks[0].name + ' ' + dataset.typhoonTracks[0].code : '烟花' }}）</span></div>
+                    <div class="f2-legend-row"><span class="f2-layer-name">台风历史回放（{{ activeTyphoonTrack ? activeTyphoonTrack.name + ' ' + activeTyphoonTrack.code : '灿都' }}）</span></div>
                     <div class="f2-legend-row"><span style="display:inline-block;width:16px;height:2.5px;background:#165DFF;margin-right:6px;vertical-align:middle;"></span>实测路径</div>
                     <div class="f2-legend-row"><span style="display:inline-block;width:16px;border-top:2.5px dashed #FF7D00;margin-right:6px;vertical-align:middle;"></span>预报路径</div>
                     <div class="f2-legend-row"><span class="f2-legend-dot" style="background:#F53F3F;"></span>当前台风中心</div>
@@ -2602,30 +2949,23 @@
                   </a-table>
                 </template>
 
-                <!-- 应急资源弹窗（复用统一 .f2-popup-kpis + 基础台账） -->
+                <!-- 应急资源弹窗（精简基础台账，不重复展示静态 KPI） -->
                 <template v-else-if="['warehouse', 'shelter', 'flood', 'keyobj'].includes(popupMeta.kind)">
-                  <div class="f2-popup-kpis">
+                  <div v-if="popupMeta.kpis && popupMeta.kpis.length" class="f2-popup-kpis">
                     <div v-for="(k, ki) in popupMeta.kpis" :key="ki" class="f2-popup-kpi">
                       <div class="f2-popup-kpi-label">{{ k.label }}</div>
-                      <div class="f2-popup-kpi-val">
-                        <span>{{ k.value }}</span>
-                        <a-tag
-                          v-if="ki === 0 && popupMeta.statusTag && ['reservoir', 'river', 'section', 'flow', 'rain', 'tide', 'station'].includes(popupMeta.kind)"
-                          size="small"
-                          :color="popupMeta.statusTag.color"
-                        >{{ popupMeta.statusTag.text }}</a-tag>
-                      </div>
-                      <div class="f2-popup-kpi-sub">{{ k.sub }}</div>
+                      <div class="f2-popup-kpi-val"><span>{{ k.value }}</span></div>
+                      <div v-if="k.sub" class="f2-popup-kpi-sub">{{ k.sub }}</div>
                     </div>
                   </div>
-                  <a-descriptions :column="1" bordered size="mini">
+                  <a-descriptions :column="2" bordered size="mini">
                     <a-descriptions-item v-for="(it, idx) in popupMeta.archiveItems" :key="idx" :label="it.label">{{ it.value }}</a-descriptions-item>
                   </a-descriptions>
                 </template>
 
                 <!-- 通用水雨工情与防洪工程弹窗（水库 / 水位站 / 断面 / 流量 / 雨量 / 潮位 / 水闸 / 泵站 / 堤防） -->
                 <template v-else>
-                  <div class="f2-popup-kpis">
+                  <div v-if="popupMeta.kpis && popupMeta.kpis.length" class="f2-popup-kpis">
                     <div v-for="(k, ki) in popupMeta.kpis" :key="ki" class="f2-popup-kpi">
                       <div class="f2-popup-kpi-label">{{ k.label }}</div>
                       <div class="f2-popup-kpi-val">
@@ -2636,7 +2976,7 @@
                           :color="popupMeta.statusTag.color"
                         >{{ popupMeta.statusTag.text }}</a-tag>
                       </div>
-                      <div class="f2-popup-kpi-sub">{{ k.sub }}</div>
+                      <div v-if="k.sub" class="f2-popup-kpi-sub">{{ k.sub }}</div>
                     </div>
                   </div>
 
@@ -2673,10 +3013,6 @@
 
                     <template v-if="popupView === 'chart'">
                       <template v-if="popupMeta.kind === 'reservoir' && popupMeta.triadSpecs">
-                        <div v-if="popupMeta.primarySourceNote" class="f2-source-banner">
-                          <span>数据来源于关联水库主测站：<strong>{{ popupMeta.primarySourceNote.name }}（{{ popupMeta.primarySourceNote.code }}）</strong></span>
-                          <a-link @click="focusAndOpenStationCode(popupMeta.primarySourceNote.code)">查看主测站详情 &gt;</a-link>
-                        </div>
                         <div class="f2-sub-meta" style="margin-bottom:4px;">水库实测降雨—出库流量—库水位三联同步过程</div>
                         <forecast2-g2-chart v-if="popupMeta.triadSpecs.rainSpec" :key="'res-r-' + popup.key + '-' + popupWindow + '-' + popupStep" :spec="popupMeta.triadSpecs.rainSpec" :height="112" aria-label="水库面雨量过程" />
                         <forecast2-g2-chart v-if="popupMeta.triadSpecs.flowSpec" :key="'res-f-' + popup.key + '-' + popupWindow + '-' + popupStep" :spec="popupMeta.triadSpecs.flowSpec" :height="152" aria-label="水库出库流量过程" />
@@ -2692,8 +3028,7 @@
                         </div>
                       </template>
                       <div v-else-if="popupMeta.pointTypes && !popupMeta.pointTypes.length" class="f2-popup-empty">
-                        <span>该测站在「水雨情测站」中暂未启用任何监测指标。</span>
-                        <a-button v-if="popupMeta.stationArchiveUrl" size="mini" type="outline" @click="openStationArchive">前往配置</a-button>
+                        <span>该测站暂未启用监测指标，可在右上角「测站档案」中配置</span>
                       </div>
                       <template v-else>
                         <forecast2-g2-chart v-if="popupMeta.spec" :spec="popupMeta.spec" :height="popupMeta.auxSpec ? 172 : 220" aria-label="实测监测过程曲线" />
@@ -2711,33 +3046,28 @@
                         <a-table-column v-for="col in popupMeta.tableCols" :key="col.dataIndex" :title="col.title" :data-index="col.dataIndex" :width="col.width" />
                       </template>
                     </a-table>
-
-                    <!-- 堤防沿线断面实时水位校核 -->
-                    <template v-if="popupMeta.leveeSecChecks && popupMeta.leveeSecChecks.length">
-                      <div style="font-weight:600;font-size:12px;margin:10px 0 6px;">沿线断面实时水位校核（点击断面查看测站）</div>
-                      <a-table :data="popupMeta.leveeSecChecks" :bordered="false" :pagination="false" size="mini">
-                        <template #columns>
-                          <a-table-column title="断面" :width="110">
-                            <template #cell="{ record }">
-                              <a-link v-if="record.stationKey" @click="focusAndOpen('river', record.stationKey, true)">{{ record.name }}</a-link>
-                              <span v-else>{{ record.name }}</span>
-                            </template>
-                          </a-table-column>
-                          <a-table-column title="实测水位" :width="85"><template #cell="{ record }">{{ record.curMax }}m</template></a-table-column>
-                          <a-table-column title="左右岸顶" :width="95"><template #cell="{ record }">{{ record.leftCrest }}/{{ record.rightCrest }}m</template></a-table-column>
-                          <a-table-column title="实时超高" :width="80"><template #cell="{ record }">{{ record.freeboard }}m</template></a-table-column>
-                          <a-table-column title="风险分级" :width="105">
-                            <template #cell="{ record }">
-                              <a-tag size="small" :color="(record.riskMeta && record.riskMeta.tagColor) || 'arcoblue'">{{ record.riskMeta ? record.riskMeta.risk : '' }}</a-tag>
-                            </template>
-                          </a-table-column>
-                        </template>
-                      </a-table>
-                    </template>
                   </template>
 
                   <!-- Tab B: 工程剖面 SVG + 闸孔/机组工况 + 潮位口门窗 + 完整工程档案 -->
                   <template v-else-if="popupTab === 'archive'">
+                    <div v-if="popupMeta.kind === 'levee' && popupMeta.leveeSecChecks && popupMeta.leveeSecChecks.length" class="f2-levee-sec-bar">
+                      <div class="f2-levee-sec-picker">
+                        <span class="f2-levee-sec-label">关联断面：</span>
+                        <a-radio-group
+                          :model-value="popupMeta.activeLeveeSec ? popupMeta.activeLeveeSec.code : ''"
+                          type="button"
+                          size="mini"
+                          @change="onLeveeSecChange"
+                        >
+                          <a-radio v-for="sec in popupMeta.leveeSecChecks" :key="sec.code" :value="sec.code">
+                            {{ sec.name }}
+                          </a-radio>
+                        </a-radio-group>
+                      </div>
+                      <a-tag v-if="popupMeta.activeLeveeSec && popupMeta.activeLeveeSec.riskMeta" size="small" :color="popupMeta.activeLeveeSec.riskMeta.tagColor || 'arcoblue'">
+                        {{ popupMeta.activeLeveeSec.riskMeta.risk }}
+                      </a-tag>
+                    </div>
                     <div v-if="popupMeta.svgHtml" class="f2-svg-stage" v-html="popupMeta.svgHtml"></div>
 
                     <div v-if="popupMeta.holeList && popupMeta.holeList.length" class="f2-pump-unit-grid">
@@ -2778,6 +3108,23 @@
                     <a-descriptions :column="2" bordered size="mini">
                       <a-descriptions-item v-for="(it, idx) in popupMeta.archiveItems" :key="idx" :label="it.label">{{ it.value }}</a-descriptions-item>
                     </a-descriptions>
+
+                    <template v-if="popupMeta.kind === 'reservoir' && popupMeta.resChecks && popupMeta.resChecks.length">
+                      <div class="f2-sub-meta" style="margin:10px 0 6px;font-weight:600;color:var(--color-text-1);">6 项实时安全与控运校核</div>
+                      <a-table :data="popupMeta.resChecks" :bordered="false" :pagination="false" size="mini">
+                        <template #columns>
+                          <a-table-column title="校核项" data-index="name" :width="130" />
+                          <a-table-column title="控制要求" data-index="expected" :width="105" />
+                          <a-table-column title="实测情况" data-index="actual" :width="105" />
+                          <a-table-column title="结果" :width="72">
+                            <template #cell="{ record }">
+                              <a-tag size="mini" :color="record.status === '超限' ? 'red' : (record.status === '待核对' ? 'orange' : 'green')">{{ record.status }}</a-tag>
+                            </template>
+                          </a-table-column>
+                          <a-table-column title="说明" data-index="note" />
+                        </template>
+                      </a-table>
+                    </template>
                   </template>
 
                   <!-- Tab B2 (测站融合): 关联断面 / 口门窗口与断面 -->
@@ -2807,16 +3154,31 @@
                       </a-descriptions>
                     </template>
                     <div v-else-if="!(popupMeta.tideWindows && popupMeta.tideWindows.length)" class="f2-popup-empty">
-                      <span>该测站尚未关联断面</span>
-                      <a-button v-if="popupMeta.stationArchiveUrl" size="mini" type="outline" @click="openStationArchive">前往「水雨情测站」关联断面</a-button>
+                      <span>该测站尚未关联断面，可在右上角「测站档案」中维护</span>
                     </div>
                   </template>
 
-                  <!-- Tab D2 (测站融合): 详细信息 -->
+                  <!-- Tab D2 (测站融合): 详细信息（台账独有字段 + 设备通道明细） -->
                   <template v-else-if="popupTab === 'info'">
                     <a-descriptions :column="2" bordered size="mini">
                       <a-descriptions-item v-for="(it, idx) in popupMeta.infoItems" :key="idx" :label="it.label">{{ it.value }}</a-descriptions-item>
                     </a-descriptions>
+                    <template v-if="popupMeta.deviceRows && popupMeta.deviceRows.length">
+                      <div class="f2-sub-meta" style="margin:10px 0 6px;font-weight:600;color:var(--color-text-1);">监测设备通道（{{ popupMeta.deviceRows.length }}）</div>
+                      <a-table :data="popupMeta.deviceRows" :bordered="false" :pagination="false" size="mini">
+                        <template #columns>
+                          <a-table-column title="设备名称" data-index="name" />
+                          <a-table-column title="设备编码" data-index="sid" :width="115" />
+                          <a-table-column title="测项" :width="72">
+                            <template #cell="{ record }"><a-tag size="small" :color="record.typeColor">{{ record.typeLabel }}</a-tag></template>
+                          </a-table-column>
+                          <a-table-column title="最新测值" data-index="latestValue" :width="96" />
+                          <a-table-column title="状态" :width="72">
+                            <template #cell="{ record }"><a-tag size="small" :color="record.stateColor">{{ record.stateLabel }}</a-tag></template>
+                          </a-table-column>
+                        </template>
+                      </a-table>
+                    </template>
                   </template>
 
                   <!-- Tab C (水库): 水位库容曲线 -->
@@ -2846,11 +3208,9 @@
                       </div>
                       <div v-if="popupMeta.curCam" v-html="videoSceneSvg(popupMeta.curCam.name, popupMeta.curCam.ptz, popupMeta.curCam.state !== 'off', false)"></div>
                     </template>
-                    <div v-else-if="['river', 'section', 'flow', 'rain', 'tide', 'station'].includes(popupMeta.kind)" class="f2-popup-empty">
-                      <span>该测站尚未关联视频监控</span>
-                      <a-button v-if="popupMeta.stationArchiveUrl" size="mini" type="outline" @click="openStationArchive">前往「水雨情测站」关联视频</a-button>
+                    <div v-else class="f2-popup-empty">
+                      <span>{{ ['river', 'section', 'flow', 'rain', 'tide', 'station'].includes(popupMeta.kind) ? '该测站暂未关联视频监控，可在右上角「测站档案」中维护' : '该工程暂未关联视频监控' }}</span>
                     </div>
-                    <div v-else v-html="videoSceneSvg(popupMeta.title + ' · 现场实时监控', '工程与水情在线监控', true, false)"></div>
                   </template>
                 </template>
               </div>
@@ -2936,13 +3296,13 @@
                         <strong class="f2-sit-strip-val" style="color:#F53F3F;">{{ analytics.river.overEnsure }}/{{ analytics.river.overWarn }}<small>站</small></strong>
                         <span class="f2-sit-strip-sub">监测 {{ analytics.river.total }} 站</span>
                       </div>
-                      <div class="f2-sit-strip-item">
+                      <div class="f2-sit-strip-item is-click" :title="'查看 ' + analytics.river.maxName + '站'" @click="focusAndOpenStationCode((dataset.rivers.find((r) => r.name === analytics.river.maxName) || {}).code)">
                         <span class="f2-sit-strip-lbl">最高水位</span>
                         <strong class="f2-sit-strip-val">{{ analytics.river.maxLevel }}<small>m</small></strong>
                         <span class="f2-sit-strip-sub">{{ analytics.river.maxName }}站</span>
                       </div>
-                      <div class="f2-sit-strip-item">
-                        <span class="f2-sit-strip-lbl">最小超高</span>
+                      <div class="f2-sit-strip-item is-click" :title="'查看 ' + analytics.river.minFreeName + '站'" @click="focusAndOpenStationCode((dataset.rivers.find((r) => r.name === analytics.river.minFreeName) || {}).code)">
+                        <span class="f2-sit-strip-lbl" title="有效堤顶高程减去实时水位">最小距堤顶</span>
                         <strong class="f2-sit-strip-val">{{ analytics.river.minFree }}<small>m</small></strong>
                         <span class="f2-sit-strip-sub">{{ analytics.river.minFreeName }}站</span>
                       </div>
@@ -2984,12 +3344,12 @@
                         <strong class="f2-sit-strip-val">{{ analytics.tide.canDrain }}/{{ analytics.tide.blocked }}<small>站</small></strong>
                         <span class="f2-sit-strip-sub">离线 {{ analytics.tide.offlineCnt }} · 共 {{ analytics.tide.total }}</span>
                       </div>
-                      <div class="f2-sit-strip-item">
+                      <div class="f2-sit-strip-item is-click" :title="'查看 ' + analytics.tide.maxName" @click="focusAndOpenStationCode((dataset.tides.find((t) => t.name === analytics.tide.maxName) || {}).code)">
                         <span class="f2-sit-strip-lbl">最高潮位</span>
                         <strong class="f2-sit-strip-val" style="color:#FF7D00;">{{ analytics.tide.maxTide }}<small>m</small></strong>
                         <span class="f2-sit-strip-sub">{{ analytics.tide.maxName }}</span>
                       </div>
-                      <div class="f2-sit-strip-item">
+                      <div class="f2-sit-strip-item is-click" :title="'查看 ' + analytics.tide.bestDiffName" @click="focusAndOpenStationCode((dataset.tides.find((t) => t.name === analytics.tide.bestDiffName) || {}).code)">
                         <span class="f2-sit-strip-lbl">最大水头差</span>
                         <strong class="f2-sit-strip-val">{{ analytics.tide.bestDiff >= 0 ? '+' : '' }}{{ analytics.tide.bestDiff }}<small>m</small></strong>
                         <span class="f2-sit-strip-sub">{{ analytics.tide.bestDiffName }}</span>
@@ -3046,7 +3406,7 @@
                         <template #cell="{ record }">{{ record.storagePct }}%</template>
                       </a-table-column>
                       <a-table-column title="出库(m³/s)" :width="76">
-                        <template #cell="{ record }">{{ record.outflow }}</template>
+                        <template #cell="{ record }">{{ record.outflow != null ? record.outflow : '-' }}</template>
                       </a-table-column>
                       <a-table-column title="状态" :width="62">
                         <template #cell="{ record }"><a-tag size="mini" :color="record.online === false ? 'gray' : (record.status === '超设计' ? 'red' : (record.status === '超汛限' ? 'orange' : 'green'))">{{ record.status }}</a-tag></template>
@@ -3068,7 +3428,7 @@
                     <div class="f2-sit-strip-item">
                       <span class="f2-sit-strip-lbl">超保/超警</span>
                       <strong class="f2-sit-strip-val" style="color:#FF7D00;">{{ analytics.river.overEnsure }}/{{ analytics.river.overWarn }}<small>站</small></strong>
-                      <span class="f2-sit-strip-sub">正常 {{ analytics.river.normal }} 站</span>
+                      <span class="f2-sit-strip-sub">正常 {{ analytics.river.normal }} · 离线 {{ analytics.river.offline }}</span>
                     </div>
                     <div class="f2-sit-strip-item">
                       <span class="f2-sit-strip-lbl">最高水位</span>
@@ -3076,7 +3436,7 @@
                       <span class="f2-sit-strip-sub">{{ analytics.river.maxName }}站</span>
                     </div>
                     <div class="f2-sit-strip-item">
-                      <span class="f2-sit-strip-lbl">最小超高</span>
+                      <span class="f2-sit-strip-lbl" title="有效堤顶高程减去实时水位">最小距堤顶</span>
                       <strong class="f2-sit-strip-val">{{ analytics.river.minFree }}<small>m</small></strong>
                       <span class="f2-sit-strip-sub">{{ analytics.river.minFreeName }}站</span>
                     </div>
@@ -3088,7 +3448,7 @@
                       <span class="f2-sit-strip-sub">共 {{ analytics.section.total }} 断面</span>
                     </div>
                     <div class="f2-sit-strip-item">
-                      <span class="f2-sit-strip-lbl">最薄弱超高</span>
+                      <span class="f2-sit-strip-lbl" title="有效堤顶高程减去实时水位">最小距堤顶</span>
                       <strong class="f2-sit-strip-val">{{ analytics.section.minFree }}<small>m</small></strong>
                       <span class="f2-sit-strip-sub">{{ analytics.section.minFreeName }}</span>
                     </div>
@@ -3114,7 +3474,7 @@
                     <div class="f2-sit-strip-item">
                       <span class="f2-sit-strip-lbl">风险堤段</span>
                       <strong class="f2-sit-strip-val" style="color:#FF7D00;">{{ analytics.levee.riskCnt }}/{{ analytics.levee.total }}<small>段</small></strong>
-                      <span class="f2-sit-strip-sub">最小超高 {{ analytics.levee.minFree }}m</span>
+                      <span class="f2-sit-strip-sub">最小距堤顶 {{ analytics.levee.minFree }}m</span>
                     </div>
                   </div>
 
@@ -3132,7 +3492,7 @@
                     @row-click="(r) => focusAndOpen(drawerSubTab.river === 'station' ? 'river' : drawerSubTab.river, r.key, r.coord)"
                   >
                     <template #columns>
-                      <a-table-column :title="drawerSubTab.river === 'levee' ? '堤防段' : '站点/断面'" :width="120">
+                      <a-table-column :title="drawerSubTab.river === 'levee' ? '堤防段' : '站点/断面'" :width="116">
                         <template #cell="{ record }">
                           <a-link>{{ record.name }}</a-link>
                           <div v-if="drawerSubTab.river === 'levee'" class="f2-sub-meta">{{ record.lengthKm }}km · {{ record.levelGrade }}</div>
@@ -3141,7 +3501,7 @@
                       <a-table-column :title="drawerSubTab.river === 'flow' ? '流量(m³/s)' : '实测(m)'" :width="68">
                         <template #cell="{ record }"><strong>{{ drawerSubTab.river === 'flow' ? record.flow : record.level.toFixed(2) }}</strong></template>
                       </a-table-column>
-                      <a-table-column :title="drawerSubTab.river === 'flow' ? '预警值' : (drawerSubTab.river === 'levee' ? '超高(m)' : '警 / 保')" :width="78">
+                      <a-table-column :title="drawerSubTab.river === 'flow' ? '预警值' : (drawerSubTab.river === 'levee' ? '距堤顶(m)' : '警 / 保')" :width="84">
                         <template #cell="{ record }">
                           <template v-if="drawerSubTab.river === 'flow'">{{ record.warnFlow }}</template>
                           <template v-else-if="drawerSubTab.river === 'levee'">{{ record.freeboard }}m</template>
@@ -3358,8 +3718,8 @@
                 <a-tab-pane key="emergency" title="应急">
                   <div class="f2-sit-stat-strip is-2" v-if="analytics.media" style="margin-bottom:6px;">
                     <div class="f2-sit-strip-item">
-                      <span class="f2-sit-strip-lbl">仓/避灾/重点</span>
-                      <strong class="f2-sit-strip-val">{{ analytics.media.emWh }}/{{ analytics.media.emSh }}/{{ analytics.media.emKo }}</strong>
+                      <span class="f2-sit-strip-lbl">仓/避/涝/重点</span>
+                      <strong class="f2-sit-strip-val">{{ analytics.media.emWh }}/{{ analytics.media.emSh }}/{{ dataset.floods.length }}/{{ analytics.media.emKo }}</strong>
                       <span class="f2-sit-strip-sub">共 {{ analytics.media.emTotal }} 处台账</span>
                     </div>
                     <div class="f2-sit-strip-item">

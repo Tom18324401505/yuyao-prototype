@@ -79,7 +79,7 @@
         riverZoneName: '南部山区',
         townshipKey: 'town-ln',
         townshipName: '梁弄镇',
-        stationCodes: ['70304400'],
+        stationCodes: ['70305900'],
         groupIds: ['grp-reservoir'],
         longitude: 121.08924,
         latitude: 29.92781,
@@ -339,6 +339,37 @@
         status: 'enabled',
       },
       {
+        id: 'CAM-YY-02',
+        externalCode: '6682b3caa7ca4946b1ff0d943b1e0002',
+        sourcePlatform: SOURCE_PLATFORM,
+        deviceType: 'bullet',
+        capabilities: { ptz: false, playback: true, audio: false },
+        onlineStatus: 'online',
+        selfCheckStatus: 'normal',
+        selfCheckMsg: '码流正常 · 25fps',
+        lastSyncAt: '2026-12-12 14:45:00',
+        videoName: '姚江干流-永思桥断面（右岸）',
+        orgName: '余姚市水文站',
+        objectType: 'section',
+        objectId: 'sec-yj-01',
+        objectName: '永思桥断面',
+        category: '河道断面/水尺',
+        riverZoneKey: 'rz-upper',
+        riverZoneName: '上河区',
+        townshipKey: 'town-mz',
+        townshipName: '马渚镇',
+        stationCodes: ['7030BG08'],
+        groupIds: ['grp-mainstream'],
+        longitude: 121.05390,
+        latitude: 30.04805,
+        isFrontendVisible: true,
+        isFocus: false,
+        managerName: '吴志强',
+        remark: '永思桥右岸堤坡与水尺视角',
+        sceneType: 'river',
+        status: 'enabled',
+      },
+      {
         id: 'CAM-YY-03',
         externalCode: '6682b3caa7ca4946b1ff0d943b1e0003',
         sourcePlatform: SOURCE_PLATFORM,
@@ -366,6 +397,37 @@
         isFocus: false,
         managerName: '吴志强',
         remark: '与开丰桥测站联动，叠加实时水位',
+        sceneType: 'river',
+        status: 'enabled',
+      },
+      {
+        id: 'CAM-YY-04',
+        externalCode: '6682b3caa7ca4946b1ff0d943b1e0004',
+        sourcePlatform: SOURCE_PLATFORM,
+        deviceType: 'bullet',
+        capabilities: { ptz: false, playback: true, audio: false },
+        onlineStatus: 'offline',
+        selfCheckStatus: 'warning',
+        selfCheckMsg: '设备离线 · 供电检修',
+        lastSyncAt: '2026-12-12 14:45:00',
+        videoName: '姚江干流-开丰桥断面（下游）',
+        orgName: '余姚市水文站',
+        objectType: 'section',
+        objectId: 'sec-yj-03',
+        objectName: '开丰桥断面',
+        category: '河道断面/水尺',
+        riverZoneKey: 'rz-upper',
+        riverZoneName: '上河区',
+        townshipKey: 'town-lj',
+        townshipName: '兰江街道',
+        stationCodes: ['70304100'],
+        groupIds: ['grp-mainstream'],
+        longitude: 121.11855,
+        latitude: 30.03612,
+        isFrontendVisible: true,
+        isFocus: false,
+        managerName: '吴志强',
+        remark: '开丰桥下游行洪断面监测',
         sceneType: 'river',
         status: 'enabled',
       },
@@ -444,7 +506,7 @@
         videoName: '姚江大闸-闸上候潮排涝球机',
         orgName: '姚江大闸管理处',
         objectType: 'sluice',
-        objectId: '5',
+        objectId: '14',
         objectName: '姚江大闸',
         category: '闸门/闸上下游',
         riverZoneKey: 'rz-east',
@@ -475,7 +537,7 @@
         videoName: '姚江大闸-闸下外江潮位枪机',
         orgName: '姚江大闸管理处',
         objectType: 'sluice',
-        objectId: '5',
+        objectId: '14',
         objectName: '姚江大闸',
         category: '闸门/闸上下游',
         riverZoneKey: 'rz-east',
@@ -490,6 +552,99 @@
         isFocus: false,
         managerName: '林建军',
         remark: '外江潮位顶托监测点',
+        sceneType: 'river',
+        status: 'enabled',
+      },
+      {
+        id: 'CAM-LV-01',
+        externalCode: '6682b3caa7ca4946b1ff0d943b1e0101',
+        sourcePlatform: SOURCE_PLATFORM,
+        deviceType: 'dome',
+        capabilities: { ptz: true, playback: true, audio: false },
+        onlineStatus: 'online',
+        selfCheckStatus: 'normal',
+        selfCheckMsg: '码流正常 · 25fps',
+        lastSyncAt: '2026-12-12 14:45:00',
+        videoName: '姚江干流左岸堤防-余姚城区防洪墙球机',
+        orgName: '余姚市河道管理中心',
+        objectType: 'levee',
+        objectId: '11',
+        objectName: '姚江干流左岸堤防',
+        category: '河道断面/水尺',
+        riverZoneKey: 'zone-syj',
+        riverZoneName: '上姚江',
+        townshipKey: 'tw-ym',
+        townshipName: '阳明街道',
+        stationCodes: ['70304400'],
+        groupIds: ['grp-mainstream'],
+        longitude: 121.15880,
+        latitude: 30.04560,
+        isFrontendVisible: true,
+        isFocus: true,
+        managerName: '吴志强',
+        remark: '余姚城区段防洪墙迎水侧及余姚站水尺联动监视',
+        sceneType: 'river',
+        status: 'enabled',
+      },
+      {
+        id: 'CAM-LV-02',
+        externalCode: '6682b3caa7ca4946b1ff0d943b1e0102',
+        sourcePlatform: SOURCE_PLATFORM,
+        deviceType: 'bullet',
+        capabilities: { ptz: false, playback: true, audio: false },
+        onlineStatus: 'online',
+        selfCheckStatus: 'normal',
+        selfCheckMsg: '码流正常 · 25fps',
+        lastSyncAt: '2026-12-12 14:45:00',
+        videoName: '姚江干流右岸堤防-丈亭低洼堤段枪机',
+        orgName: '余姚市河道管理中心',
+        objectType: 'levee',
+        objectId: '29',
+        objectName: '姚江干流右岸堤防',
+        category: '河道断面/水尺',
+        riverZoneKey: 'zone-xyj',
+        riverZoneName: '下姚江',
+        townshipKey: 'tw-zt',
+        townshipName: '丈亭镇',
+        stationCodes: ['70311600'],
+        groupIds: ['grp-mainstream'],
+        longitude: 121.28150,
+        latitude: 30.00980,
+        isFrontendVisible: true,
+        isFocus: true,
+        managerName: '徐国华',
+        remark: '丈亭镇沿江低洼堤段迎水坡与漫滩风险点监视',
+        sceneType: 'river',
+        status: 'enabled',
+      },
+      {
+        id: 'CAM-LV-03',
+        externalCode: '6682b3caa7ca4946b1ff0d943b1e0103',
+        sourcePlatform: SOURCE_PLATFORM,
+        deviceType: 'bullet',
+        capabilities: { ptz: false, playback: true, audio: false },
+        onlineStatus: 'online',
+        selfCheckStatus: 'normal',
+        selfCheckMsg: '码流正常 · 25fps',
+        lastSyncAt: '2026-12-12 14:45:00',
+        videoName: '慈江北岸堤防-北渡干流堤段枪机',
+        orgName: '余姚市河道管理中心',
+        objectType: 'levee',
+        objectId: '12',
+        objectName: '慈江北岸堤防',
+        category: '河道断面/水尺',
+        riverZoneKey: 'zone-xyj',
+        riverZoneName: '下姚江',
+        townshipKey: 'tw-hmd',
+        townshipName: '河姆渡镇',
+        stationCodes: ['70300800'],
+        groupIds: ['grp-mainstream'],
+        longitude: 121.45260,
+        latitude: 29.79120,
+        isFrontendVisible: true,
+        isFocus: false,
+        managerName: '林建军',
+        remark: '姚江下游北渡及慈江汇口堤段实时水位与护岸监视',
         sceneType: 'river',
         status: 'enabled',
       },
@@ -943,6 +1098,30 @@
       cam.townshipKey = tHit.value
       cam.townshipName = tHit.label
     }
+    // 修正历史缓存中姚江大闸误绑为蜀山大闸(id=5)的数据，以及四明湖主坝球机误绑余姚站(70304400)的数据
+    if ((cam.id === 'CAM-YY-05' || cam.id === 'CAM-YY-06' || cam.objectName === '姚江大闸') && String(cam.objectId) === '5') {
+      cam.objectId = '14'
+    }
+    if (cam.id === 'CAM-SMH-01') {
+      if (Array.isArray(cam.stationCodes)) {
+        cam.stationCodes = cam.stationCodes.map((c) => (String(c) === '70304400' ? '70305900' : c))
+      }
+      if (Array.isArray(cam.bindings)) {
+        cam.bindings.forEach((b) => {
+          if (b && b.objectType === 'station' && String(b.objectId) === '70304400') {
+            b.objectId = '70305900'
+            b.objectName = '四明湖'
+          }
+        })
+      }
+    }
+    if (Array.isArray(cam.bindings)) {
+      cam.bindings.forEach((b) => {
+        if (b && b.objectType === 'sluice' && b.objectName === '姚江大闸' && String(b.objectId) === '5') {
+          b.objectId = '14'
+        }
+      })
+    }
     if (!Array.isArray(cam.bindings) || !cam.bindings.length) {
       cam.bindings = cameraBindings(cam)
     }
@@ -972,7 +1151,18 @@
           if (!Array.isArray(parsed.presets)) parsed.presets = defaultPresets()
           if (!Array.isArray(parsed.drones) || !parsed.drones.length) parsed.drones = defaultDrones()
           if (!Array.isArray(parsed.docks) || !parsed.docks.length) parsed.docks = defaultDocks()
+          // 自动补齐新增种子摄像头（如堤防及断面补齐点位），不覆盖已有编辑
+          const existingIds = new Set(parsed.cameras.map((c) => c && c.id).filter(Boolean))
+          let patched = false
+          defaultCameras().forEach((seedCam) => {
+            if (seedCam && seedCam.id && !existingIds.has(seedCam.id)) {
+              parsed.cameras.push(clone(seedCam))
+              existingIds.add(seedCam.id)
+              patched = true
+            }
+          })
           parsed.cameras.forEach(normalizeCamera)
+          if (patched) save(parsed)
           return parsed
         }
       }
@@ -1206,6 +1396,144 @@
     return extras[objectType] || []
   }
 
+  function catalogForSelect(includeDisabled) {
+    const store = load()
+    const cams = Array.isArray(store && store.cameras) ? store.cameras : []
+    return cams
+      .filter((cam) => cam && (includeDisabled || cam.status !== 'disabled'))
+      .map((cam) => ({
+        id: cam.id,
+        name: cam.videoName || cam.name || cam.id,
+        position: cam.category || cam.objectName || '现场监控',
+        online: cam.onlineStatus === 'online',
+        status: cam.status || 'enabled',
+        isFrontendVisible: cam.isFrontendVisible !== false,
+        objectType: cam.objectType || '',
+        objectId: cam.objectId != null ? String(cam.objectId) : '',
+        objectName: cam.objectName || '',
+        category: cam.category || '',
+        stationCodes: Array.isArray(cam.stationCodes) ? cam.stationCodes.map(String) : [],
+        bindings: cameraBindings(cam),
+        ptz: Boolean(cam.capabilities && cam.capabilities.ptz),
+        remark: cam.remark || '',
+        longitude: cam.longitude,
+        latitude: cam.latitude,
+      }))
+  }
+
+  function resolveByIds(ids, includeDisabled) {
+    if (!Array.isArray(ids) || !ids.length) return []
+    const catalog = catalogForSelect(includeDisabled)
+    const map = {}
+    catalog.forEach((c) => { map[c.id] = c })
+    const seen = new Set()
+    const out = []
+    ids.forEach((id) => {
+      const k = String(id || '')
+      if (!k || seen.has(k) || !map[k]) return
+      seen.add(k)
+      out.push({ ...map[k] })
+    })
+    return out
+  }
+
+  function idsForObject(objectType, objectId, objectName) {
+    const ot = String(objectType || '')
+    const oid = String(objectId || '')
+    const onm = String(objectName || '')
+    if (!ot) return []
+    return catalogForSelect()
+      .filter((cam) => {
+        const binds = Array.isArray(cam.bindings) ? cam.bindings : []
+        return binds.some((b) => {
+          if (!b || b.objectType !== ot) return false
+          if (oid && String(b.objectId) === oid) return true
+          if (!oid && onm && b.objectName === onm) return true
+          return false
+        })
+      })
+      .map((cam) => cam.id)
+  }
+
+  function syncObjectCameras(objectType, objectId, objectName, cameraIds) {
+    const ot = String(objectType || '')
+    const oid = String(objectId || '')
+    if (!ot || !oid) return
+    const store = load()
+    const targetSet = new Set((Array.isArray(cameraIds) ? cameraIds : []).map((x) => String(x || '')).filter(Boolean))
+    let changed = false
+    ;(store.cameras || []).forEach((cam) => {
+      if (!cam || !cam.id) return
+      const binds = cameraBindings(cam)
+      const hasHit = binds.some((b) => b && b.objectType === ot && String(b.objectId) === oid)
+      if (targetSet.has(cam.id) && !hasHit) {
+        binds.push({ objectType: ot, objectId: oid, objectName: objectName || oid })
+        cam.bindings = binds
+        syncCamBindings(cam)
+        changed = true
+      } else if (!targetSet.has(cam.id) && hasHit) {
+        const nextBinds = binds.filter((b) => !(b && b.objectType === ot && String(b.objectId) === oid))
+        cam.bindings = nextBinds
+        if (!nextBinds.length) {
+          cam.objectType = 'other'
+          cam.objectId = ''
+          cam.objectName = ''
+          cam.stationCodes = []
+        } else {
+          syncCamBindings(cam)
+        }
+        changed = true
+      }
+    })
+    if (changed) save(store)
+  }
+
+  function camerasForObject(opts) {
+    const o = opts || {}
+    const ot = String(o.objectType || '')
+    const oid = o.objectId != null ? String(o.objectId) : ''
+    const oname = String(o.objectName || '')
+    const codeSet = new Set((o.stationCodes || []).map((c) => String(c || '')).filter(Boolean))
+    const secSet = new Set((o.sectionKeys || []).map((s) => String(s || '')).filter(Boolean))
+    const catalog = catalogForSelect()
+    const byId = {}
+    catalog.forEach((c) => { byId[c.id] = c })
+    const out = []
+    const seen = new Set()
+    const push = (c) => {
+      if (!c || !c.id || seen.has(c.id)) return
+      seen.add(c.id)
+      out.push({ ...c })
+    }
+    if (Array.isArray(o.explicitIds) && o.explicitIds.length) {
+      o.explicitIds.forEach((id) => push(byId[String(id)]))
+    }
+    if (o.strictExplicit) return out
+    catalog.forEach((cam) => {
+      const binds = Array.isArray(cam.bindings) ? cam.bindings : []
+      const hitObj = binds.some((b) => {
+        if (!b) return false
+        if (ot && oid && b.objectType === ot && String(b.objectId) === oid) return true
+        if (ot && !oid && oname && b.objectType === ot && b.objectName === oname) return true
+        if (secSet.size && b.objectType === 'section' && secSet.has(String(b.objectId))) return true
+        if (codeSet.size && b.objectType === 'station' && codeSet.has(String(b.objectId))) return true
+        return false
+      })
+      if (hitObj) {
+        push(cam)
+        return
+      }
+      if (!ot && oname && cam.objectName && (cam.objectName === oname || cam.objectName.indexOf(oname) !== -1)) {
+        push(cam)
+        return
+      }
+      if (codeSet.size && Array.isArray(cam.stationCodes) && cam.stationCodes.some((c) => codeSet.has(String(c)))) {
+        push(cam)
+      }
+    })
+    return out
+  }
+
   global.VideoStore = {
     STORAGE_KEY,
     SOURCE_PLATFORM,
@@ -1223,6 +1551,11 @@
     syncFromAggregationPlatform,
     syncCamBindings,
     cameraBindings,
+    catalogForSelect,
+    resolveByIds,
+    idsForObject,
+    syncObjectCameras,
+    camerasForObject,
     telemetryFor,
     riverZoneOptions,
     townshipOptions,

@@ -132,7 +132,7 @@ window.ArcoProLocale = {
     'menu.forecast2.tasks': '预报调度成果',
     'menu.forecast2.expert': '方案制作',
     'menu.forecast2.situation': '一图总览',
-    'menu.forecast2.diagnosis': '正反正调优',
+    'menu.forecast2.diagnosis': '调度优化',
     'menu.forecast2.integrated': '四预研判',
     'menu.forecast2.decision': '方案比选',
     'menu.forecast2.matrix': '跨情景对比',

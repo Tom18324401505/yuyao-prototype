@@ -1104,7 +1104,7 @@
                     <div class="rftd-check-note">{{ demoCheck ? '校核范围为当前计算阶段。' : '本批未绑定有效的依据快照，现行档案仅供查阅。' }}</div>
                     <div v-if="!demoCheck" class="rftd-check-links">
                       <a v-if="archiveRecord" :href="'./engineering-detail.html?type=reservoir&id=' + encodeURIComponent(archiveRecord.id) + '&tab=special'">查看控运计划</a>
-                      <a href="./regulation-library.html">查看调度规程</a>
+                      <a href="./dispatch-parameter-schemes.html?tab=regulations">查看调度规程</a>
                       <a href="./engineering-curves.html">查看工程特征曲线</a>
                     </div>
                     <div class="rftd-advice-table">

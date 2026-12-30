@@ -127,7 +127,7 @@
               endTime = '2026-08-14 08:00'
             }
           }
-          return { ...item, type, typhoonTrackId, startTime, endTime }
+          return { ...item, type, typhoonTrackId, startTime, endTime, ...(typeof item.isTypical === 'boolean' ? { isTypical: item.isTypical } : {}) }
         })
         if (!migrated || !augMigrated) {
           try {
@@ -144,9 +144,24 @@
 
   function write(list) {
     try {
-      const normalized = (list || []).map((item) => ({ ...item, type: inferEventType(item) }))
+      const normalized = (list || []).map((item) => ({
+        ...item,
+        type: inferEventType(item),
+        ...(typeof item.isTypical === 'boolean' ? { isTypical: item.isTypical } : {}),
+      }))
       global.localStorage.setItem(STORAGE_KEY, JSON.stringify(normalized))
     } catch (_) { /* 存储不可用时仅保留页面内状态。 */ }
+  }
+
+  function setTypical(eventId, isTypical) {
+    const id = String(eventId || '').trim()
+    if (!id) return null
+    const list = read()
+    const hit = list.find((item) => item && item.id === id) || null
+    if (!hit) return null
+    hit.isTypical = Boolean(isTypical)
+    write(list)
+    return hit
   }
 
   function defaultActiveEventId(list) {
@@ -227,5 +242,6 @@
     seed() { return clone(SEED) },
     read,
     write,
+    setTypical,
   }
 })(window)

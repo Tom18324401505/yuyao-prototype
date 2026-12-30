@@ -23,14 +23,33 @@
     'gate-pump': { label: '闸泵站', color: 'green' },
   }
 
-  const VIDEO_CAMERAS = [
-    { id: 'CAM-YY-01', name: '姚江干流上游（左岸）', position: '左岸', online: true },
-    { id: 'CAM-YY-02', name: '姚江干流上游（右岸）', position: '右岸', online: true },
-    { id: 'CAM-YY-03', name: '开丰桥断面（上游）', position: '上游', online: true },
-    { id: 'CAM-YY-04', name: '开丰桥断面（下游）', position: '下游', online: false },
-    { id: 'CAM-YY-05', name: '姚江大闸（闸上）', position: '闸上', online: true },
-    { id: 'CAM-YY-06', name: '姚江大闸（闸下）', position: '闸下', online: true },
+  const FALLBACK_VIDEO_CAMERAS = [
+    { id: 'CAM-YY-01', name: '姚江干流-永思桥断面（左岸）', position: '河道断面/水尺', online: true },
+    { id: 'CAM-YY-02', name: '姚江干流-永思桥断面（右岸）', position: '河道断面/水尺', online: true },
+    { id: 'CAM-YY-03', name: '姚江干流-开丰桥断面（上游）', position: '河道断面/水尺', online: true },
+    { id: 'CAM-YY-04', name: '姚江干流-开丰桥断面（下游）', position: '河道断面/水尺', online: false },
+    { id: 'CAM-YY-05', name: '姚江大闸-闸上候潮排涝球机', position: '闸门/闸上下游', online: true },
+    { id: 'CAM-YY-06', name: '姚江大闸-闸下外江潮位枪机', position: '闸门/闸上下游', online: false },
   ]
+
+  function loadVideoCatalog() {
+    if (global.VideoStore && typeof global.VideoStore.catalogForSelect === 'function') {
+      const list = global.VideoStore.catalogForSelect(true)
+      if (Array.isArray(list) && list.length) return list
+    }
+    return FALLBACK_VIDEO_CAMERAS.slice()
+  }
+
+  function resolveStationVideoIds(station) {
+    if (!station) return []
+    const base = Array.isArray(station.videos) ? station.videos.map(String).filter(Boolean) : []
+    if (global.VideoStore && typeof global.VideoStore.idsForObject === 'function' && station.code) {
+      const vsIds = global.VideoStore.idsForObject('station', station.code, station.name)
+      if (station.videoStoreSynced) return vsIds
+      return Array.from(new Set(base.concat(vsIds)))
+    }
+    return base
+  }
 
   const DETAIL_FLOW_WARNING = 50
 
@@ -305,8 +324,12 @@
         return max
       },
       detailVideos() {
-        const ids = this.station && Array.isArray(this.station.videos) ? this.station.videos : []
-        return ids.map((id) => VIDEO_CAMERAS.find((cam) => cam.id === id)).filter(Boolean)
+        const ids = resolveStationVideoIds(this.station)
+        const catalog = loadVideoCatalog()
+        return ids.map((id) => catalog.find((cam) => cam.id === id)).filter(Boolean)
+      },
+      detailVideoCount() {
+        return this.detailVideos.length
       },
       activeVideo() {
         const videos = this.detailVideos
@@ -342,10 +365,11 @@
           { label: '关联水利工程', value: engRefs || '未关联' },
           { label: '警戒水位', value: warning > 0 ? Number(warning).toFixed(2) + ' m' : '—' },
           { label: '保证水位', value: guarantee > 0 ? Number(guarantee).toFixed(2) + ' m' : '—' },
+          { label: '历史最高水位', value: Number(station.historyMaxLevel) > 0 ? Number(station.historyMaxLevel).toFixed(2) + ' m' : '—' },
           { label: '设备数量', value: (station.devices || []).length + ' 台' },
           { label: '设备状态', value: status },
           { label: '展示设置', value: (station.visible === 'hide' ? '隐藏' : '显示') + ' / ' + (station.appVisible === false ? 'APP 不展示' : 'APP 展示') },
-          { label: '关联视频', value: (station.videos || []).length ? station.videos.length + ' 路' : '未关联' },
+          { label: '关联视频', value: this.detailVideoCount ? this.detailVideoCount + ' 路' : '未关联' },
           {
             label: '关联测站测项',
             value: (Array.isArray(station.relatedStationItems) && station.relatedStationItems.length)
